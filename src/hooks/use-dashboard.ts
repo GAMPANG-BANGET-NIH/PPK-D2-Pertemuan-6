@@ -264,6 +264,7 @@ export type DashboardSubscription = (
   filter: DashboardFilter,
   onData: (stats: DashboardStats) => void,
   onError: (error: unknown) => void,
+  onInvalidate?: () => void,
 ) => () => void;
 
 type DashboardQueryState = {
@@ -305,7 +306,28 @@ export function useDashboard(
     source: DashboardSubscription;
     filter: DashboardFilter;
     state: DashboardQueryState;
-  } | null>(null);
+    } | null>(null);
+
+  const [subscriptionIdentity, setSubscriptionIdentity] =
+    useState({
+      enabled,
+      subscribe,
+      filter,
+    });
+
+  if (
+    subscriptionIdentity.enabled !== enabled ||
+    subscriptionIdentity.subscribe !== subscribe ||
+    subscriptionIdentity.filter !== filter
+  ) {
+    setSubscriptionIdentity({
+      enabled,
+      subscribe,
+      filter,
+    });
+
+    setSnapshot(null);
+  }
 
   useEffect(() => {
     if (!enabled || !subscribe) {
@@ -348,6 +370,13 @@ export function useDashboard(
             error: resolveDashboardError(error),
           });
         },
+        () => {
+          publish({
+            data: null,
+            loading: true,
+            error: null,
+          });
+        },
       );
     } catch (error) {
       publish({
@@ -386,5 +415,237 @@ export function useDashboard(
     isEmpty:
       state.data !== null &&
       state.data.totalLaboratories === 0,
+  };
+}
+export type DashboardDataSource<T> = (
+  onData: (data: T) => void,
+  onError: (error: unknown) => void,
+) => () => void;
+
+export type DashboardSources = {
+  laboratories: DashboardDataSource<
+    AslabLaboratorium[]
+  >;
+
+  sessions: (
+    labId: string,
+    onData: (data: SessionLabInfo[]) => void,
+    onError: (error: unknown) => void,
+  ) => () => void;
+
+  members: (
+    labId: string,
+    onData: (uids: readonly string[]) => void,
+    onError: (error: unknown) => void,
+  ) => () => void;
+};
+
+export function createDashboardSubscription(
+  sources: DashboardSources,
+): DashboardSubscription {
+  return (filter, onData, onError, onInvalidate) => {
+    let active = true;
+    let laboratories: AslabLaboratorium[] | null = null;
+
+    type LabListener = {
+      sessions: SessionLabInfo[] | null;
+      members: readonly string[] | null;
+      stops: (() => void)[];
+    };
+
+    const listeners = new Map<string, LabListener>();
+    const rootStops: (() => void)[] = [];
+
+    let reconciling = false;
+
+    const safeStop = (stop: () => void) => {
+      try {
+        stop();
+      } catch {
+        // Tetap lanjut membersihkan listener lainnya.
+      }
+    };
+
+    const cleanup = () => {
+      active = false;
+
+      for (const listener of listeners.values()) {
+        listener.stops.forEach(safeStop);
+      }
+
+      listeners.clear();
+      rootStops.forEach(safeStop);
+      rootStops.length = 0;
+    };
+
+    const fail = (error: unknown) => {
+      if (!active) return;
+
+      cleanup();
+      onError(error);
+    };
+
+    const emit = () => {
+      if (!active || reconciling || laboratories === null) {
+        return;
+      }
+
+      const sessions: SessionLabInfo[] = [];
+
+      const memberUidsByLab = new Map<
+        string,
+        readonly string[]
+      >();
+
+      for (const lab of laboratories) {
+        const listener = listeners.get(lab.id);
+
+        if (
+          !listener ||
+          listener.sessions === null ||
+          listener.members === null
+        ) {
+          return;
+        }
+
+        sessions.push(
+          ...listener.sessions.filter(
+            (session) => session.labId === lab.id,
+          ),
+        );
+
+        memberUidsByLab.set(
+          lab.id,
+          listener.members,
+        );
+      }
+
+      onData(
+        buildDashboardStats({
+          laboratories,
+          sessions,
+          memberUidsByLab,
+          filter,
+          fines: null,
+        }),
+      );
+    };
+
+    const reconcile = (
+      items: AslabLaboratorium[],
+    ) => {
+      if (!active) return;
+
+      reconciling = true;
+
+      try {
+        laboratories = Array.from(
+          new Map(
+            items.map((lab) => [lab.id, lab]),
+          ).values(),
+        );
+
+        const allowedIds = new Set(
+          laboratories.map((lab) => lab.id),
+        );
+
+                const scopeChanged =
+          listeners.size !== allowedIds.size ||
+          Array.from(listeners.keys()).some(
+            (labId) => !allowedIds.has(labId),
+          );
+
+        if (scopeChanged) {
+          onInvalidate?.();
+        }
+
+        for (const [labId, listener] of listeners) {
+          if (!allowedIds.has(labId)) {
+            listeners.delete(labId);
+            listener.stops.forEach(safeStop);
+          }
+        }
+
+        for (const lab of laboratories) {
+          if (!active) break;
+          if (listeners.has(lab.id)) continue;
+
+          const listener: LabListener = {
+            sessions: null,
+            members: null,
+            stops: [],
+          };
+
+          listeners.set(lab.id, listener);
+
+          const isCurrent = () =>
+            active &&
+            listeners.get(lab.id) === listener;
+
+          const register = (stop: () => void) => {
+            if (isCurrent()) {
+              listener.stops.push(stop);
+            } else {
+              safeStop(stop);
+            }
+          };
+
+          const handleError = (error: unknown) => {
+            if (isCurrent()) fail(error);
+          };
+
+          register(
+            sources.sessions(
+              lab.id,
+              (data) => {
+                if (!isCurrent()) return;
+
+                listener.sessions = data;
+                emit();
+              },
+              handleError,
+            ),
+          );
+
+          if (!isCurrent()) continue;
+
+          register(
+            sources.members(
+              lab.id,
+              (uids) => {
+                if (!isCurrent()) return;
+
+                listener.members = uids;
+                emit();
+              },
+              handleError,
+            ),
+          );
+        }
+      } catch (error) {
+        fail(error);
+      } finally {
+        reconciling = false;
+      }
+
+      emit();
+    };
+
+    try {
+      const stop = sources.laboratories(
+        reconcile,
+        fail,
+      );
+
+      if (active) {
+        rootStops.push(stop);
+      } else {
+        safeStop(stop);
+      }
+    } catch (error) {
+      fail(error);
+    }
+
+    return cleanup;
   };
 }

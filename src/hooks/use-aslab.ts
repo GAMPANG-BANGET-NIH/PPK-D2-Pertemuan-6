@@ -249,3 +249,125 @@ export function useAslabMutation() {
     clearError,
   };
 }
+export type AslabLaboratoriesSubscription = (
+  onData: (laboratories: AslabLaboratorium[]) => void,
+  onError: (error: unknown) => void,
+) => () => void;
+
+type LaboratoriesSnapshot = {
+  source: AslabLaboratoriesSubscription;
+  scopeKey: string;
+  state: QueryState<AslabLaboratorium[]>;
+};
+
+/**
+ * Mengambil daftar laboratorium dari sumber
+ * data yang telah dibatasi sesuai akses Aslab.
+ */
+export function useAslabLaboratories(
+  subscribe: AslabLaboratoriesSubscription | null,
+  scopeKey: string | null,
+) {
+  const [snapshot, setSnapshot] =
+  useState<LaboratoriesSnapshot | null>(null);
+
+const [subscriptionIdentity, setSubscriptionIdentity] =
+  useState({
+    subscribe,
+    scopeKey,
+  });
+
+if (
+  subscriptionIdentity.subscribe !== subscribe ||
+  subscriptionIdentity.scopeKey !== scopeKey
+) {
+  setSubscriptionIdentity({
+    subscribe,
+    scopeKey,
+  });
+
+  setSnapshot(null);
+}
+
+useEffect(() => {
+    if (!subscribe || !scopeKey) return;
+
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+
+    function publish(
+      state: QueryState<AslabLaboratorium[]>,
+    ) {
+      if (!active || !subscribe || !scopeKey) return;
+
+      setSnapshot({
+        source: subscribe,
+        scopeKey,
+        state,
+      });
+    }
+
+    try {
+      unsubscribe = subscribe(
+        (laboratories) => {
+          const unique = Array.from(
+            new Map(
+              laboratories.map((lab) => [lab.id, lab]),
+            ).values(),
+          );
+
+          unique.sort((a, b) =>
+            a.name.localeCompare(b.name, 'id'),
+          );
+
+          publish({
+            data: unique,
+            loading: false,
+            error: null,
+          });
+        },
+        (error) => {
+          publish({
+            data: [],
+            loading: false,
+            error: resolveError(error),
+          });
+        },
+      );
+    } catch (error) {
+      publish({
+        data: [],
+        loading: false,
+        error: resolveError(error),
+      });
+    }
+
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [subscribe, scopeKey]);
+
+  const available =
+  subscribe !== null && Boolean(scopeKey);
+  const state: QueryState<AslabLaboratorium[]> =
+    available &&
+    snapshot?.source === subscribe &&
+    snapshot.scopeKey === scopeKey
+      ? snapshot.state
+      : {
+          data: [],
+          loading: available,
+          error: null,
+        };
+
+  return {
+    ...state,
+    available,
+    isEmpty:
+      available &&
+      !state.loading &&
+      !state.error &&
+      state.data.length === 0,
+  };
+}
