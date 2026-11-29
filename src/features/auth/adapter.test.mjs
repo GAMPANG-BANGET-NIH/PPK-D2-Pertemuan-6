@@ -69,6 +69,9 @@ test('Firebase adapter waits for server before declaring a user document missing
   assert.equal(profiles.at(-1).classId, 'SI-5B');
   h.snapshot({ ...profile, classId: 'SI-5A' });
   assert.equal(profiles.at(-1).classId, 'SI-5A');
+  h.snapshot({ name: 'Aslab Koordinator', email: 'aslab@praktikum.test', role: 'aslab', classId: null });
+  assert.equal(profiles.at(-1).role, 'aslab');
+  assert.equal(profiles.at(-1).classId, null);
   stop();
   assert.equal(h.stopped, 1);
 });
@@ -120,6 +123,7 @@ test('Firebase persistence uses AsyncStorage on native and browser storage on we
     const browserPersistence = {};
     const nativePersistence = {};
     const db = {};
+    const fns = {};
     const imports = {
       '@react-native-async-storage/async-storage': storage,
       'firebase/app': { getApps: () => [], initializeApp: () => app },
@@ -127,14 +131,23 @@ test('Firebase persistence uses AsyncStorage on native and browser storage on we
         browserLocalPersistence: browserPersistence,
         getReactNativePersistence: (received) => { nativeStorage = received; return nativePersistence; },
         initializeAuth: (received, options) => { assert.equal(received, app); persistence = options.persistence; return auth; },
+        connectAuthEmulator: () => {},
       },
-      'firebase/firestore': { getFirestore: (received) => { assert.equal(received, app); return db; } },
+      'firebase/firestore': {
+        getFirestore: (received) => { assert.equal(received, app); return db; },
+        connectFirestoreEmulator: () => {},
+      },
+      'firebase/functions': {
+        getFunctions: (received) => { assert.equal(received, app); return fns; },
+        connectFunctionsEmulator: () => {},
+      },
       'react-native': { Platform: { OS: os } },
     };
     const result = load('../../lib/firebase.ts', imports, { process: { env } });
     assert.equal(result.app, app);
     assert.equal(result.auth, auth);
     assert.equal(result.db, db);
+    assert.equal(result.functions, fns);
     assert.equal(persistence, os === 'web' ? browserPersistence : nativePersistence);
     assert.equal(nativeStorage, os === 'web' ? undefined : storage);
     imports['firebase/app'] = { getApps: () => [app], getApp: () => app };
@@ -197,13 +210,13 @@ test('offline banner and user header render clear status and logout control', ()
     const html = renderToStaticMarkup(React.createElement(OfflineBanner));
     assert.equal(html.includes('Anda sedang offline'), !isOnline);
   }
-  for (const role of ['asprak', 'praktikan']) {
+  for (const role of ['asprak', 'aslab', 'praktikan']) {
     const { UserHeader } = load('../../components/user-header.tsx', {
       ...imports, '@/context/auth-context': { useAuth: () => ({ user: { ...profile, role }, signOut: async () => {} }) },
     });
     const html = renderToStaticMarkup(React.createElement(UserHeader));
     assert.match(html, /Andi/);
-    assert.match(html, role === 'asprak' ? /Asprak/ : /Praktikan/);
+    assert.match(html, role === 'asprak' ? /Asprak/ : role === 'aslab' ? /Aslab/ : /Praktikan/);
     assert.match(html, /Logout/);
   }
 });
@@ -213,7 +226,46 @@ test('Firebase initialization refuses absent config without constructing fake in
   assert.throws(() => load('../../lib/firebase.ts', {
     '@react-native-async-storage/async-storage': {},
     'firebase/app': { initializeApp: () => initialized++ },
-    'firebase/auth': {}, 'firebase/firestore': {}, 'react-native': { Platform: { OS: 'web' } },
+    'firebase/auth': {}, 'firebase/firestore': {}, 'firebase/functions': {}, 'react-native': { Platform: { OS: 'web' } },
   }, { process: { env: {} } }), /Konfigurasi Firebase belum lengkap/);
   assert.equal(initialized, 0);
+});
+
+test('Firebase emulator mode isolates projectId and selects host by platform', () => {
+  const calls = [];
+  const app = {};
+  const auth = {};
+  const db = {};
+  const fns = {};
+  let capturedConfig;
+  const env = {
+    EXPO_PUBLIC_USE_FIREBASE_EMULATOR: 'true',
+    EXPO_PUBLIC_FIREBASE_EMULATOR_PROJECT_ID: 'demo-praktikum',
+    EXPO_PUBLIC_FIREBASE_PROJECT_ID: 'online-prod-project',
+  };
+  load('../../lib/firebase.ts', {
+    '@react-native-async-storage/async-storage': {},
+    'firebase/app': { getApps: () => [], initializeApp: (cfg) => { capturedConfig = cfg; return app; } },
+    'firebase/auth': {
+      browserLocalPersistence: {},
+      getReactNativePersistence: () => ({}),
+      initializeAuth: () => auth,
+      connectAuthEmulator: (_a, url) => calls.push(['auth', url]),
+    },
+    'firebase/firestore': {
+      getFirestore: () => db,
+      connectFirestoreEmulator: (_d, host, port) => calls.push(['firestore', host, port]),
+    },
+    'firebase/functions': {
+      getFunctions: () => fns,
+      connectFunctionsEmulator: (_f, host, port) => calls.push(['functions', host, port]),
+    },
+    'react-native': { Platform: { OS: 'android' } },
+  }, { process: { env } });
+  assert.equal(capturedConfig.projectId, 'demo-praktikum');
+  assert.deepEqual(calls, [
+    ['auth', 'http://10.0.2.2:9099'],
+    ['firestore', '10.0.2.2', 8080],
+    ['functions', '10.0.2.2', 5001],
+  ]);
 });

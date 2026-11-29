@@ -21,7 +21,9 @@ export function UserHeader() {
   return (
     <View style={styles.header}>
       <Text style={styles.name}>{user.name}</Text>
-      <Text style={styles.text}>Peran: {user.role === 'asprak' ? 'Asprak' : 'Praktikan'}</Text>
+      <Text style={styles.text}>
+        Peran: {user.role === 'asprak' ? 'Asprak' : user.role === 'aslab' ? 'Aslab' : 'Praktikan'}
+      </Text>
       <Button title={submitting ? 'Keluar...' : 'Logout'} disabled={submitting} onPress={() => { void logout(); }} />
       {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
     </View>

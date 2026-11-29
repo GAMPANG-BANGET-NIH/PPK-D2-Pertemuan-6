@@ -32,7 +32,16 @@ yarn-error.*
 
 # local env files
 .env*.local
+.env.demo
 .firebaserc
+functions/.env
+functions/.env.local
+.emulator-data/
+.emulator-data-integration-test/
+scripts/.demo-*.json
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
 
 # planning & cache
 .hermes/

@@ -1,6 +1,8 @@
-export type Role = 'praktikan' | 'asprak';
+export type Role = 'praktikan' | 'asprak' | 'aslab';
 export type SessionStatus = 'belum_dibuka' | 'dibuka' | 'ditutup';
 export type PermissionStatus = 'menunggu' | 'disetujui' | 'ditolak';
+export type FineStatus = 'pending' | 'paid' | 'failed' | 'dibatalkan';
+export type PaymentStatus = 'pending' | 'success' | 'failed';
 export type AppUser = { uid: string; name: string; email: string; role: Role; classId: string | null };
 export type ClassDoc = { id: string; name: string };
 export type Schedule = {
@@ -34,6 +36,8 @@ export type Attendance = {
   verificationMethod?: 'geolocation' | 'manual';
   distanceMeters?: number;
   validatedAt?: Date | null;
+  onTime?: boolean;
+  lateMinutes?: number;
 };
 export type SentimentLabel = 'positif' | 'netral' | 'negatif';
 export type AiStatus = 'predicted' | 'unknown_vocabulary' | 'empty_input' | 'gagal';
@@ -68,4 +72,31 @@ export type PushTokenDoc = {
   token: string;
   platform: 'android' | 'ios' | 'web';
   updatedAt: Date | null;
+};
+
+export type Fine = {
+  id: string;
+  uid: string;
+  name: string;
+  sessionId: string;
+  sessionTitle: string;
+  attendancePath?: string;
+  amount: number;
+  status: FineStatus;
+  canceledReason: string | null;
+  createdAt: Date | null;
+  updatedAt?: Date | null;
+};
+
+export type Payment = {
+  id: string;
+  fineId: string;
+  uid: string;
+  orderId: string;
+  amount: number;
+  status: PaymentStatus;
+  paymentType: string | null;
+  transactionTime: Date | null;
+  redirectUrl?: string | null;
+  createdAt: Date | null;
 };

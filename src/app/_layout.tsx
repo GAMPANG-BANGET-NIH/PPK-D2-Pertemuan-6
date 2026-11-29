@@ -33,12 +33,21 @@ function AuthenticatedNavigator() {
           <Stack.Screen name="rekap" />
           <Stack.Screen name="pindah-kelas" />
           <Stack.Screen name="laboratorium" options={{ title: 'Laboratorium' }} />
+          <Stack.Screen name="asprak-sesi" options={{ title: 'Kelola Sesi' }} />
+        </Stack.Protected>
+        <Stack.Protected guard={user?.role === 'aslab'}>
+          <Stack.Screen name="aslab" options={{ title: 'Aslab' }} />
+          <Stack.Screen name="aslab-lab" options={{ title: 'Laboratorium' }} />
+          <Stack.Screen name="aslab-bulk" options={{ title: 'Bulk Insert' }} />
+          <Stack.Screen name="aslab-dashboard" options={{ title: 'Dashboard Lab' }} />
         </Stack.Protected>
         <Stack.Protected guard={user?.role === 'praktikan'}>
           <Stack.Screen name="praktikan" options={{ title: 'Praktikan' }} />
           <Stack.Screen name="izin" />
           <Stack.Screen name="presensi-lokasi" options={{ title: 'Presensi Lokasi' }} />
           <Stack.Screen name="maps" options={{ title: 'Peta Lab' }} />
+          <Stack.Screen name="tagihan" options={{ title: 'Tagihan Denda' }} />
+          <Stack.Screen name="riwayat-pembayaran" options={{ title: 'Riwayat Pembayaran' }} />
         </Stack.Protected>
         <Stack.Protected guard={false}>
           <Stack.Screen name="explore" />
