@@ -515,3 +515,405 @@ export async function setSessionLab(
   await assertLabUsable(labId);
   await updateDoc(ref, { labId });
 }
+
+/* ------------------------------------------------------------------ */
+/* Sprint 4 — Pengelolaan laboratorium Aslab (SRS-08)                  */
+/* ------------------------------------------------------------------ */
+
+export type AslabLaboratorium = Omit<
+  Laboratorium,
+  'latitude' | 'longitude' | 'radiusMeters'
+> & {
+  latitude: number | null;
+  longitude: number | null;
+  radiusMeters: number | null;
+  mataKuliah: string;
+  gracePeriodMinutes: number | null;
+  lateFineAmount: number | null;
+};
+
+export type AslabLaboratoriumInput = {
+  name: string;
+  mataKuliah: string;
+  latitude: number | null;
+  longitude: number | null;
+  radiusMeters: number | null;
+  gracePeriodMinutes: number;
+  lateFineAmount: number;
+};
+
+export function validateAslabLaboratoriumInput(
+  input: AslabLaboratoriumInput,
+): string | null {
+  if (!input.name.trim()) {
+    return 'Nama laboratorium wajib diisi.';
+  }
+
+  if (input.name.trim().length > MAX_NAME_LENGTH) {
+    return `Nama laboratorium maksimal ${MAX_NAME_LENGTH} karakter.`;
+  }
+
+  if (!input.mataKuliah.trim()) {
+    return 'Mata kuliah wajib diisi.';
+  }
+
+  if (
+    input.latitude !== null &&
+    (!Number.isFinite(input.latitude) ||
+      input.latitude < -90 ||
+      input.latitude > 90)
+  ) {
+    return 'Latitude tidak valid.';
+  }
+
+  if (
+    input.longitude !== null &&
+    (!Number.isFinite(input.longitude) ||
+      input.longitude < -180 ||
+      input.longitude > 180)
+  ) {
+    return 'Longitude tidak valid.';
+  }
+
+  if (
+    input.radiusMeters !== null &&
+    (!Number.isFinite(input.radiusMeters) ||
+      input.radiusMeters <= 0 ||
+      input.radiusMeters > MAX_RADIUS_METERS)
+  ) {
+    return `Radius harus lebih dari 0 dan maksimal ${MAX_RADIUS_METERS} meter.`;
+  }
+
+  if (
+    !Number.isSafeInteger(input.gracePeriodMinutes) ||
+    input.gracePeriodMinutes < 0
+  ) {
+    return 'Toleransi keterlambatan tidak valid.';
+  }
+
+  if (
+    !Number.isSafeInteger(input.lateFineAmount) ||
+    input.lateFineAmount < 0
+  ) {
+    return 'Nominal denda tidak valid.';
+  }
+
+  return null;
+}
+
+/**
+ * Membaca angka tanpa mengubah nilai kosong menjadi nol.
+ */
+function readAslabNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : null;
+}
+
+/**
+ * Mapper laboratorium khusus Sprint 4.
+ */
+function mapAslabLaboratorium(
+  id: string,
+  data: DocumentData,
+): AslabLaboratorium {
+  return {
+    id,
+    name: typeof data.name === 'string' ? data.name : '',
+    mataKuliah:
+      typeof data.mataKuliah === 'string'
+        ? data.mataKuliah
+        : '',
+
+    latitude: readAslabNumber(data.latitude),
+    longitude: readAslabNumber(data.longitude),
+    radiusMeters: readAslabNumber(data.radiusMeters),
+
+    gracePeriodMinutes:
+      readAslabNumber(data.gracePeriodMinutes),
+
+    lateFineAmount:
+      readAslabNumber(data.lateFineAmount),
+
+    active: data.active === true,
+
+    createdAt:
+      data.createdAt instanceof Timestamp
+        ? data.createdAt.toDate()
+        : null,
+
+    updatedAt:
+      data.updatedAt instanceof Timestamp
+        ? data.updatedAt.toDate()
+        : null,
+  };
+}
+
+/**
+ * Listener internal untuk referensi lab yang telah
+ * ditentukan melalui mekanisme otorisasi.
+ */
+export function subscribeAslabLaboratorium(
+  labId: string,
+  onData: (lab: AslabLaboratorium | null) => void,
+  onError: (error: unknown) => void,
+): Unsubscribe {
+  return onSnapshot(
+    doc(db, 'laboratories', labId),
+    (snapshot) => {
+      if (!snapshot.exists()) {
+        onData(null);
+        return;
+      }
+
+      onData(
+        mapAslabLaboratorium(
+          snapshot.id,
+          snapshot.data(),
+        ),
+      );
+    },
+    onError,
+  );
+}
+
+/**
+ * Membuat laboratorium baru untuk Sprint 4.
+ */
+export async function createAslabLaboratorium(
+  input: AslabLaboratoriumInput,
+): Promise<string> {
+  const error = validateAslabLaboratoriumInput(input);
+
+  if (error) {
+    throw new Error(error);
+  }
+
+  const name = input.name.trim();
+  const mataKuliah = input.mataKuliah.trim();
+
+  await assertLabNameUnique(name);
+
+  const labRef = doc(collection(db, 'laboratories'));
+
+  const hasCompleteLocation =
+    input.latitude !== null &&
+    input.longitude !== null &&
+    input.radiusMeters !== null;
+
+  await setDoc(labRef, {
+    name,
+    mataKuliah,
+    latitude: input.latitude,
+    longitude: input.longitude,
+    radiusMeters: input.radiusMeters,
+    gracePeriodMinutes: input.gracePeriodMinutes,
+    lateFineAmount: input.lateFineAmount,
+    active: hasCompleteLocation,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  return labRef.id;
+}
+
+/**
+ * Memperbarui data laboratorium Sprint 4.
+ */
+export async function updateAslabLaboratorium(
+  labId: string,
+  input: AslabLaboratoriumInput,
+): Promise<void> {
+  if (!labId.trim() || labId.includes('/')) {
+    throw new Error('ID laboratorium tidak valid.');
+  }
+
+  const error = validateAslabLaboratoriumInput(input);
+
+  if (error) {
+    throw new Error(error);
+  }
+
+  const labRef = doc(db, 'laboratories', labId);
+  const snapshot = await getDoc(labRef);
+
+  if (!snapshot.exists()) {
+    throw new Error('Laboratorium tidak ditemukan.');
+  }
+
+  const name = input.name.trim();
+
+  await assertLabNameUnique(name, labId);
+
+  const hasCompleteLocation =
+    input.latitude !== null &&
+    input.longitude !== null &&
+    input.radiusMeters !== null;
+
+  await updateDoc(labRef, {
+    name,
+    mataKuliah: input.mataKuliah.trim(),
+    latitude: input.latitude,
+    longitude: input.longitude,
+    radiusMeters: input.radiusMeters,
+    gracePeriodMinutes: input.gracePeriodMinutes,
+    lateFineAmount: input.lateFineAmount,
+    active:
+      snapshot.data().active === true &&
+      hasCompleteLocation,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+/**
+ * Menonaktifkan laboratorium tanpa menghapus data.
+ */
+export async function deactivateAslabLaboratorium(
+  labId: string,
+): Promise<void> {
+  if (!labId.trim() || labId.includes('/')) {
+    throw new Error('ID laboratorium tidak valid.');
+  }
+
+  await deactivateLaboratory(labId);
+}
+
+/**
+ * Mengaktifkan kembali laboratorium Sprint 4
+ * setelah konfigurasi dinyatakan lengkap.
+ */
+export async function activateAslabLaboratorium(
+  labId: string,
+): Promise<void> {
+  if (!labId.trim() || labId.includes('/')) {
+    throw new Error('ID laboratorium tidak valid.');
+  }
+
+  const labRef = doc(db, 'laboratories', labId);
+  const snapshot = await getDoc(labRef);
+
+  if (!snapshot.exists()) {
+    throw new Error('Laboratorium tidak ditemukan.');
+  }
+
+  const lab = mapAslabLaboratorium(
+    snapshot.id,
+    snapshot.data(),
+  );
+
+  if (
+    lab.latitude === null ||
+    lab.longitude === null ||
+    lab.radiusMeters === null ||
+    lab.gracePeriodMinutes === null ||
+    lab.lateFineAmount === null
+  ) {
+    throw new Error(
+      'Lengkapi konfigurasi laboratorium sebelum aktivasi.',
+    );
+  }
+
+  const error = validateAslabLaboratoriumInput({
+    name: lab.name,
+    mataKuliah: lab.mataKuliah,
+    latitude: lab.latitude,
+    longitude: lab.longitude,
+    radiusMeters: lab.radiusMeters,
+    gracePeriodMinutes: lab.gracePeriodMinutes,
+    lateFineAmount: lab.lateFineAmount,
+  });
+
+  if (error) {
+    throw new Error(error);
+  }
+
+  await updateDoc(labRef, {
+    active: true,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export type LaboratoryReviewRow = {
+  rowNumber: number;
+  accepted: boolean;
+  input: AslabLaboratoriumInput;
+};
+
+export type BulkLaboratoryRowResult = {
+  rowNumber: number;
+  name: string;
+  labId?: string;
+  status: 'success' | 'failed' | 'skipped';
+  message: string;
+};
+
+export type BulkLaboratoryResult = {
+  total: number;
+  success: number;
+  failed: number;
+  skipped: number;
+  results: BulkLaboratoryRowResult[];
+};
+
+/**
+ * Menyimpan laboratorium yang telah diterima
+ * pada tahap review bulk insert.
+ */
+export async function bulkCreateLaboratories(
+  rows: LaboratoryReviewRow[],
+): Promise<BulkLaboratoryResult> {
+  const result: BulkLaboratoryResult = {
+    total: rows.length,
+    success: 0,
+    failed: 0,
+    skipped: 0,
+    results: [],
+  };
+
+  for (const row of rows) {
+    const name = row.input.name.trim();
+
+    if (!row.accepted) {
+      result.skipped++;
+
+      result.results.push({
+        rowNumber: row.rowNumber,
+        name,
+        status: 'skipped',
+        message: 'Baris tidak diterima.',
+      });
+
+      continue;
+    }
+
+    try {
+      const labId = await createAslabLaboratorium(
+        row.input,
+      );
+
+      result.success++;
+
+      result.results.push({
+        rowNumber: row.rowNumber,
+        name,
+        labId,
+        status: 'success',
+        message: 'Laboratorium berhasil ditambahkan.',
+      });
+    } catch (error) {
+      result.failed++;
+
+      result.results.push({
+        rowNumber: row.rowNumber,
+        name,
+        status: 'failed',
+        message:
+          error instanceof Error
+            ? error.message
+            : 'Gagal menambahkan laboratorium.',
+      });
+    }
+  }
+
+  return result;
+}
