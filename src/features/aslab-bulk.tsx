@@ -3,6 +3,7 @@ import { useAslabLaboratories, type AslabLaboratoriesSubscription } from '../hoo
 import { LaboratorySelector } from './aslab-lab';
 
 import {
+    Modal,
     Pressable,
     ScrollView,
     StyleSheet,
@@ -138,6 +139,12 @@ const [commitResult, setCommitResult] =
   useState<CommitResult | null>(null);
 
 const savingRef = useRef(false);
+const [confirmation, setConfirmation] = useState<{
+  kind: InsertKind;
+  rows: ReviewRow[];
+  destinationId: string | null;
+  destinationName: string | undefined;
+} | null>(null);
 
 const [destinationLabId, setDestinationLabId] =
   useState<string | null>(null);
@@ -180,6 +187,28 @@ const canCommit =
     kind === 'laboratories' ||
     effectiveDestinationId !== null
   );
+const confirmationValid = confirmation !== null &&
+  confirmation.kind === kind &&
+  confirmation.rows === rows &&
+  confirmation.destinationId === effectiveDestinationId &&
+  confirmation.destinationName === destination?.name;
+
+function openConfirmation() {
+  if (!canCommit || savingRef.current) return;
+  setCommitError(null);
+  setConfirmation({
+    kind,
+    rows,
+    destinationId: effectiveDestinationId,
+    destinationName: destination?.name,
+  });
+}
+
+function closeConfirmation() {
+  if (savingRef.current) return;
+  setConfirmation(null);
+}
+
 function changeKind(nextKind: InsertKind) {
   if (savingRef.current || commitResult !== null) {
   return;
@@ -321,11 +350,12 @@ function updateRowValue(
 
 
 async function handleCommit() {
-  if (!canCommit || savingRef.current) {
+  if (!canCommit || !confirmationValid || savingRef.current) {
     return;
   }
 
   savingRef.current = true;
+  setConfirmation(null);
   setSaving(true);
   setCommitError(null);
 
@@ -868,12 +898,21 @@ setParseError(null);
                 </Text>
               )}
               {commitError && (
-                <Text style={styles.errorText}>{commitError}</Text>
+                <Text
+                  accessibilityRole="alert"
+                  style={styles.errorText}
+                >
+                  {commitError}
+                </Text>
               )}
               <Pressable
                 accessibilityRole="button"
+                accessibilityState={{
+                  disabled: !canCommit,
+                  busy: saving,
+                }}
                 disabled={!canCommit}
-                onPress={handleCommit}
+                onPress={openConfirmation}
                 style={[
                   styles.primaryButton,
                   !canCommit && styles.disabled,
@@ -926,11 +965,77 @@ setParseError(null);
           </>
         )}
       </ScrollView>
+      <Modal
+        visible={confirmation !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={closeConfirmation}
+      >
+        <View style={styles.confirmationBackdrop}>
+          <View style={styles.confirmationCard}>
+            <Text style={styles.cardTitle}>Konfirmasi Akhir Penyimpanan</Text>
+            <Text style={styles.description}>
+              Jenis data: {INSERT_OPTIONS.find(option => option.kind === kind)?.title}
+            </Text>
+            <Text style={styles.description}>
+              Data siap disimpan: {acceptedRows.length}
+            </Text>
+            {kind !== 'laboratories' && (
+              <Text style={styles.description}>
+                Tujuan: {destination?.name ?? 'Tidak tersedia'}
+              </Text>
+            )}
+            <Text style={styles.description}>
+              Hanya baris yang diterima dan valid akan disimpan.
+              Baris yang ditolak akan dilewati.
+            </Text>
+            {(!confirmationValid || !canCommit) && (
+              <Text accessibilityRole="alert" style={styles.errorText}>
+                Data atau kondisi penyimpanan berubah. Batalkan dan periksa kembali.
+              </Text>
+            )}
+            <Pressable
+              accessibilityRole="button"
+              onPress={closeConfirmation}
+              style={styles.secondaryButton}
+            >
+              <Text style={styles.secondaryButtonText}>Batal</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !confirmationValid || !canCommit }}
+              disabled={!confirmationValid || !canCommit}
+              onPress={handleCommit}
+              style={[
+                styles.primaryButton,
+                (!confirmationValid || !canCommit) && styles.disabled,
+              ]}
+            >
+              <Text style={styles.primaryButtonText}>Konfirmasi dan Simpan</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  confirmationBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+  },
+  confirmationCard: {
+    width: '100%',
+    maxWidth: 420,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 4,
+    padding: 18,
+    gap: 12,
+  },
   screen: {
     flex: 1,
     backgroundColor: '#F6F8FB',
@@ -1003,6 +1108,7 @@ const styles = StyleSheet.create({
   optionNumber: {
     width: 42,
     height: 42,
+    flexShrink: 0,
     borderRadius: 4,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1018,6 +1124,7 @@ const styles = StyleSheet.create({
 
   optionContent: {
     flex: 1,
+    minWidth: 0,
     gap: 4,
   },
 
@@ -1163,6 +1270,7 @@ reviewActions: {
 
 reviewButton: {
   flex: 1,
+  minWidth: 0,
   minHeight: 44,
   borderWidth: 1,
   borderRadius: 4,

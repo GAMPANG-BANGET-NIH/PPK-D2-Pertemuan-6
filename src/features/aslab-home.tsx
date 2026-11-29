@@ -156,37 +156,39 @@ export default function AslabScreen() {
         </Text>
 
 
-{MENU_ITEMS.map((item) => (
-  <Pressable
-    key={item.number}
-    accessibilityRole="button"
-    onPress={() => router.push(item.route)}
-    style={styles.menuCard}
-  >
-    <View
-      style={[
-        styles.menuNumber,
-        { backgroundColor: item.color },
-      ]}
-    >
-      <Text style={styles.menuNumberText}>
-        {item.number}
-      </Text>
-    </View>
+        {MENU_ITEMS.map((item) => (
+          <Pressable
+            key={item.number}
+            accessibilityRole="button"
+            accessibilityLabel={item.title}
+            accessibilityHint={item.description}
+            onPress={() => router.push(item.route)}
+            style={styles.menuCard}
+          >
+            <View
+              style={[
+                styles.menuNumber,
+                { backgroundColor: item.color },
+              ]}
+            >
+              <Text style={styles.menuNumberText}>
+                {item.number}
+              </Text>
+            </View>
 
-    <View style={styles.menuContent}>
-      <Text style={styles.cardTitle}>
-        {item.title}
-      </Text>
+            <View style={styles.menuContent}>
+              <Text style={styles.cardTitle}>
+                {item.title}
+              </Text>
 
-      <Text style={styles.description}>
-        {item.description}
-      </Text>
-    </View>
+              <Text style={styles.description}>
+                {item.description}
+              </Text>
+            </View>
 
-    <Text style={styles.cardTitle}>›</Text>
-  </Pressable>
-))}
+            <Text style={styles.cardTitle}>›</Text>
+          </Pressable>
+        ))}
 
 
         {/* Daftar laboratorium */}
@@ -306,6 +308,7 @@ const styles = StyleSheet.create({
   menuNumber: {
     width: 42,
     height: 42,
+    flexShrink: 0,
     borderRadius: 4,
     alignItems: 'center',
     justifyContent: 'center',
@@ -321,6 +324,7 @@ const styles = StyleSheet.create({
 
   menuContent: {
     flex: 1,
+    minWidth: 0,
     gap: 4,
   },
 

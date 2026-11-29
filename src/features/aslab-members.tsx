@@ -223,14 +223,20 @@ export default function AslabMembers({
         )}
 
         {success && (
-          <Text style={styles.successText}>
+          <Text
+            accessibilityLiveRegion="polite"
+            style={styles.successText}
+          >
             {success}
           </Text>
         )}
 
         <Pressable
           accessibilityRole="button"
-          accessibilityState={{ disabled }}
+          accessibilityState={{
+            disabled,
+            busy: mutation.saving,
+          }}
           disabled={disabled}
           onPress={() => {
             void handleAdd();
@@ -256,10 +262,15 @@ export default function AslabMembers({
         </Text>
 
         {members.loading && (
-          <ActivityIndicator color="#1D2A6F" />
+          <>
+            <ActivityIndicator color="#1D2A6F" />
+            <Text style={styles.description}>
+              Memuat daftar anggota...
+            </Text>
+          </>
         )}
 
-        {members.error && (
+        {!members.loading && members.error && (
           <Text
             accessibilityRole="alert"
             style={styles.errorText}
@@ -294,18 +305,18 @@ export default function AslabMembers({
                 </Text>
 
                 {role === 'praktikan' && (
-  <>
-    <Text style={styles.description}>
-      Kelas: {member.classId ?? '—'}
-    </Text>
+                  <>
+                    <Text style={styles.description}>
+                      Kelas: {member.classId ?? '—'}
+                    </Text>
 
-    <AslabMemberTransfer
-      member={member}
-      fromLabId={labId}
-      laboratories={laboratories}
-    />
-  </>
-)}
+                    <AslabMemberTransfer
+                      member={member}
+                      fromLabId={labId}
+                      laboratories={laboratories}
+                    />
+                  </>
+                )}
               </View>
             ))}
           </>
@@ -333,6 +344,7 @@ const styles = StyleSheet.create({
 
   tab: {
     flex: 1,
+    minWidth: 0,
     minHeight: 44,
     padding: 12,
     borderWidth: 1,

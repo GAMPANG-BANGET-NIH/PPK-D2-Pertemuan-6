@@ -1,4 +1,3 @@
-
 import { useState } from 'react';
 
 import {
@@ -60,6 +59,8 @@ if (destinationId !== null && !destination) {
     mutation.saving || !mutation.isOnline;
 
   function openModal() {
+    if (disabled) return;
+
     setDestinationId(null);
     setConfirming(false);
     mutation.clearError();
@@ -170,8 +171,11 @@ if (destinationId !== null && !destination) {
                       accessibilityState={{
                         selected:
                           destinationId === lab.id,
+                        disabled: mutation.saving,
                       }}
+                      disabled={mutation.saving}
                       onPress={() => {
+                        if (mutation.saving) return;
                         setDestinationId(lab.id);
                         mutation.clearError();
                       }}
@@ -228,6 +232,9 @@ if (destinationId !== null && !destination) {
             <View style={styles.actions}>
               <Pressable
                 accessibilityRole="button"
+                accessibilityState={{
+                  disabled: mutation.saving,
+                }}
                 disabled={mutation.saving}
                 onPress={() => {
                   if (confirming) {
@@ -250,6 +257,10 @@ if (destinationId !== null && !destination) {
 
               <Pressable
                 accessibilityRole="button"
+                accessibilityState={{
+                  disabled: disabled || !destination,
+                  busy: mutation.saving,
+                }}
                 disabled={disabled || !destination}
                 onPress={() => {
                   if (confirming) {
@@ -282,7 +293,7 @@ if (destinationId !== null && !destination) {
 
 const styles = StyleSheet.create({
   transferButton: {
-    minHeight: 40,
+    minHeight: 44,
     borderWidth: 1,
     borderColor: '#1D2A6F',
     borderRadius: 4,
@@ -351,6 +362,7 @@ const styles = StyleSheet.create({
   destinationList: {
     maxHeight: 220,
     flexGrow: 0,
+    flexShrink: 1,
   },
 
   destinationCard: {

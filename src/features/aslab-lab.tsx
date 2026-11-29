@@ -350,6 +350,8 @@ export function LabStatusControl({
     mutation.saving || !mutation.isOnline;
 
   function openConfirmation() {
+    if (disabled) return;
+
     mutation.clearError();
 
     setPending(
@@ -446,6 +448,9 @@ export function LabStatusControl({
             <View style={styles.actionRow}>
               <Pressable
                 accessibilityRole="button"
+                accessibilityState={{
+                  disabled: mutation.saving,
+                }}
                 disabled={mutation.saving}
                 onPress={closeConfirmation}
                 style={[
@@ -461,7 +466,10 @@ export function LabStatusControl({
 
               <Pressable
                 accessibilityRole="button"
-                accessibilityState={{ disabled }}
+                accessibilityState={{
+                  disabled,
+                  busy: mutation.saving,
+                }}
                 disabled={disabled}
                 onPress={() => {
                   void confirmStatusChange();
@@ -635,6 +643,7 @@ const selectorStyles = StyleSheet.create({
 
   name: {
     flex: 1,
+    minWidth: 0,
     fontSize: 14,
     fontWeight: '700',
     color: '#1D2A6F',
@@ -774,6 +783,40 @@ function AslabLabContent({
             onSaved={handleSaved}
             onCancel={() => setMode('view')}
           />
+        )}
+
+        {mode === 'edit' && allowed && (loading || error || !lab) && (
+          <View style={styles.card}>
+            {loading ? (
+              <>
+                <ActivityIndicator color="#1D2A6F" />
+                <Text style={pageStyles.description}>
+                  Memuat data laboratorium...
+                </Text>
+              </>
+            ) : error ? (
+              <Text
+                accessibilityRole="alert"
+                style={styles.errorText}
+              >
+                {error}
+              </Text>
+            ) : (
+              <Text style={pageStyles.description}>
+                Data laboratorium tidak tersedia.
+              </Text>
+            )}
+
+            <Pressable
+              accessibilityRole="button"
+              style={styles.cancelButton}
+              onPress={() => setMode('view')}
+            >
+              <Text style={styles.cancelText}>
+                Kembali
+              </Text>
+            </Pressable>
+          </View>
         )}
 
         {(mode === 'view' || (mode === 'edit' && !allowed)) && (
