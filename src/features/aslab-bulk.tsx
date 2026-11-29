@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react';
+import { useAslabLaboratories, type AslabLaboratoriesSubscription } from '../hooks/use-aslab';
+import { LaboratorySelector } from './aslab-lab';
 
 import {
     Pressable,
@@ -86,7 +88,34 @@ const INSERT_OPTIONS: {
   },
 ];
 
-export default function AslabBulkScreen() {
+type AslabBulkScreenProps = {
+  subscribeLaboratories?: AslabLaboratoriesSubscription | null;
+  scopeKey?: string | null;
+};
+
+
+export default function AslabBulkScreen(
+  props: AslabBulkScreenProps,
+) {
+  const { user } = useAuth();
+
+  const authorized =
+    !!user && String(user.role) === 'aslab';
+
+  return (
+    <AslabBulkContent
+      key={JSON.stringify([
+        authorized ? user.uid : null,
+        props.scopeKey ?? null,
+      ])}
+      {...props}
+    />
+  );
+}
+function AslabBulkContent({
+  subscribeLaboratories = null,
+  scopeKey = null,
+}: AslabBulkScreenProps) {
   const { user } = useAuth();
   const { isOnline } = useNetwork();
 
@@ -112,6 +141,19 @@ const savingRef = useRef(false);
 
 const [destinationLabId, setDestinationLabId] =
   useState<string | null>(null);
+const authorized = !!user && String(user.role) === 'aslab';
+const laboratoryList = useAslabLaboratories(
+  authorized ? subscribeLaboratories : null,
+  authorized ? scopeKey : null,
+);
+const destination = authorized && laboratoryList.available &&
+  !laboratoryList.loading && !laboratoryList.error
+  ? laboratoryList.data.find(lab => lab.id === destinationLabId && lab.active)
+  : undefined;
+const effectiveDestinationId = destination?.id ?? null;
+if (destinationLabId !== null && effectiveDestinationId === null) {
+  setDestinationLabId(null);
+}
 const template = buildTemplate(kind);
 const isLocked =
   saving || commitResult !== null;
@@ -127,6 +169,7 @@ const pendingRows = rows.filter(
 );
 
 const canCommit =
+  authorized &&
   isOnline &&
   !saving &&
   commitResult === null &&
@@ -135,7 +178,7 @@ const canCommit =
   pendingRows.length === 0 &&
   (
     kind === 'laboratories' ||
-    destinationLabId !== null
+    effectiveDestinationId !== null
   );
 function changeKind(nextKind: InsertKind) {
   if (savingRef.current || commitResult !== null) {
@@ -144,6 +187,8 @@ function changeKind(nextKind: InsertKind) {
     if (nextKind === kind) return;
 
   setKind(nextKind);
+  setDestinationLabId(null);
+  setCommitError(null);
   setCsvText('');
   setRows([]);
   setEditingRow(null);
@@ -313,14 +358,14 @@ async function handleCommit() {
         })),
       );
     } else {
-      if (!destinationLabId) {
+      if (!effectiveDestinationId) {
         throw new Error(
           'Pilih laboratorium tujuan terlebih dahulu.',
         );
       }
 
       result = await bulkAddMembers(
-        destinationLabId,
+        effectiveDestinationId,
         kind,
         reviewedRows.map((row) => ({
           rowNumber: row.rowNumber,
@@ -463,15 +508,27 @@ async function handleCommit() {
 
         {kind !== 'laboratories' && (
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>
-              Laboratorium Tujuan
-            </Text>
-
-            <Text style={styles.description}>
-              Pemilihan laboratorium tersedia
-              setelah integrasi data tanggung
-              jawab Aslab.
-            </Text>
+            <Text style={styles.cardTitle}>Laboratorium Tujuan</Text>
+            {!laboratoryList.available ? (
+              <Text style={styles.description}>Sumber daftar laboratorium belum terhubung.</Text>
+            ) : laboratoryList.loading ? (
+              <Text style={styles.description}>Memuat laboratorium...</Text>
+            ) : laboratoryList.error ? (
+              <Text accessibilityRole="alert" style={styles.errorText}>{laboratoryList.error}</Text>
+            ) : (
+              <LaboratorySelector
+                laboratories={laboratoryList.data}
+                selectedLabId={effectiveDestinationId}
+                activeOnly
+                disabled={isLocked}
+                onSelect={(id) => {
+                  if (savingRef.current || commitResult !== null) return;
+                  if (!laboratoryList.data.some(lab => lab.id === id && lab.active)) return;
+                  setDestinationLabId(id);
+                  setCommitError(null);
+                }}
+              />
+            )}
           </View>
         )}
 
@@ -794,6 +851,9 @@ setParseError(null);
               <Text style={styles.description}>
                 Data siap disimpan: {acceptedRows.length}
               </Text>
+              {kind !== 'laboratories' && destination && (
+                <Text style={styles.description}>Tujuan: {destination.name}</Text>
+              )}
               <Text style={styles.description}>
                 Menunggu review: {pendingRows.length}
               </Text>
@@ -802,9 +862,9 @@ setParseError(null);
                   Selesaikan pemeriksaan seluruh baris sebelum menyimpan.
                 </Text>
               )}
-              {kind !== 'laboratories' && !destinationLabId && (
+              {kind !== 'laboratories' && !effectiveDestinationId && (
                 <Text style={styles.errorText}>
-                  Laboratorium tujuan belum dipilih.
+                  Pilih laboratorium aktif yang masih berada dalam cakupan akses.
                 </Text>
               )}
               {commitError && (

@@ -18,8 +18,10 @@ import { UserHeader } from '../components/user-header';
 import { useAuth } from '../context/auth-context';
 
 import {
+    useAslabLaboratories,
     useAslabLaboratorium,
     useAslabMutation,
+    type AslabLaboratoriesSubscription,
 } from '../hooks/use-aslab';
 
 import {
@@ -523,8 +525,157 @@ const statusStyles = StyleSheet.create({
     color: '#334155',
   },
 });
+type LaboratorySelectorProps = {
+  laboratories: readonly AslabLaboratorium[];
+  selectedLabId: string | null;
+  onSelect: (labId: string) => void;
+  disabled?: boolean;
+  activeOnly?: boolean;
+};
 
-export default function AslabLabScreen() {
+export function LaboratorySelector({
+  laboratories,
+  selectedLabId,
+  onSelect,
+  disabled = false,
+  activeOnly = false,
+}: LaboratorySelectorProps) {
+  const options = laboratories.filter(
+    (lab) => !activeOnly || lab.active,
+  );
+
+  return (
+    <View style={styles.card}>
+      <Text style={styles.sectionTitle}>
+        Pilih Laboratorium
+      </Text>
+
+      {options.length === 0 && (
+        <Text style={pageStyles.description}>
+          Tidak ada laboratorium yang tersedia.
+        </Text>
+      )}
+
+      {options.map((lab) => {
+        const selected = selectedLabId === lab.id;
+
+        return (
+          <Pressable
+            key={lab.id}
+            accessibilityRole="radio"
+            accessibilityState={{
+              checked: selected,
+              disabled,
+            }}
+            disabled={disabled}
+            onPress={() => onSelect(lab.id)}
+            style={[
+              selectorStyles.option,
+              selected && selectorStyles.selected,
+              disabled && styles.disabledButton,
+            ]}
+          >
+            <View style={selectorStyles.header}>
+              <Text style={selectorStyles.name}>
+                {lab.name}
+              </Text>
+
+              <Text
+                style={[
+                  pageStyles.status,
+                  {
+                    color: lab.active
+                      ? '#0F766E'
+                      : '#B91C1C',
+                  },
+                ]}
+              >
+                {lab.active ? 'Aktif' : 'Nonaktif'}
+              </Text>
+            </View>
+
+            <Text style={pageStyles.description}>
+              {lab.mataKuliah || 'Mata kuliah belum diatur'}
+            </Text>
+
+            {selected && (
+              <Text style={selectorStyles.selectedText}>
+                Laboratorium terpilih
+              </Text>
+            )}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const selectorStyles = StyleSheet.create({
+  option: {
+    borderWidth: 1,
+    borderColor: '#DCE3EC',
+    borderRadius: 4,
+    backgroundColor: '#FFFFFF',
+    padding: 12,
+    minHeight: 64,
+    gap: 6,
+  },
+
+  selected: {
+    borderColor: '#1D2A6F',
+    backgroundColor: '#EEF2FF',
+  },
+
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+
+  name: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#1D2A6F',
+  },
+
+  selectedText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#1D2A6F',
+  },
+});
+type AslabLabScreenProps = {
+  subscribeLaboratories?: AslabLaboratoriesSubscription | null;
+  scopeKey?: string | null;
+};
+
+export default function AslabLabScreen({
+  subscribeLaboratories = null,
+  scopeKey = null,
+}: AslabLabScreenProps) {
+  const { user } = useAuth();
+
+  const authorized =
+    !!user && String(user.role) === 'aslab';
+
+  return (
+    <AslabLabContent
+      key={JSON.stringify([
+        authorized ? user.uid : null,
+        scopeKey,
+      ])}
+      subscribeLaboratories={subscribeLaboratories}
+      scopeKey={scopeKey}
+    />
+  );
+}
+
+function AslabLabContent({
+  subscribeLaboratories = null,
+  scopeKey = null,
+}: AslabLabScreenProps) {
   const { user } = useAuth();
 
   const [selectedLabId, setSelectedLabId] =
@@ -539,16 +690,29 @@ export default function AslabLabScreen() {
     user !== undefined &&
     String(user.role) === 'aslab';
 
+  const laboratoryList = useAslabLaboratories(
+    authorized ? subscribeLaboratories : null,
+    authorized ? scopeKey : null,
+  );
+  const allowed = authorized && laboratoryList.available &&
+    !laboratoryList.loading && !laboratoryList.error &&
+    laboratoryList.data.some((item) => item.id === selectedLabId);
+  const effectiveLabId = allowed ? selectedLabId : null;
+  if (selectedLabId !== null && !allowed) {
+    setSelectedLabId(null);
+    if (mode === 'edit') setMode('view');
+  }
+
   const {
     data: lab,
     loading,
     error,
   } = useAslabLaboratorium(
-    authorized ? selectedLabId : null,
+    effectiveLabId,
   );
 
   function handleSaved(labId: string) {
-    setSelectedLabId(labId);
+    setSelectedLabId(laboratoryList.data.some((item) => item.id === labId) ? labId : null);
     setMode('view');
   }
 
@@ -603,7 +767,7 @@ export default function AslabLabScreen() {
           />
         )}
 
-        {mode === 'edit' && lab && (
+        {mode === 'edit' && allowed && lab && !loading && !error && (
           <LabEditor
             key={`edit-${lab.id}`}
             lab={lab}
@@ -612,7 +776,7 @@ export default function AslabLabScreen() {
           />
         )}
 
-        {mode === 'view' && (
+        {(mode === 'view' || (mode === 'edit' && !allowed)) && (
           <>
             <Pressable
               accessibilityRole="button"
@@ -623,6 +787,30 @@ export default function AslabLabScreen() {
                 + Tambah Laboratorium
               </Text>
             </Pressable>
+
+            {!laboratoryList.available && (
+              <Text style={pageStyles.description}>
+                Sumber daftar laboratorium belum terhubung.
+              </Text>
+            )}
+            {laboratoryList.loading && (
+              <ActivityIndicator color="#1D2A6F" />
+            )}
+            {laboratoryList.error && (
+              <Text style={styles.errorText} accessibilityRole="alert">
+                {laboratoryList.error}
+              </Text>
+            )}
+            {laboratoryList.available && !laboratoryList.loading && !laboratoryList.error && (
+              <LaboratorySelector
+                laboratories={laboratoryList.data}
+                selectedLabId={effectiveLabId}
+                onSelect={(id) => {
+                  setSelectedLabId(id);
+                  setMode('view');
+                }}
+              />
+            )}
 
             {loading && (
               <View style={styles.card}>
@@ -653,10 +841,7 @@ export default function AslabLabScreen() {
                 </Text>
 
                 <Text style={pageStyles.description}>
-                  Tambahkan laboratorium baru.
-                  Daftar laboratorium berdasarkan
-                  tanggung jawab Aslab akan tersedia
-                  setelah integrasi selesai.
+                  Pilih laboratorium dari daftar yang tersedia.
                 </Text>
               </View>
             )}
@@ -733,6 +918,7 @@ export default function AslabLabScreen() {
   key={`members-${lab.id}`}
   labId={lab.id}
   active={lab.active}
+  laboratories={laboratoryList.data}
 />
               </View>
             )}

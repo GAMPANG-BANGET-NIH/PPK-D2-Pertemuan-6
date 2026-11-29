@@ -49,9 +49,13 @@ export default function AslabMemberTransfer({
   );
 
   const destination = destinations.find(
-    (lab) => lab.id === destinationId,
-  );
+  (lab) => lab.id === destinationId,
+);
 
+if (destinationId !== null && !destination) {
+  setDestinationId(null);
+  setConfirming(false);
+}
   const disabled =
     mutation.saving || !mutation.isOnline;
 
