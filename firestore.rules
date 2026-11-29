@@ -17,12 +17,17 @@ service cloud.firestore {
       return signedIn() && role() == 'asprak';
     }
 
+    function isAslab() {
+      return signedIn() && role() == 'aslab';
+    }
+
     function isPraktikan() {
       return signedIn() && role() == 'praktikan';
     }
 
     function canReadClass() {
       return isAsprak()
+        || isAslab()
         || (isPraktikan() && resource.data.classId == user().classId);
     }
 
@@ -39,18 +44,22 @@ service cloud.firestore {
         && data.classId == session(sessionId).classId
         && session(sessionId).status == 'dibuka'
         && data.attendedAt == request.time
+        && !('onTime' in data)
+        && !('lateMinutes' in data)
         && (!('verificationMethod' in data) || data.verificationMethod in ['geolocation', 'manual'])
         && (!('distanceMeters' in data) || data.distanceMeters is number)
         && (!('validatedAt' in data) || data.validatedAt == request.time);
     }
 
     function validLaboratory(data) {
-      return data.keys().hasAll(['name', 'latitude', 'longitude', 'radiusMeters', 'active'])
+      return data.keys().hasAll(['name', 'active'])
         && data.name is string && data.name.size() > 0
-        && data.latitude is number && data.latitude >= -90.0 && data.latitude <= 90.0
-        && data.longitude is number && data.longitude >= -180.0 && data.longitude <= 180.0
-        && data.radiusMeters is number && data.radiusMeters > 0
-        && data.active is bool;
+        && data.active is bool
+        && (!('latitude' in data) || data.latitude == null || (data.latitude is number && data.latitude >= -90.0 && data.latitude <= 90.0))
+        && (!('longitude' in data) || data.longitude == null || (data.longitude is number && data.longitude >= -180.0 && data.longitude <= 180.0))
+        && (!('radiusMeters' in data) || data.radiusMeters == null || (data.radiusMeters is number && data.radiusMeters > 0))
+        && (!('gracePeriodMinutes' in data) || (data.gracePeriodMinutes is number && data.gracePeriodMinutes >= 0))
+        && (!('lateFineAmount' in data) || (data.lateFineAmount is number && data.lateFineAmount >= 0));
     }
 
     function validAiResult(ai) {
@@ -88,9 +97,9 @@ service cloud.firestore {
     }
 
     match /users/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || isAsprak());
+      allow read: if signedIn() && (request.auth.uid == uid || isAsprak() || isAslab());
       allow create, delete: if false;
-      allow update: if isAsprak()
+      allow update: if isAslab()
         && resource.data.role == 'praktikan'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['classId'])
         && request.resource.data.classId is string
@@ -103,8 +112,18 @@ service cloud.firestore {
 
     match /laboratories/{labId} {
       allow read: if signedIn();
-      allow create, update: if isAsprak() && validLaboratory(request.resource.data);
-      allow delete: if isAsprak();
+      allow create, update: if isAslab() && validLaboratory(request.resource.data);
+      allow delete: if isAslab();
+
+      match /praktikan/{uid} {
+        allow read: if isAslab() || isAsprak() || (isPraktikan() && uid == request.auth.uid);
+        allow create, update, delete: if isAslab();
+      }
+
+      match /asprak/{uid} {
+        allow read: if isAslab() || isAsprak() || (isPraktikan() && uid == request.auth.uid);
+        allow create, update, delete: if isAslab();
+      }
     }
 
     match /classes/{classId} {
@@ -161,6 +180,18 @@ service cloud.firestore {
         && request.resource.data.decidedBy == request.auth.uid
         && request.resource.data.decidedAt == request.time;
       allow delete: if false;
+    }
+
+    match /fines/{fineId} {
+      allow read: if isAslab()
+        || isAsprak()
+        || (isPraktikan() && resource.data.uid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    match /payments/{paymentId} {
+      allow read: if isPraktikan() && resource.data.uid == request.auth.uid;
+      allow create, update, delete: if false;
     }
 
     // No broad authenticated/asprak fallback: undeclared collections denied.

@@ -103,6 +103,9 @@ export function formatTargetedNotification(
     | { type: 'session_opened'; sessionTitle: string; classId: string; labName?: string }
     | { type: 'schedule_changed'; course: string; classId: string }
     | { type: 'permission_decided'; sessionTitle: string; status: 'disetujui' | 'ditolak' }
+    | { type: 'fine.created'; sessionTitle: string; amount: number; fineId: string }
+    | { type: 'payment.success'; sessionTitle: string; amount: number; orderId: string }
+    | { type: 'payment.failed'; sessionTitle: string; amount: number; orderId: string }
 ): NotificationPayload {
   switch (event.type) {
     case 'session_opened':
@@ -124,6 +127,27 @@ export function formatTargetedNotification(
         title: `Pengajuan Izin: ${event.status === 'disetujui' ? 'Disetujui' : 'Ditolak'}`,
         body: `Pengajuan izin Anda untuk sesi ${event.sessionTitle} telah ${event.status}.`,
         data: { type: event.type, status: event.status },
+      };
+
+    case 'fine.created':
+      return {
+        title: 'Tagihan Denda Keterlambatan',
+        body: `Tagihan denda sebesar Rp${event.amount.toLocaleString('id-ID')} diterbitkan untuk sesi ${event.sessionTitle}.`,
+        data: { type: event.type, fineId: event.fineId },
+      };
+
+    case 'payment.success':
+      return {
+        title: 'Pembayaran Denda Berhasil',
+        body: `Pembayaran denda Rp${event.amount.toLocaleString('id-ID')} untuk sesi ${event.sessionTitle} telah diverifikasi.`,
+        data: { type: event.type, orderId: event.orderId },
+      };
+
+    case 'payment.failed':
+      return {
+        title: 'Pembayaran Denda Gagal',
+        body: `Pembayaran denda Rp${event.amount.toLocaleString('id-ID')} untuk sesi ${event.sessionTitle} gagal atau kedaluwarsa. Silakan coba lagi.`,
+        data: { type: event.type, orderId: event.orderId },
       };
   }
 }

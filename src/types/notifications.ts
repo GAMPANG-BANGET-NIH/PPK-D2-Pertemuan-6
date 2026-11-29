@@ -1,4 +1,10 @@
-export type NotificationEventType = 'session_opened' | 'schedule_changed' | 'permission_decided';
+export type NotificationEventType =
+  | 'session_opened'
+  | 'schedule_changed'
+  | 'permission_decided'
+  | 'fine.created'
+  | 'payment.success'
+  | 'payment.failed';
 
 export interface NotificationPayload {
   title: string;

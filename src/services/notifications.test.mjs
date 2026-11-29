@@ -103,3 +103,33 @@ test('formatTargetedNotification formats permission_decided rejected correctly',
   assert.ok(payload.body.includes('ditolak'));
   assert.equal(payload.data?.status, 'ditolak');
 });
+
+test('formatTargetedNotification formats fine.created, payment.success, and payment.failed', () => {
+  const finePayload = formatTargetedNotification({
+    type: 'fine.created',
+    sessionTitle: 'Sesi 3 Visi Komputer',
+    amount: 15000,
+    fineId: 'f1',
+  });
+  assert.equal(finePayload.title, 'Tagihan Denda Keterlambatan');
+  assert.ok(finePayload.body.includes('Sesi 3 Visi Komputer'));
+  assert.equal(finePayload.data?.type, 'fine.created');
+
+  const successPayload = formatTargetedNotification({
+    type: 'payment.success',
+    sessionTitle: 'Sesi 3 Visi Komputer',
+    amount: 15000,
+    orderId: 'ORD-1',
+  });
+  assert.equal(successPayload.title, 'Pembayaran Denda Berhasil');
+  assert.equal(successPayload.data?.orderId, 'ORD-1');
+
+  const failedPayload = formatTargetedNotification({
+    type: 'payment.failed',
+    sessionTitle: 'Sesi 3 Visi Komputer',
+    amount: 15000,
+    orderId: 'ORD-2',
+  });
+  assert.equal(failedPayload.title, 'Pembayaran Denda Gagal');
+  assert.equal(failedPayload.data?.orderId, 'ORD-2');
+});

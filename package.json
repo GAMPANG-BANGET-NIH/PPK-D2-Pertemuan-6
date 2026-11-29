@@ -48,7 +48,14 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "gateway": "node mock-gateway/server.mjs",
+    "emulators": "firebase emulators:start --only auth,firestore,functions --project demo-praktikum --import=.emulator-data --export-on-exit=.emulator-data",
+    "seed:demo": "node -e \"process.env.FIRESTORE_EMULATOR_HOST='127.0.0.1:8080'; process.env.FIREBASE_AUTH_EMULATOR_HOST='127.0.0.1:9099'; process.env.FIREBASE_PROJECT_ID='demo-praktikum'; import('./scripts/seed.mjs');\"",
+    "setup:demo": "node scripts/setup-demo.mjs",
+    "demo": "node scripts/demo-env.mjs",
+    "test:unit": "node scripts/run-unit-tests.mjs",
+    "test:emulator": "node scripts/emulator-integration.test.mjs"
   },
   "overrides": {
     "firebase": {
