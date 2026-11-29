@@ -54,7 +54,7 @@ export default function AslabDashboardScreen({
     Boolean(user) && String(user?.role) === 'aslab';
 
   const {
-    data,
+    data: dashboardData,
     loading,
     error,
     filter,
@@ -64,6 +64,8 @@ export default function AslabDashboardScreen({
     available,
     isEmpty,
   } = useDashboard(subscribe, authorized);
+
+  const data = available && !loading && !error ? dashboardData : null;
 
   if (!authorized) {
     return (
@@ -170,7 +172,7 @@ export default function AslabDashboardScreen({
           </View>
         )}
 
-        {loading && (
+        {available && loading && (
           <View style={styles.card}>
             <ActivityIndicator color="#1D2A6F" />
 
@@ -180,7 +182,7 @@ export default function AslabDashboardScreen({
           </View>
         )}
 
-        {error && (
+        {available && !loading && error && (
           <View style={styles.card}>
             <Text
               accessibilityRole="alert"
@@ -191,7 +193,7 @@ export default function AslabDashboardScreen({
           </View>
         )}
 
-        {isEmpty && (
+        {data && isEmpty && (
           <View style={styles.card}>
             <Text style={styles.description}>
               Belum ada laboratorium dalam
@@ -237,12 +239,10 @@ export default function AslabDashboardScreen({
           02 — Monitoring Laboratorium
         </Text>
 
-        {!data?.laboratories.length && (
+        {data && data.laboratories.length === 0 && (
           <View style={styles.card}>
             <Text style={styles.description}>
-              {data
-                ? 'Tidak ada laboratorium.'
-                : 'Data laboratorium belum tersedia.'}
+              Tidak ada laboratorium.
             </Text>
           </View>
         )}
@@ -301,10 +301,10 @@ export default function AslabDashboardScreen({
           03 — Jadwal dan Aktivitas
         </Text>
 
-        {!data?.laboratories.length && (
+        {data && data.laboratories.length === 0 && (
           <View style={styles.card}>
             <Text style={styles.description}>
-              Data aktivitas belum tersedia.
+              Tidak ada aktivitas laboratorium.
             </Text>
           </View>
         )}
@@ -379,12 +379,10 @@ export default function AslabDashboardScreen({
           04 — Riwayat Aktivitas
         </Text>
 
-        {!data?.activityHistory.length && (
+        {data && data.activityHistory.length === 0 && (
           <View style={styles.card}>
             <Text style={styles.description}>
-              {data
-                ? 'Tidak ada riwayat pada periode ini.'
-                : 'Data riwayat belum tersedia.'}
+              Tidak ada riwayat pada periode ini.
             </Text>
           </View>
         )}
@@ -454,7 +452,13 @@ export default function AslabDashboardScreen({
             </>
           ) : (
             <Text style={styles.description}>
-              Data agregasi denda belum tersedia.
+              {!available
+                ? 'Sumber data agregasi denda belum terhubung.'
+                : loading
+                  ? 'Memuat data dashboard...'
+                  : error
+                    ? 'Data agregasi denda tidak dapat ditampilkan.'
+                    : 'Data agregasi denda belum tersedia.'}
             </Text>
           )}
         </View>
@@ -536,6 +540,7 @@ const styles = StyleSheet.create({
 
   filterButton: {
     flex: 1,
+    minWidth: 0,
     minHeight: 44,
     borderWidth: 1,
     borderColor: '#CBD5E1',
@@ -569,6 +574,7 @@ const styles = StyleSheet.create({
 
   statCard: {
     flex: 1,
+    minWidth: 0,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#DCE3EC',
