@@ -117,7 +117,7 @@ function createClientInstance(name, projectId) {
 }
 
 function startEmulators(projectId, dataDirArg, extraEnv) {
-  const emulatorEnv = resolveJava21Env({ ...process.env, ...extraEnv });
+  const emulatorEnv = resolveJava21Env({ ...process.env, ...extraEnv, PAYMENT_PROVIDER: 'mock' });
   const child = spawn(
     'firebase',
     [
@@ -180,10 +180,13 @@ async function main() {
   loadEnvIntoObject(resolve(REPO_ROOT, '.env.demo'), backendEnv);
 
   const projectId = 'demo-praktikum';
-  const demoPassword = backendEnv.DEMO_SEED_PASSWORD;
+  const legacyPassword = backendEnv.DEMO_SEED_PASSWORD;
+  const passAslab = backendEnv.DEMO_PASSWORD_ASLAB || legacyPassword;
+  const passAsprak = backendEnv.DEMO_PASSWORD_ASPRAK || legacyPassword;
+  const passPraktikan = backendEnv.DEMO_PASSWORD_PRAKTIKAN || legacyPassword;
   const gatewaySecret = backendEnv.MOCK_GATEWAY_SECRET;
   const webhookSecret = backendEnv.MOCK_WEBHOOK_SECRET;
-  assert.ok(demoPassword && gatewaySecret && webhookSecret, 'Backend secrets / demo env missing');
+  assert.ok(passAslab && passAsprak && passPraktikan && gatewaySecret && webhookSecret, 'Backend secrets / demo env missing');
 
   const testPersistDirName = '.emulator-data-integration-test';
   const testPersistDir = resolve(REPO_ROOT, testPersistDirName);
@@ -308,11 +311,11 @@ async function main() {
     const dina = createClientInstance('dina', projectId);
     clientsToCleanup.push(guest, aslab, asprak, andi, budi, dina);
 
-    await signInWithEmailAndPassword(aslab.auth, 'aslab@praktikum.test', demoPassword);
-    await signInWithEmailAndPassword(asprak.auth, 'rina@praktikum.test', demoPassword);
-    await signInWithEmailAndPassword(andi.auth, 'andi@praktikum.test', demoPassword);
-    await signInWithEmailAndPassword(budi.auth, 'budi@praktikum.test', demoPassword);
-    await signInWithEmailAndPassword(dina.auth, 'dina@praktikum.test', demoPassword);
+    await signInWithEmailAndPassword(aslab.auth, 'aslab@praktikum.test', passAslab);
+    await signInWithEmailAndPassword(asprak.auth, 'rina@praktikum.test', passAsprak);
+    await signInWithEmailAndPassword(andi.auth, 'andi@praktikum.test', passPraktikan);
+    await signInWithEmailAndPassword(budi.auth, 'budi@praktikum.test', passPraktikan);
+    await signInWithEmailAndPassword(dina.auth, 'dina@praktikum.test', passPraktikan);
 
     // ---- SECURITY RULES TESTS (7 Mandatory Cases + Test 4 + Test 16) ----
     await record('Rules 1: Guest unauthenticated read/write denied', async () => {
@@ -381,22 +384,41 @@ async function main() {
       await expectPermissionDenied(getDocs(query(collection(budi.db, 'fines'), where('uid', '==', uidAndi))), 'budi query andi fines');
     });
 
-    await record('Rules 6: Asprak and Aslab can read fines for recap/aggregate', async () => {
+    await record('Rules 6: Asprak reads assigned lab fines; Aslab only reads scoped daily aggregates', async () => {
       const asprakRead = await getDoc(doc(asprak.db, 'fines', `s4-demo-tagihan_${uidAndi}`));
-      const aslabRead = await getDoc(doc(aslab.db, 'fines', `s4-demo-tagihan_${uidAndi}`));
       assert.equal(asprakRead.exists(), true);
-      assert.equal(aslabRead.exists(), true);
+      await expectPermissionDenied(getDoc(doc(aslab.db, 'fines', `s4-demo-tagihan_${uidAndi}`)), 'aslab read fine');
+      await expectPermissionDenied(getDoc(doc(aslab.db, 'aggregates', 'fines')), 'aslab read global aggregate');
+      const aggregate = await waitForCondition(async () => {
+        const snapshot = await getDocs(collection(aslab.db, 'laboratories/lab-2/fineDaily'));
+        return snapshot.docs[0]?.data();
+      }, 'aslab daily fine aggregate');
+      assert.equal(typeof aggregate.totalAmount, 'number');
+      assert.equal('uid' in aggregate, false);
+      assert.equal('name' in aggregate, false);
+      await expectPermissionDenied(getDocs(collection(andi.db, 'laboratories/lab-2/fineDaily')), 'praktikan read aggregates');
+      await expectPermissionDenied(getDocs(collection(aslab.db, 'laboratories/lab-1/fineDaily')), 'aslab read other course aggregates');
     });
 
-    await record('Rules 7: Praktikan/Aslab cannot open/close sessions; Asprak can open/close sessions', async () => {
+    await record('Rules 7: Praktikan/Aslab cannot open/close sessions; Asprak can open/close sessions & sends session_opened push', async () => {
       await expectPermissionDenied(updateDoc(doc(andi.db, 'sessions', 's1'), { status: 'dibuka' }), 'praktikan open session');
       await expectPermissionDenied(updateDoc(doc(aslab.db, 'sessions', 's1'), { status: 'dibuka' }), 'aslab open session');
+      const pushCountBefore = pushEvents.length;
       await updateDoc(doc(asprak.db, 'sessions', 's1'), { status: 'dibuka', openedAt: serverTimestamp() });
+      const openedPushes = await waitForCondition(
+        async () => (pushEvents.length > pushCountBefore ? pushEvents.slice(pushCountBefore) : null),
+        'session_opened push delivered',
+      );
+      assert.ok(openedPushes.some((p) => p.to === 'ExponentPushToken[budi-device-token]' && p.data?.type === 'session_opened'));
+      assert.equal(openedPushes.some((p) => p.to === 'ExponentPushToken[andi-device-token]'), false);
       await updateDoc(doc(asprak.db, 'sessions', 's1'), { status: 'ditutup', closedAt: serverTimestamp() });
     });
 
+    const andiAttend = httpsCallable(andi.functions, 'recordAttendance');
+    const dinaAttend = httpsCallable(dina.functions, 'recordAttendance');
+
     // ---- FUNCTIONAL & INTEGRATION TESTS ----
-    await record('Test 1: On-time attendance produces onTime=true and zero fines', async () => {
+    await record('Test 1: Direct client attendance write denied; backend recordAttendance rejects outside radius and records on-time attendance with zero fines', async () => {
       const nowJkt = new Date(Date.now() + 7 * 3600_000 + 30 * 60_000);
       const dateStr = nowJkt.toISOString().slice(0, 10);
       const hhmm = nowJkt.toISOString().slice(11, 16);
@@ -412,20 +434,31 @@ async function main() {
         createdBy: uidRina,
       });
 
-      await setDoc(doc(andi.db, 'sessions', 's-ontime', 'attendance', uidAndi), {
-        uid: uidAndi,
-        name: 'Andi',
-        classId: 'SI-5B',
-        attendedAt: serverTimestamp(),
-        verificationMethod: 'geolocation',
-        distanceMeters: 10,
-        validatedAt: serverTimestamp(),
-      });
+      await expectPermissionDenied(
+        setDoc(doc(andi.db, 'sessions', 's-ontime', 'attendance', uidAndi), {
+          uid: uidAndi,
+          name: 'Andi',
+          classId: 'SI-5B',
+          attendedAt: serverTimestamp(),
+          verificationMethod: 'geolocation',
+          distanceMeters: 10,
+          validatedAt: serverTimestamp(),
+        }),
+        'direct client attendance write must be denied',
+      );
+
+      await assert.rejects(
+        () => andiAttend({ sessionId: 's-ontime', latitude: -7.060, longitude: 110.4402, accuracy: 10 }),
+        /di luar area laboratorium/i,
+      );
+
+      const res = await andiAttend({ sessionId: 's-ontime', latitude: -7.052, longitude: 110.4402, accuracy: 10 });
+      assert.equal(res.data.success, true);
 
       const attSnap = await waitForCondition(async () => {
         const s = await adminDb.doc(`sessions/s-ontime/attendance/${uidAndi}`).get();
         return typeof s.data()?.onTime === 'boolean' ? s : null;
-      }, 'onAttendanceCreated updates onTime');
+      }, 'recordAttendance + onAttendanceCreated sets onTime');
       assert.equal(attSnap.data().onTime, true);
       assert.equal(attSnap.data().lateMinutes, 0);
 
@@ -433,7 +466,7 @@ async function main() {
       assert.equal(fineSnap.exists, false);
     });
 
-    await record('Test 2: Late attendance creates exactly 1 fine and sends targeted fine.created push', async () => {
+    await record('Test 2: Late attendance via recordAttendance creates 1 fine and sends targeted fine.created push', async () => {
       const pastJkt = new Date(Date.now() + 7 * 3600_000 - 25 * 60_000);
       const dateStr = pastJkt.toISOString().slice(0, 10);
       const hhmm = pastJkt.toISOString().slice(11, 16);
@@ -450,15 +483,8 @@ async function main() {
       });
 
       const pushCountBefore = pushEvents.length;
-      await setDoc(doc(andi.db, 'sessions', 's-late', 'attendance', uidAndi), {
-        uid: uidAndi,
-        name: 'Andi',
-        classId: 'SI-5B',
-        attendedAt: serverTimestamp(),
-        verificationMethod: 'geolocation',
-        distanceMeters: 15,
-        validatedAt: serverTimestamp(),
-      });
+      const lateRes = await andiAttend({ sessionId: 's-late', latitude: -7.052, longitude: 110.4402, accuracy: 12 });
+      assert.equal(lateRes.data.success, true);
 
       const fineDoc = await waitForCondition(async () => {
         const f = await adminDb.doc(`fines/s-late_${uidAndi}`).get();
@@ -767,7 +793,7 @@ async function main() {
     await record('Test 17: Fresh client session retrieves persisted payment history', async () => {
       const fresh = createClientInstance('fresh-reopen', projectId);
       clientsToCleanup.push(fresh);
-      await signInWithEmailAndPassword(fresh.auth, 'andi@praktikum.test', demoPassword);
+      await signInWithEmailAndPassword(fresh.auth, 'andi@praktikum.test', passPraktikan);
       const myPayments = await getDocs(query(collection(fresh.db, 'payments'), where('uid', '==', uidAndi)));
       const foundPaid = myPayments.docs.find((d) => d.id === retryOrderId && d.data().status === 'success');
       assert.ok(foundPaid, 'Persisted success payment must load on app reopen');
@@ -886,15 +912,7 @@ async function main() {
         decidedAt: adminFsMod.FieldValue.serverTimestamp(),
         createdAt: adminFsMod.FieldValue.serverTimestamp(),
       });
-      await setDoc(doc(dina.db, 'sessions', 's-preapproved', 'attendance', uidDina), {
-        uid: uidDina,
-        name: 'Dina',
-        classId: 'SI-5B',
-        attendedAt: serverTimestamp(),
-        verificationMethod: 'geolocation',
-        distanceMeters: 10,
-        validatedAt: serverTimestamp(),
-      });
+      await dinaAttend({ sessionId: 's-preapproved', latitude: -7.052, longitude: 110.4402, accuracy: 10 });
       await waitForCondition(async () => {
         const s = await adminDb.doc(`sessions/s-preapproved/attendance/${uidDina}`).get();
         return typeof s.data()?.onTime === 'boolean' ? s : null;
@@ -914,15 +932,7 @@ async function main() {
         status: 'dibuka',
         createdBy: uidRina,
       });
-      await setDoc(doc(andi.db, 'sessions', 's-pushfail', 'attendance', uidAndi), {
-        uid: uidAndi,
-        name: 'Andi',
-        classId: 'SI-5B',
-        attendedAt: serverTimestamp(),
-        verificationMethod: 'geolocation',
-        distanceMeters: 12,
-        validatedAt: serverTimestamp(),
-      });
+      await andiAttend({ sessionId: 's-pushfail', latitude: -7.052, longitude: 110.4402, accuracy: 12 });
       const pushFailFine = await waitForCondition(async () => {
         const f = await adminDb.doc(`fines/s-pushfail_${uidAndi}`).get();
         return f.exists ? f : null;
@@ -964,15 +974,7 @@ async function main() {
         decidedAt: null,
         createdAt: serverTimestamp(),
       });
-      await setDoc(doc(andi.db, 'sessions', 's-race', 'attendance', uidAndi), {
-        uid: uidAndi,
-        name: 'Andi',
-        classId: 'SI-5B',
-        attendedAt: serverTimestamp(),
-        verificationMethod: 'geolocation',
-        distanceMeters: 12,
-        validatedAt: serverTimestamp(),
-      });
+      await andiAttend({ sessionId: 's-race', latitude: -7.052, longitude: 110.4402, accuracy: 12 });
       await waitForCondition(async () => {
         const f = await adminDb.doc(`fines/s-race_${uidAndi}`).get();
         return f.exists ? f : null;
@@ -1025,7 +1027,7 @@ async function main() {
 
       const afterRestart = createClientInstance('after-restart', projectId);
       clientsToCleanup.push(afterRestart);
-      await signInWithEmailAndPassword(afterRestart.auth, 'andi@praktikum.test', demoPassword);
+      await signInWithEmailAndPassword(afterRestart.auth, 'andi@praktikum.test', passPraktikan);
       const fineAfter = await getDoc(doc(afterRestart.db, 'fines', targetFineId));
       const payAfter = await getDoc(doc(afterRestart.db, 'payments', retryOrderId));
       assert.equal(fineAfter.data().status, 'paid');

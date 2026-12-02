@@ -21,34 +21,34 @@ service cloud.firestore {
       return signedIn() && role() == 'aslab';
     }
 
+    function isAslabForCourse(course) {
+      return isAslab() && course is string && user().get('aslabCourses', []) is list
+        && course in user().get('aslabCourses', []);
+    }
+
+    function isAslabForLab(labId) {
+      return isAslab() && labId is string
+        && isAslabForCourse(get(/databases/$(database)/documents/laboratories/$(labId)).data.mataKuliah);
+    }
+
     function isPraktikan() {
       return signedIn() && role() == 'praktikan';
     }
 
+    function isAsprakForLab(labId) {
+      return isAsprak()
+        && labId is string
+        && exists(/databases/$(database)/documents/laboratories/$(labId)/asprak/$(request.auth.uid));
+    }
+
     function canReadClass() {
       return isAsprak()
-        || isAslab()
+        || isAslabForLab(resource.data.get('labId', null))
         || (isPraktikan() && resource.data.classId == user().classId);
     }
 
     function session(sessionId) {
       return get(/databases/$(database)/documents/sessions/$(sessionId)).data;
-    }
-
-    function validAttendance(data, sessionId, uid) {
-      return data.keys().hasAll(['uid', 'name', 'classId', 'attendedAt'])
-        && uid == request.auth.uid
-        && data.uid == request.auth.uid
-        && data.name is string && data.name == user().name
-        && data.classId is string && data.classId == user().classId
-        && data.classId == session(sessionId).classId
-        && session(sessionId).status == 'dibuka'
-        && data.attendedAt == request.time
-        && !('onTime' in data)
-        && !('lateMinutes' in data)
-        && (!('verificationMethod' in data) || data.verificationMethod in ['geolocation', 'manual'])
-        && (!('distanceMeters' in data) || data.distanceMeters is number)
-        && (!('validatedAt' in data) || data.validatedAt == request.time);
     }
 
     function validLaboratory(data) {
@@ -111,18 +111,27 @@ service cloud.firestore {
     }
 
     match /laboratories/{labId} {
-      allow read: if signedIn();
-      allow create, update: if isAslab() && validLaboratory(request.resource.data);
-      allow delete: if isAslab();
+      allow read: if isPraktikan() || isAsprak() || isAslabForCourse(resource.data.mataKuliah);
+      allow create: if isAslabForCourse(request.resource.data.mataKuliah)
+        && validLaboratory(request.resource.data);
+      allow update: if isAslabForCourse(resource.data.mataKuliah)
+        && request.resource.data.mataKuliah == resource.data.mataKuliah
+        && validLaboratory(request.resource.data);
+      // Preserve scope of existing member and daily aggregate subcollections.
+      allow delete: if false;
 
       match /praktikan/{uid} {
-        allow read: if isAslab() || isAsprak() || (isPraktikan() && uid == request.auth.uid);
-        allow create, update, delete: if isAslab();
+        allow read: if isAslabForLab(labId) || isAsprak() || (isPraktikan() && uid == request.auth.uid);
+        allow create, update, delete: if isAslabForLab(labId);
       }
 
       match /asprak/{uid} {
-        allow read: if isAslab() || isAsprak() || (isPraktikan() && uid == request.auth.uid);
-        allow create, update, delete: if isAslab();
+        allow read: if isAslabForLab(labId) || isAsprak() || (isPraktikan() && uid == request.auth.uid);
+        allow create, update, delete: if isAslabForLab(labId);
+      }
+
+      match /fineDaily/{day} {
+        allow read: if isAslabForLab(labId);
       }
     }
 
@@ -138,22 +147,24 @@ service cloud.firestore {
 
     match /sessions/{sessionId} {
       allow read: if canReadClass();
-      allow create, update, delete: if isAsprak();
+      allow create: if isAsprakForLab(request.resource.data.labId);
+      allow update: if isAsprakForLab(resource.data.labId)
+        && (!('labId' in request.resource.data)
+          || request.resource.data.labId == resource.data.labId
+          || isAsprakForLab(request.resource.data.labId));
+      allow delete: if isAsprakForLab(resource.data.labId);
 
       match /attendance/{uid} {
-        // Path ownership permits reading a missing document before transaction.set().
-        allow get: if isAsprak() || (isPraktikan() && uid == request.auth.uid);
-        allow create: if isPraktikan() && validAttendance(request.resource.data, sessionId, uid);
-        allow update, delete: if false;
+        allow get: if isAsprakForLab(session(sessionId).labId)
+          || (isPraktikan() && uid == request.auth.uid);
+        allow list: if isAsprakForLab(session(sessionId).labId);
+        // Presensi ditulis secara atomik oleh backend tepercaya (Cloud Function recordAttendance).
+        allow create, update, delete: if false;
       }
     }
 
-    // Andiny queries collectionGroup('attendance').where('uid', '==', uid).
-    // Version 2 recursive LIST required: rules are not filters. Reserve this
-    // collection-group name for attendance. No recursive get or write grants;
-    // no current-class check, so own history survives class reassignment.
     match /{parent=**}/attendance/{uid} {
-      allow list: if isAsprak()
+      allow list: if (isAsprak() && resource.data.labId is string && isAsprakForLab(resource.data.labId))
         || (isPraktikan() && resource.data.uid == request.auth.uid);
     }
 
@@ -183,9 +194,11 @@ service cloud.firestore {
     }
 
     match /fines/{fineId} {
-      allow read: if isAslab()
-        || isAsprak()
-        || (isPraktikan() && resource.data.uid == request.auth.uid);
+      // Rekap query by sessionId; derive the lab from the session, not a copy on the fine.
+      // Aslab only reads aggregates, never individual fines.
+      allow read: if (isPraktikan() && resource.data.uid == request.auth.uid)
+        || (isAsprak() && resource.data.sessionId is string
+          && isAsprakForLab(session(resource.data.sessionId).labId));
       allow create, update, delete: if false;
     }
 

@@ -1,6 +1,8 @@
-import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { httpsCallable } from 'firebase/functions';
+
+import { functions } from '../lib/firebase';
 import { AppUser } from '../types';
+import { getErrorMessage } from '../utils/errors';
 
 export interface GeolocationCoords {
   latitude: number;
@@ -23,6 +25,14 @@ export interface GeolocationValidationResult {
   distanceMeters: number;
   reason: 'within_radius' | 'outside_radius' | 'accuracy_too_low';
   message: string;
+}
+
+export interface RecordAttendanceResult {
+  success: boolean;
+  distanceMeters: number;
+  message: string;
+  onTime?: boolean;
+  lateMinutes?: number;
 }
 
 /**
@@ -91,13 +101,15 @@ export function validateGeolocation(input: GeolocationValidationInput): Geolocat
 }
 
 /**
- * Endpoint verifikasi dan pencatatan presensi GPS secara atomik menggunakan Firestore Transaction.
+ * Memanggil backend Cloud Function `recordAttendance` untuk validasi radius,
+ * keanggotaan lab, status sesi, timestamp server, dan pencatatan presensi atomik.
+ * Catatan batas: validasi koordinat di server tidak membuktikan GPS perangkat bebas spoof.
  */
 export async function verifyAndRecordAttendance(
   user: AppUser,
   sessionId: string,
   userLocation: GeolocationCoords
-): Promise<{ success: boolean; distanceMeters: number; message: string }> {
+): Promise<RecordAttendanceResult> {
   if (user.role !== 'praktikan') {
     throw new Error('Hanya praktikan yang dapat melakukan presensi.');
   }
@@ -106,80 +118,41 @@ export async function verifyAndRecordAttendance(
     throw new Error('Pengguna belum terdaftar di kelas praktikum manapun.');
   }
 
-  return await runTransaction(db, async (transaction) => {
-    // 1. Baca sesi
-    const sessionDocRef = doc(db, 'sessions', sessionId);
-    const sessionSnap = await transaction.get(sessionDocRef);
+  const trimmedSessionId = sessionId.trim();
+  if (!trimmedSessionId) {
+    throw new Error('Sesi praktikum tidak valid.');
+  }
 
-    if (!sessionSnap.exists()) {
-      throw new Error('Sesi praktikum tidak ditemukan.');
-    }
+  const callable = httpsCallable<
+    { sessionId: string; latitude: number; longitude: number; accuracy: number },
+    RecordAttendanceResult
+  >(functions, 'recordAttendance');
 
-    const sessionData = sessionSnap.data();
-
-    if (sessionData.status !== 'dibuka') {
-      throw new Error('Sesi praktikum belum dibuka atau sudah ditutup.');
-    }
-
-    if (sessionData.classId !== user.classId) {
-      throw new Error('Sesi ini bukan untuk kelas praktikum Anda.');
-    }
-
-    const labId = sessionData.labId;
-    if (!labId) {
-      throw new Error('Sesi praktikum belum memiliki data laboratorium yang valid.');
-    }
-
-    // 2. Baca laboratorium
-    const labDocRef = doc(db, 'laboratories', labId);
-    const labSnap = await transaction.get(labDocRef);
-
-    if (!labSnap.exists()) {
-      throw new Error('Data laboratorium tidak ditemukan di sistem.');
-    }
-
-    const labData = labSnap.data();
-    if (!labData.active) {
-      throw new Error('Laboratorium saat ini sedang nonaktif.');
-    }
-
-    // 3. Validasi Geolocation & Akurasi
-    const validation = validateGeolocation({
-      userLat: userLocation.latitude,
-      userLon: userLocation.longitude,
-      userAccuracy: userLocation.accuracy,
-      labLat: labData.latitude,
-      labLon: labData.longitude,
-      labRadiusMeters: labData.radiusMeters,
+  try {
+    const response = await callable({
+      sessionId: trimmedSessionId,
+      latitude: userLocation.latitude,
+      longitude: userLocation.longitude,
+      accuracy: userLocation.accuracy,
     });
-
-    if (!validation.valid) {
-      throw new Error(validation.message);
+    const data = response.data;
+    if (!data?.success) {
+      throw new Error(data?.message || 'Gagal mencatat presensi.');
     }
-
-    // 4. Periksa apakah sudah pernah presensi
-    const attendanceDocRef = doc(db, 'sessions', sessionId, 'attendance', user.uid);
-    const attendanceSnap = await transaction.get(attendanceDocRef);
-
-    if (attendanceSnap.exists()) {
-      throw new Error('Anda sudah melakukan presensi pada sesi ini.');
+    return data;
+  } catch (error) {
+    const code =
+      error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+        ? error.code
+        : '';
+    if (
+      code.startsWith('functions/') &&
+      error instanceof Error &&
+      error.message.trim().length > 0 &&
+      !/internal|deadline-exceeded|unavailable/i.test(code)
+    ) {
+      throw new Error(error.message);
     }
-
-    // 5. Tulis presensi secara atomik
-    transaction.set(attendanceDocRef, {
-      uid: user.uid,
-      name: user.name,
-      classId: user.classId,
-      attendedAt: serverTimestamp(),
-      verificationMethod: 'geolocation',
-      distanceMeters: Math.round(validation.distanceMeters),
-      validatedAt: serverTimestamp(),
-    });
-
-    return {
-      success: true,
-      distanceMeters: validation.distanceMeters,
-      message: 'Presensi berbasis lokasi berhasil dicatat.',
-    };
-  });
+    throw new Error(getErrorMessage(error));
+  }
 }

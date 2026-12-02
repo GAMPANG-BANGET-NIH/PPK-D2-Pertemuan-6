@@ -784,7 +784,7 @@ const styles = StyleSheet.create({
     marginTop: 22,
     marginBottom: 10,
   },
-  quickSecondary: {
+  sessionCard: {
     flexGrow: 1,
     flexBasis: 145,
     backgroundColor: '#FFFFFF',

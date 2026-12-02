@@ -17,6 +17,12 @@ const messages: Record<string, string> = {
 
 export function getErrorMessage(error: unknown): string {
   const code = error && typeof error === 'object' && 'code' in error ? error.code : null;
+  if (code === 'functions/failed-precondition' && error && typeof error === 'object' && 'details' in error) {
+    const { details } = error;
+    if (details && typeof details === 'object' && 'reason' in details && details.reason === 'xendit-test-mode-not-configured') {
+      return 'Xendit Test Mode belum siap. Hubungi pengelola demo untuk mengecek konfigurasi pembayaran.';
+    }
+  }
   return typeof code === 'string' && messages[code]
     ? messages[code]
     : 'Terjadi kesalahan. Silakan coba lagi.';

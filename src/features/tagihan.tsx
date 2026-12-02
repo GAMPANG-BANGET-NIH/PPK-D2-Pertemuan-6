@@ -14,7 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { UserHeader } from '../components/user-header';
 import { usePembayaran } from '../hooks/use-pembayaran';
-import { resolveCheckoutUrl } from '../services/pembayaran';
+import { checkPaymentStatus, resolveCheckoutUrl } from '../services/pembayaran';
 import type { AppUser, FineStatus } from '../types';
 
 function formatRupiah(amount: number): string {
@@ -53,6 +53,24 @@ export default function TagihanScreen({ user }: { user: AppUser | null }) {
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  const [checkingFineId, setCheckingFineId] = useState<string | null>(null);
+
+  const handleCheck = async (fineId: string) => {
+    setCheckingFineId(fineId);
+    setActionMessage(null);
+    setActionError(null);
+    try {
+      const status = await checkPaymentStatus(fineId);
+      setActionMessage(status === 'no-session' ? 'Belum ada sesi pembayaran. Klik Bayar via Xendit dulu.'
+        : status === 'pending' ? 'Xendit belum mengonfirmasi pembayaran. Coba cek lagi setelah selesai bayar.'
+        : fineStatusLabel(status));
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Gagal mengecek status pembayaran.');
+    } finally {
+      setCheckingFineId(null);
+    }
+  };
+
   const handlePay = async (fineId: string) => {
     setActionMessage(null);
     setActionError(null);
@@ -60,7 +78,7 @@ export default function TagihanScreen({ user }: { user: AppUser | null }) {
       const result = await payFine(fineId);
       const targetUrl = resolveCheckoutUrl(result.redirectUrl);
       setActionMessage(
-        'Halaman Mock Hosted Checkout dibuka. Status akhir diperbarui otomatis setelah verifikasi webhook backend.',
+        'Setelah simulasi bayar, kembali ke Tagihan dan klik Cek Status Pembayaran.',
       );
       try {
         await WebBrowser.openBrowserAsync(targetUrl);
@@ -84,7 +102,7 @@ export default function TagihanScreen({ user }: { user: AppUser | null }) {
         <View style={styles.headerCard}>
           <Text style={styles.title}>Tagihan Denda Keterlambatan</Text>
           <Text style={styles.subtitle}>
-            Pembayaran melalui Mock Payment Gateway (simulasi lokal). Pembayaran denda tidak mengubah status kehadiran.
+            Pembayaran melalui Xendit Test Mode. Pembayaran denda tidak mengubah status kehadiran.
           </Text>
           <Pressable
             style={styles.secondaryBtn}
@@ -161,8 +179,20 @@ export default function TagihanScreen({ user }: { user: AppUser | null }) {
                         {isSubmitting
                           ? 'Membuat transaksi...'
                           : fine.status === 'failed'
-                            ? 'Bayar Ulang via Mock Gateway'
-                            : 'Bayar via Mock Gateway'}
+                            ? 'Bayar Ulang via Xendit'
+                            : 'Bayar via Xendit'}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                  {canPay ? (
+                    <Pressable
+                      style={[styles.secondaryBtn, (!isOnline || checkingFineId !== null || submittingFineId !== null) && styles.disabledBtn]}
+                      disabled={!isOnline || checkingFineId !== null || submittingFineId !== null}
+                      onPress={() => void handleCheck(fine.id)}
+                      accessibilityRole="button"
+                    >
+                      <Text style={styles.secondaryBtnText}>
+                        {checkingFineId === fine.id ? 'Mengecek status...' : 'Cek Status Pembayaran'}
                       </Text>
                     </Pressable>
                   ) : null}

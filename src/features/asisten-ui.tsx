@@ -406,7 +406,7 @@ export function ConfirmModal({
 
 const badgeStyles = StyleSheet.create({
   belum_dibuka: { backgroundColor: StatusColors.belumHadir.bg, borderColor: StatusColors.belumHadir.border },
-  dibuka: { backgroundColor: StatusColors.hadir.bg, borderColor: StatusColors.hadir.border },
+  dibuka: { backgroundColor: StatusColors.hadir.bg, borderColor: Derived.orangeBorder },
   ditutup: { backgroundColor: StatusColors.alpa.bg, borderColor: Derived.borderTint },
 });
 

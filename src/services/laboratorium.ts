@@ -653,6 +653,20 @@ function mapAslabLaboratorium(
  * Listener internal untuk referensi lab yang telah
  * ditentukan melalui mekanisme otorisasi.
  */
+export function subscribeCourseLaboratories(course: string, onData: Callback<AslabLaboratorium>, onError: ErrorCallback): Unsubscribe {
+  return onSnapshot(query(collection(db, 'laboratories'), where('mataKuliah', '==', course)),
+    { includeMetadataChanges: true },
+    (snap) => { if (!snap.metadata.fromCache) onData(snap.docs.map((d) => mapAslabLaboratorium(d.id, d.data()))); },
+    onError);
+}
+
+export function subscribeScopedLabSessions(labId: string, onData: Callback<SessionLabInfo>, onError: ErrorCallback): Unsubscribe {
+  return onSnapshot(query(collection(db, 'sessions'), where('labId', '==', labId)),
+    { includeMetadataChanges: true },
+    (snap) => { if (!snap.metadata.fromCache) onData(snap.docs.map((d) => mapSessionLab(d.id, d.data())).sort(byDateTime)); },
+    onError);
+}
+
 export function subscribeAslabLaboratorium(
   labId: string,
   onData: (lab: AslabLaboratorium | null) => void,

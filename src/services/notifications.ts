@@ -13,10 +13,24 @@ export interface PermissionStatusResult {
 }
 
 /**
+ * Menyiapkan channel notifikasi default Android sebelum mengambil Expo push token (syarat Expo SDK 53+).
+ */
+export async function ensureAndroidNotificationChannel(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  if (typeof Notifications.setNotificationChannelAsync !== 'function') return;
+  await Notifications.setNotificationChannelAsync('default', {
+    name: 'Notifikasi Praktikum',
+    importance: Notifications.AndroidImportance.MAX,
+    vibrationPattern: [0, 250, 250, 250],
+  });
+}
+
+/**
  * Memeriksa dan meminta izin push notification dari sistem operasi.
  */
 export async function requestNotificationPermission(): Promise<PermissionStatusResult> {
   try {
+    await ensureAndroidNotificationChannel();
     const existingStatus = await Notifications.getPermissionsAsync();
     let finalStatus = existingStatus;
 
@@ -45,6 +59,7 @@ export async function requestNotificationPermission(): Promise<PermissionStatusR
  */
 export async function getPushToken(): Promise<string | null> {
   try {
+    await ensureAndroidNotificationChannel();
     if (!Device.isDevice) {
       console.info('Push notification native memerlukan perangkat fisik. Simulator dilewati.');
       return null;

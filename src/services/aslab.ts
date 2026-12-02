@@ -77,10 +77,13 @@ export function subscribeLabMembers(
   role: LabMemberRole,
   onData: (members: LabMember[]) => void,
   onError: (error: unknown) => void,
+  serverOnly = false,
 ): Unsubscribe {
   return onSnapshot(
     collection(db, 'laboratories', labId, role),
+    { includeMetadataChanges: serverOnly },
     (snapshot) => {
+      if (serverOnly && snapshot.metadata.fromCache) return;
       const members: LabMember[] = snapshot.docs.map((item) => {
         const data = item.data();
 
