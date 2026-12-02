@@ -68,7 +68,7 @@ export default function PraktikanPresensi({ user }: Props) {
         </Text>
       )}
 
-      {loading && <ActivityIndicator color="#2563EB" />}
+      {loading && <ActivityIndicator color="#FF4F20" />}
 
       {error && <Text style={styles.error}>{error}</Text>}
 
@@ -166,7 +166,7 @@ export default function PraktikanPresensi({ user }: Props) {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F6F7FB',
   },
   container: {
     padding: 20,
@@ -175,24 +175,24 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 26,
     fontWeight: 'bold',
-    color: '#0F172A',
+    color: '#1D2A6F',
     textAlign: 'center',
   },
   subtitle: {
-    color: '#64748B',
+    color: '#6A72A0',
     textAlign: 'center',
     marginTop: 8,
   },
   sectionTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#1D2A6F',
     marginTop: 24,
     marginBottom: 12,
   },
   card: {
     backgroundColor: '#FFFFFF',
-    borderColor: '#BFDBFE',
+    borderColor: '#C2E9FF',
     borderWidth: 1,
     borderRadius: 12,
     padding: 16,
@@ -201,39 +201,39 @@ const styles = StyleSheet.create({
   sessionTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#1E40AF',
+    color: '#1D2A6F',
   },
   detail: {
-    color: '#475569',
+    color: '#6A72A0',
     marginTop: 6,
   },
   button: {
-    backgroundColor: '#2563EB',
+    backgroundColor: '#FF4F20',
     padding: 14,
     borderRadius: 10,
     marginTop: 14,
     alignItems: 'center',
   },
   disabledButton: {
-    backgroundColor: '#CBD5E1',
+    backgroundColor: '#DDE0EE',
   },
   buttonText: {
     color: '#FFFFFF',
     fontWeight: '700',
   },
   notice: {
-    backgroundColor: '#EFF6FF',
-    color: '#1E40AF',
+    backgroundColor: '#E7F6FD',
+    color: '#1D2A6F',
     padding: 12,
     borderRadius: 10,
     marginTop: 12,
   },
   error: {
-    color: '#B91C1C',
+    color: '#1D2A6F',
     marginVertical: 12,
   },
   success: {
-    color: '#166534',
+    color: '#E0461C',
     marginVertical: 12,
   },
 });

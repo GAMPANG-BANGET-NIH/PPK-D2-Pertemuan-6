@@ -21,7 +21,9 @@ export function UserHeader() {
   return (
     <View style={styles.header}>
       <Text style={styles.name}>{user.name}</Text>
-      <Text style={styles.text}>Peran: {user.role === 'asprak' ? 'Asprak' : 'Praktikan'}</Text>
+      <Text style={styles.text}>
+        Peran: {user.role === 'asprak' ? 'Asprak' : user.role === 'aslab' ? 'Aslab' : 'Praktikan'}
+      </Text>
       <Button title={submitting ? 'Keluar...' : 'Logout'} disabled={submitting} onPress={() => { void logout(); }} />
       {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
     </View>
@@ -29,7 +31,7 @@ export function UserHeader() {
 }
 const styles = StyleSheet.create({
   header: { gap: 8, padding: 16, backgroundColor: '#ffffff' },
-  name: { fontSize: 18, fontWeight: '600', color: '#111827' },
-  text: { color: '#111827' },
-  error: { color: '#a01818' },
+  name: { fontSize: 18, fontWeight: '600', color: '#1D2A6F' },
+  text: { color: '#1D2A6F' },
+  error: { color: '#1D2A6F' },
 });

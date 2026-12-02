@@ -1,6 +1,9 @@
 /**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://reactnativeunistyles.vercel.app), etc.
+ * Design tokens tema aplikasi — mengikuti DESIGN.md (palet "Bold and Bright" PALETTE-3404D).
+ * Token lengkap (gradient, status kehadiran, bentuk) ada di `@/constants/design`.
+ *
+ * Light: permukaan putih, ink navy #1D2A6F (navy menggantikan hitam).
+ * Dark : turunan navy gelap agar tetap konsisten dengan identitas palet.
  */
 
 import '@/global.css';
@@ -9,18 +12,30 @@ import { Platform } from 'react-native';
 
 export const Colors = {
   light: {
-    text: '#000000',
+    text: '#1D2A6F',
     background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
+    backgroundElement: '#EDEEF3',
+    backgroundSelected: '#E8EAF1',
+    textSecondary: '#6A72A0',
+    /** Aksen CTA / item aktif (DESIGN.md Bab 2.1) */
+    accent: '#FF4F20',
+    /** Info / lokasi / status "belum hadir" */
+    info: '#34B7F1',
+    /** Border & divider kartu */
+    border: '#DDE0EE',
+    /** Latar layar (putih kebiruan sangat lembut) */
+    surfaceAlt: '#F6F7FB',
   },
   dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
+    text: '#F6F7FB',
+    background: '#101432',
+    backgroundElement: '#1D2447',
+    backgroundSelected: '#27305C',
+    textSecondary: '#A5AAC5',
+    accent: '#FF4F20',
+    info: '#34B7F1',
+    border: '#27305C',
+    surfaceAlt: '#101432',
   },
 } as const;
 

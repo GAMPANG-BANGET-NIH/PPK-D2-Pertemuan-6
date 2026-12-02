@@ -162,7 +162,7 @@ export function Button({
         inactive && styles.buttonDisabled,
       ]}>
       {loading ? (
-        <ActivityIndicator color={variant === 'secondary' ? '#1B1F24' : '#FFFFFF'} />
+        <ActivityIndicator color={variant === 'secondary' ? '#1D2A6F' : '#FFFFFF'} />
       ) : (
         <Text
           style={[
@@ -257,7 +257,7 @@ export function Field({
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor="#6B7280"
+        placeholderTextColor="#6A72A0"
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType={keyboardType}
@@ -402,30 +402,30 @@ export function ConfirmModal({
 /* ------------------------------------------------------------------ */
 
 const badgeStyles = StyleSheet.create({
-  belum_dibuka: { backgroundColor: '#F1F3F5', borderColor: '#5C6670' },
-  dibuka: { backgroundColor: '#E6F4EA', borderColor: '#1E6B3A' },
-  ditutup: { backgroundColor: '#FDECEA', borderColor: '#9B2C2C' },
+  belum_dibuka: { backgroundColor: '#F6F7FB', borderColor: '#6A72A0' },
+  dibuka: { backgroundColor: '#FFEDE9', borderColor: '#E0461C' },
+  ditutup: { backgroundColor: '#EDEEF3', borderColor: '#1D2A6F' },
 });
 
 export const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F7F8FA' },
+  screen: { flex: 1, backgroundColor: '#F6F7FB' },
   container: { padding: 16, paddingBottom: 32, gap: 16 },
   titleBlock: { gap: 4 },
-  title: { fontSize: 24, fontWeight: '700', color: '#1B1F24' },
-  subtitle: { fontSize: 14, color: '#4A5159' },
+  title: { fontSize: 24, fontWeight: '700', color: '#1D2A6F' },
+  subtitle: { fontSize: 14, color: '#6A72A0' },
   section: { gap: 8 },
-  sectionTitle: { fontSize: 17, fontWeight: '600', color: '#1B1F24' },
+  sectionTitle: { fontSize: 17, fontWeight: '600', color: '#1D2A6F' },
   card: {
     padding: 16,
     borderRadius: 12,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#D5DAE0',
+    borderColor: '#DDE0EE',
     gap: 8,
   },
-  cardTitle: { fontSize: 17, fontWeight: '700', color: '#1B1F24' },
-  line: { fontSize: 15, color: '#2B3037' },
-  meta: { fontSize: 14, color: '#4A5159' },
+  cardTitle: { fontSize: 17, fontWeight: '700', color: '#1D2A6F' },
+  line: { fontSize: 15, color: '#1D2A6F' },
+  meta: { fontSize: 14, color: '#6A72A0' },
   row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   rowBetween: {
     flexDirection: 'row',
@@ -444,13 +444,13 @@ export const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'transparent',
   },
-  buttonPrimary: { backgroundColor: '#1F4FD8' },
-  buttonSecondary: { backgroundColor: '#FFFFFF', borderColor: '#5C6670' },
-  buttonDanger: { backgroundColor: '#B42318' },
-  buttonDisabled: { backgroundColor: '#E3E6EA', borderColor: '#E3E6EA' },
+  buttonPrimary: { backgroundColor: '#FF4F20' },
+  buttonSecondary: { backgroundColor: '#FFFFFF', borderColor: '#6A72A0' },
+  buttonDanger: { backgroundColor: '#1D2A6F' },
+  buttonDisabled: { backgroundColor: '#DDE0EE', borderColor: '#DDE0EE' },
   buttonText: { fontSize: 16, fontWeight: '700', color: '#FFFFFF', textAlign: 'center' },
-  buttonTextSecondary: { color: '#1B1F24' },
-  buttonTextDisabled: { color: '#4A5159' },
+  buttonTextSecondary: { color: '#1D2A6F' },
+  buttonTextDisabled: { color: '#6A72A0' },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     minHeight: 44,
@@ -458,13 +458,13 @@ export const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#B8BFC7',
+    borderColor: '#A5AAC5',
     backgroundColor: '#FFFFFF',
     justifyContent: 'center',
   },
-  chipSelected: { borderWidth: 2, borderColor: '#1F4FD8', backgroundColor: '#E8EEFF' },
-  chipText: { fontSize: 15, fontWeight: '600', color: '#1B1F24' },
-  chipTextSelected: { color: '#12308C' },
+  chipSelected: { borderWidth: 2, borderColor: '#FF4F20', backgroundColor: '#FFEDE9' },
+  chipText: { fontSize: 15, fontWeight: '600', color: '#1D2A6F' },
+  chipTextSelected: { color: '#1D2A6F' },
   badge: {
     alignSelf: 'flex-start',
     borderWidth: 1,
@@ -472,33 +472,33 @@ export const styles = StyleSheet.create({
     paddingVertical: 3,
     paddingHorizontal: 10,
   },
-  badgeText: { fontSize: 13, fontWeight: '600', color: '#1B1F24' },
-  tag: { backgroundColor: '#F1F3F5', borderColor: '#5C6670' },
+  badgeText: { fontSize: 13, fontWeight: '600', color: '#1D2A6F' },
+  tag: { backgroundColor: '#F6F7FB', borderColor: '#6A72A0' },
   field: { gap: 4 },
-  fieldLabel: { fontSize: 14, fontWeight: '600', color: '#1B1F24' },
+  fieldLabel: { fontSize: 14, fontWeight: '600', color: '#1D2A6F' },
   input: {
     minHeight: 48,
     borderWidth: 1,
-    borderColor: '#B8BFC7',
+    borderColor: '#A5AAC5',
     borderRadius: 8,
     paddingHorizontal: 12,
     fontSize: 16,
-    color: '#1B1F24',
+    color: '#1D2A6F',
     backgroundColor: '#FFFFFF',
   },
-  inputDisabled: { backgroundColor: '#E3E6EA' },
-  hint: { fontSize: 13, color: '#4A5159' },
+  inputDisabled: { backgroundColor: '#DDE0EE' },
+  hint: { fontSize: 13, color: '#6A72A0' },
   formError: {
     fontSize: 14,
-    color: '#8A1C14',
-    backgroundColor: '#FDECEA',
+    color: '#1D2A6F',
+    backgroundColor: '#EDEEF3',
     padding: 10,
     borderRadius: 8,
   },
   notice: {
     fontSize: 14,
-    color: '#12308C',
-    backgroundColor: '#E8EEFF',
+    color: '#1D2A6F',
+    backgroundColor: '#FFEDE9',
     padding: 10,
     borderRadius: 8,
   },
@@ -507,19 +507,19 @@ export const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#D5DAE0',
+    borderColor: '#DDE0EE',
     alignItems: 'center',
     gap: 8,
   },
-  errorBox: { borderColor: '#9B2C2C', backgroundColor: '#FDECEA' },
-  errorTitle: { fontSize: 15, fontWeight: '700', color: '#8A1C14' },
-  stateText: { fontSize: 14, color: '#2B3037', textAlign: 'center' },
+  errorBox: { borderColor: '#1D2A6F', backgroundColor: '#EDEEF3' },
+  errorTitle: { fontSize: 15, fontWeight: '700', color: '#1D2A6F' },
+  stateText: { fontSize: 14, color: '#1D2A6F', textAlign: 'center' },
   empty: {
     padding: 12,
     borderRadius: 8,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: '#B8BFC7',
+    borderColor: '#A5AAC5',
     backgroundColor: '#FFFFFF',
   },
   backdrop: {
@@ -534,8 +534,8 @@ export const styles = StyleSheet.create({
     padding: 16,
     gap: 12,
   },
-  modalTitle: { fontSize: 18, fontWeight: '700', color: '#1B1F24' },
-  modalMessage: { fontSize: 15, color: '#2B3037' },
+  modalTitle: { fontSize: 18, fontWeight: '700', color: '#1D2A6F' },
+  modalMessage: { fontSize: 15, color: '#1D2A6F' },
   modalActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   modalAction: { flexGrow: 1, flexBasis: 130 },
 });

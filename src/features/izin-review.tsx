@@ -162,10 +162,10 @@ function ReviewPermissions({ user }: { user: AppUser }) {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: '#fff' },
   content: { padding: 16, gap: 16 },
-  title: { fontSize: 24, fontWeight: '700', color: '#171717' },
+  title: { fontSize: 24, fontWeight: '700', color: '#1D2A6F' },
   name: { fontSize: 18, fontWeight: '600' },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   filter: { width: '47%', minHeight: 44, justifyContent: 'center' },
   block: { gap: 8 },
-  record: { paddingVertical: 16, borderTopWidth: 1, borderTopColor: '#ccc', gap: 8 },
+  record: { paddingVertical: 16, borderTopWidth: 1, borderTopColor: '#DDE0EE', gap: 8 },
 });

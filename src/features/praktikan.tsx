@@ -1,624 +1,1009 @@
-
-import { useRouter } from 'expo-router';
+/**
+ * /praktikan — Beranda Praktikan (Sprint 2 + Sprint 3 GPS/Maps + Sprint 4 SRS-11 Status & Tagihan).
+ *
+ * - Menampilkan daftar sesi dan jadwal kelas praktikan secara realtime beserta
+ *   informasi laboratorium dan batas toleransi keterlambatan (`gracePeriodMinutes`).
+ * - Menampilkan status kehadiran per sesi secara spesifik:
+ *   `✔ Hadir`, `⏱ Terlambat X menit`, `✎ Izin (Disetujui)`, atau `○ Belum Presensi`.
+ * - Pembayaran denda (`fine.status === 'paid'`) tidak mengubah status `Terlambat`.
+ * - Menampilkan ringkasan tagihan denda dan tautan langsung ke `/tagihan` bila
+ *   praktikan memiliki catatan tagihan keterlambatan.
+ */
+import { type Href, useRouter } from 'expo-router';
 import { useState } from 'react';
-
-
 import {
-  Modal,
+  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { UserHeader } from '../components/user-header';
+import { usePraktikanAttendanceStanding } from '../hooks/use-keterlambatan';
 import { usePresensi } from '../hooks/use-presensi';
-import type { AppUser, Session } from '../types';
+import {
+  formatFineStatusLabel,
+  formatRupiah,
+  type ResolvedAttendanceStatus,
+} from '../services/keterlambatan';
+import { formatDistanceMeters } from '../services/lokasi';
+import type { AppUser, Session, SessionStatus } from '../types';
 
-const statusLabels: Record<string, string> = {
-  belum_dibuka: 'Belum Dibuka',
-  dibuka: 'Dibuka',
-  ditutup: 'Ditutup',
+const SESSION_STATUS_META: Record<
+  SessionStatus,
+  { symbol: string; label: string; bg: string; fg: string }
+> = {
+  belum_dibuka: { symbol: '○', label: 'Belum dibuka', bg: '#F6F7FB', fg: '#3D4883' },
+  dibuka: { symbol: '●', label: 'Dibuka', bg: '#FFEDE9', fg: '#E0461C' },
+  ditutup: { symbol: '■', label: 'Ditutup', bg: '#EDEEF3', fg: '#1D2A6F' },
 };
 
-export default function PraktikanScreen({
-  user,
-}: {
-  user: AppUser | null;
-}) {
+const STANDING_BADGE_STYLE: Record<
+  ResolvedAttendanceStatus,
+  { bg: string; fg: string }
+> = {
+  hadir: { bg: '#FFEDE9', fg: '#E0461C' },
+  terlambat: { bg: '#FCF3D9', fg: '#1D2A6F' },
+  izin: { bg: '#FCF3D9', fg: '#1D2A6F' },
+  belum_hadir: { bg: '#F6F7FB', fg: '#6A72A0' },
+};
+
+const DAY_NAMES = [
+  'Senin',
+  'Selasa',
+  'Rabu',
+  'Kamis',
+  'Jumat',
+  'Sabtu',
+  'Minggu',
+] as const;
+
+function dayLabel(dayOfWeek: number): string {
+  return DAY_NAMES[dayOfWeek - 1] ?? `Hari ke-${dayOfWeek}`;
+}
+
+function formatTime(session: Session): string {
+  return `${session.startTime}–${session.endTime}`;
+}
+
+export default function PraktikanScreen({ user }: { user: AppUser | null }) {
   const router = useRouter();
-  const {
-    sessions,
-    schedules,
-    attendance,
-    loading,
-    submitting,
-    error,
-    attend,
-  } = usePresensi(user);
+  const { sessions, schedules, loading: presensiLoading, error: presensiError } = usePresensi(user);
+  const standing = usePraktikanAttendanceStanding(user, sessions);
 
-  const [selectedSessionId, setSelectedSessionId] =
-    useState<string | null>(null);
-
-  const [successSession, setSuccessSession] =
-    useState<Session | null>(null);
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
 
   const selectedSession =
-    sessions.find((session) => session.id === selectedSessionId) ??
-    null;
+    sessions.find((session) => session.id === selectedSessionId) ?? null;
 
-  const alreadyAttended = selectedSession
-    ? attendance.some(
-        (record) => record.sessionId === selectedSession.id
-      )
-    : false;
+  const selectedLab = selectedSession?.labId
+    ? standing.labsById.get(selectedSession.labId) ?? null
+    : null;
 
-  const canAttend =
-    Boolean(user && selectedSession) &&
-    selectedSession?.status === 'dibuka' &&
-    !alreadyAttended &&
-    !loading &&
-    !submitting;
+  const selectedStanding = selectedSession
+    ? standing.standingBySession.get(selectedSession.id) ?? null
+    : null;
 
-  async function handleAttendance() {
-    if (!user || !selectedSession || !canAttend) return;
+  const loading = presensiLoading || standing.loading;
+  const error = presensiError ?? standing.error;
 
-    const success = await attend(selectedSession);
-
-    if (success) {
-      setSuccessSession(selectedSession);
-    }
+  function openPresensiScreen(sessionId: string) {
+    router.push({
+      pathname: '/presensi-lokasi',
+      params: { sessionId },
+    } as Href);
   }
 
-  function formatTime(session: Session) {
-    return `${session.startTime} - ${session.endTime}`;
+  function openMapsScreen(labId?: string) {
+    router.push(
+      (labId ? { pathname: '/maps', params: { labId } } : '/maps') as Href,
+    );
+  }
+
+  function openTagihanScreen() {
+    router.push('/tagihan' as Href);
   }
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['bottom']}>
       <UserHeader />
       <ScrollView
         contentContainerStyle={styles.container}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.title}>
-          Presensi Praktikum
-        </Text>
-
+        <Text style={styles.title}>Beranda Praktikan</Text>
         <Text style={styles.subtitle}>
-          Presensi praktikum terhubung dengan Firebase
+          Jadwal kelas, presensi berbasis lokasi GPS, status keterlambatan, izin, dan tagihan denda
         </Text>
 
-        <View style={styles.notice}>
-          <Text style={styles.noticeText}>
+        <View style={styles.identityStrip}>
+          <Text style={styles.identityText}>
             {user
-              ? `Praktikan: ${user.name}`
-              : 'Silakan login sebagai praktikan untuk melakukan presensi.'}
+              ? `Praktikan: ${user.name} · Kelas: ${user.classId ?? 'Belum terdaftar'}`
+              : 'Silakan login sebagai praktikan untuk melihat sesi praktikum.'}
           </Text>
         </View>
 
+        {/* Pita Tagihan Denda Keterlambatan (Tampil bila ada tagihan denda — SRS-11 / Fitur C) */}
+        {user?.role === 'praktikan' && standing.unpaidFines.length > 0 && (
+          <View style={styles.fineAlertCard} accessibilityRole="alert">
+            <View style={styles.fineAlertHeader}>
+              <Text style={styles.fineAlertTitle}>
+                ⏱ Anda memiliki {standing.unpaidFines.length} tagihan denda keterlambatan
+              </Text>
+              <Text style={styles.fineAlertAmount}>
+                {formatRupiah(standing.totalUnpaidAmount)}
+              </Text>
+            </View>
+            <Text style={styles.fineAlertBody}>
+              Selesaikan pembayaran denda keterlambatan melalui halaman tagihan. Pembayaran denda
+              tidak mengubah catatan status keterlambatan pada riwayat presensi.
+            </Text>
+            <View style={styles.fineActionRow}>
+              <Pressable
+                accessibilityRole="button"
+                style={styles.finePrimaryBtn}
+                onPress={openTagihanScreen}
+              >
+                <Text style={styles.finePrimaryBtnText}>Lihat tagihan denda</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                style={styles.fineSecondaryBtn}
+                onPress={() => router.push('/riwayat-pembayaran' as Href)}
+              >
+                <Text style={styles.fineSecondaryBtnText}>Riwayat pembayaran</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+
+        {user?.role === 'praktikan' &&
+          standing.unpaidFines.length === 0 &&
+          standing.fines.length > 0 && (
+            <View style={styles.fineResolvedCard}>
+              <View style={styles.fineAlertHeader}>
+                <Text style={styles.fineResolvedTitle}>
+                  ✔ Tidak ada tagihan denda yang tertunggak
+                </Text>
+                <Text style={styles.fineResolvedMeta}>
+                  {standing.fines.length} catatan tagihan
+                </Text>
+              </View>
+              <Text style={styles.fineResolvedBody}>
+                Seluruh tagihan denda Anda berstatus lunas atau dibatalkan. Status kehadiran
+                sesi tetap sesuai catatan presensi/izin.
+              </Text>
+              <View style={styles.fineActionRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.outlineButton}
+                  onPress={openTagihanScreen}
+                >
+                  <Text style={styles.outlineButtonText}>Lihat daftar tagihan</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.outlineButton}
+                  onPress={() => router.push('/riwayat-pembayaran' as Href)}
+                >
+                  <Text style={styles.outlineButtonText}>Riwayat pembayaran</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+
+        {/* Pintasan Navigasi Utama */}
+        {user?.role === 'praktikan' && (
+          <View style={styles.quickActionRow}>
+            <Pressable
+              accessibilityRole="button"
+              style={styles.quickPrimary}
+              onPress={() => openMapsScreen()}
+            >
+              <Text style={styles.quickPrimaryText}>Peta & aktivitas lab</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              style={styles.quickSecondary}
+              onPress={() => router.push('/presensi-lokasi' as Href)}
+            >
+              <Text style={styles.quickSecondaryText}>Presensi lokasi GPS</Text>
+            </Pressable>
+          </View>
+        )}
+
         {loading && (
-          <Text style={styles.feedbackText}>
-            Memuat data praktikum...
-          </Text>
+          <View style={styles.loadingRow}>
+            <ActivityIndicator size="small" color="#FF4F20" />
+            <Text style={styles.feedbackText}>Memuat sesi dan status kehadiran...</Text>
+          </View>
         )}
 
         {error && (
-          <Text style={styles.feedbackText}>
-            {error}
-          </Text>
+          <View style={styles.errorBox} accessibilityRole="alert">
+            <Text style={styles.errorText}>{error}</Text>
+          </View>
         )}
 
-        <Text style={styles.sectionTitle}>
-          1. Pilih Sesi Praktikum
-        </Text>
+        <Text style={styles.sectionTitle}>Sesi praktikum kelas Anda</Text>
 
         {sessions.length === 0 && !loading && (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyHistory}>
-              Belum ada sesi praktikum yang tersedia.
+              Belum ada sesi praktikum yang tersedia untuk kelas Anda.
             </Text>
           </View>
         )}
 
         {sessions.map((session) => {
           const selected = selectedSessionId === session.id;
+          const statusMeta = SESSION_STATUS_META[session.status];
+          const sessionStanding = standing.standingBySession.get(session.id) ?? null;
+          const standingKey: ResolvedAttendanceStatus = sessionStanding?.status ?? 'belum_hadir';
+          const standingColors = STANDING_BADGE_STYLE[standingKey];
+          const standingLabel = sessionStanding
+            ? sessionStanding.presentation.praktikanLabel
+            : '○ Belum Presensi';
+
+          const sessionLab = session.labId
+            ? standing.labsById.get(session.labId) ?? null
+            : null;
+          const hasRecordedAttendance =
+            standingKey === 'hadir' || standingKey === 'terlambat';
 
           return (
             <Pressable
               key={session.id}
               accessibilityRole="button"
               accessibilityState={{ selected }}
-              style={[
-                styles.sessionCard,
-                selected && styles.selectedSessionCard,
-              ]}
+              style={[styles.sessionCard, selected && styles.selectedSessionCard]}
               onPress={() => setSelectedSessionId(session.id)}
             >
-              <Text style={styles.sessionTitle}>
-                {session.title}
-              </Text>
-
+              <Text style={styles.sessionTitle}>{session.title}</Text>
               <Text style={styles.sessionInfo}>
-                {session.date} | {formatTime(session)}
+                {session.date} · {formatTime(session)} · Kelas {session.classId}
               </Text>
-
               <Text style={styles.sessionInfo}>
-                Kelas: {session.classId}
+                Lab:{' '}
+                {sessionLab
+                  ? `${sessionLab.name}${
+                      sessionLab.radiusMeters !== null
+                        ? ` (radius ${sessionLab.radiusMeters} m)`
+                        : ''
+                    }${
+                      sessionLab.gracePeriodMinutes !== null
+                        ? ` · Toleransi ${sessionLab.gracePeriodMinutes} mnt`
+                        : ''
+                    }${sessionLab.active ? '' : ' · Nonaktif'}`
+                  : session.labId
+                    ? session.labId
+                    : 'Belum ditautkan ke laboratorium'}
               </Text>
 
-              <Text
-                style={[
-                  styles.sessionStatus,
-                  session.status === 'dibuka'
-                    ? styles.openStatus
-                    : styles.closedStatus,
-                ]}
-              >
-                Status: {statusLabels[session.status] ?? session.status}
-              </Text>
+              <View style={styles.badgeRow}>
+                <View style={[styles.badge, { backgroundColor: statusMeta.bg }]}>
+                  <Text style={[styles.badgeText, { color: statusMeta.fg }]}>
+                    {statusMeta.symbol} {statusMeta.label}
+                  </Text>
+                </View>
 
-              {selected && (
-                <Text style={styles.selectedLabel}>
-                  Sesi dipilih
+                <View style={[styles.badge, { backgroundColor: standingColors.bg }]}>
+                  <Text style={[styles.badgeText, { color: standingColors.fg }]}>
+                    {standingLabel}
+                  </Text>
+                </View>
+
+                {standingKey === 'belum_hadir' &&
+                  sessionStanding?.permissionStatus === 'menunggu' && (
+                    <View style={[styles.badge, { backgroundColor: '#FCF3D9' }]}>
+                      <Text style={[styles.badgeText, { color: '#1D2A6F' }]}>
+                        ⏳ Izin menunggu review
+                      </Text>
+                    </View>
+                  )}
+
+                {standingKey === 'belum_hadir' &&
+                  sessionStanding?.permissionStatus === 'ditolak' && (
+                    <View style={[styles.badge, { backgroundColor: '#EDEEF3' }]}>
+                      <Text style={[styles.badgeText, { color: '#1D2A6F' }]}>
+                        ✕ Izin ditolak
+                      </Text>
+                    </View>
+                  )}
+              </View>
+
+              {standingKey === 'izin' && (
+                <Text style={styles.excusedHint}>
+                  Tidak hadir dengan izin disetujui — dibebaskan dari denda keterlambatan.
                 </Text>
               )}
+
+              {sessionStanding?.fine && (
+                <View style={styles.sessionFineStrip}>
+                  <Text style={styles.sessionFineText}>
+                    Denda {formatRupiah(sessionStanding.fine.amount)} ·{' '}
+                    {formatFineStatusLabel(sessionStanding.fine.status)}
+                  </Text>
+                </View>
+              )}
+
+              <View style={styles.cardActionRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.cardPrimaryAction}
+                  onPress={() => openPresensiScreen(session.id)}
+                >
+                  <Text style={styles.cardPrimaryActionText}>
+                    {hasRecordedAttendance
+                      ? 'Lihat detail presensi'
+                      : session.status === 'dibuka'
+                        ? 'Buka presensi lokasi'
+                        : 'Detail sesi presensi'}
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.cardSecondaryAction}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/izin',
+                      params: { sessionId: session.id },
+                    } as Href)
+                  }
+                >
+                  <Text style={styles.cardSecondaryActionText}>
+                    {sessionStanding?.permissionStatus ? 'Status izin' : 'Ajukan izin'}
+                  </Text>
+                </Pressable>
+
+                {sessionStanding?.fine && (
+                  <Pressable
+                    accessibilityRole="button"
+                    style={styles.cardFineAction}
+                    onPress={openTagihanScreen}
+                  >
+                    <Text style={styles.cardFineActionText}>Lihat tagihan</Text>
+                  </Pressable>
+                )}
+              </View>
+
+              {selected && <Text style={styles.selectedLabel}>Sesi sedang dipilih</Text>}
             </Pressable>
           );
         })}
 
-        <Text style={styles.sectionTitle}>
-          Jadwal Praktikum
-        </Text>
-
-        {schedules.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <Text style={styles.emptyHistory}>
-              {loading ? 'Memuat jadwal...' : 'Belum ada jadwal tersedia.'}
-            </Text>
-          </View>
-        ) : (
-          schedules.map((schedule) => (
-            <View key={schedule.id} style={styles.historyCard}>
-              <Text style={styles.sessionTitle}>{schedule.course}</Text>
-              <Text style={styles.sessionInfo}>
-                Hari ke-{schedule.dayOfWeek} | {schedule.startTime} - {schedule.endTime}
-              </Text>
-              <Text style={styles.sessionInfo}>Ruang: {schedule.room}</Text>
-            </View>
-          ))
-        )}
-
-        <Text style={styles.sectionTitle}>
-          2. Detail Presensi
-        </Text>
+        <Text style={styles.sectionTitle}>Detail sesi terpilih</Text>
 
         <View style={styles.detailCard}>
+          <Text style={styles.detailText}>Praktikan: {user?.name ?? '-'}</Text>
           <Text style={styles.detailText}>
-            Praktikan: {user?.name ?? '-'}
+            Sesi: {selectedSession?.title ?? 'Belum dipilih'}
           </Text>
-
+          <Text style={styles.detailText}>Kelas: {selectedSession?.classId ?? '-'}</Text>
           <Text style={styles.detailText}>
-            Sesi: {selectedSession?.title ?? '-'}
+            Laboratorium:{' '}
+            {selectedLab
+              ? `${selectedLab.name}${
+                  selectedLab.radiusMeters !== null
+                    ? ` (radius ${selectedLab.radiusMeters} m)`
+                    : ''
+                }${
+                  selectedLab.gracePeriodMinutes !== null
+                    ? ` · Toleransi ${selectedLab.gracePeriodMinutes} menit`
+                    : ''
+                }`
+              : selectedSession?.labId ?? '-'}
           </Text>
-
           <Text style={styles.detailText}>
-            Kelas: {selectedSession?.classId ?? '-'}
-          </Text>
-
-          <Text style={styles.detailText}>
-            Waktu: {selectedSession ? formatTime(selectedSession) : '-'}
-          </Text>
-
-          <Text style={styles.detailText}>
-            Status: {selectedSession
-              ? statusLabels[selectedSession.status] ??
-                selectedSession.status
+            Waktu:{' '}
+            {selectedSession
+              ? `${selectedSession.date} · ${formatTime(selectedSession)}`
               : '-'}
           </Text>
+          <Text style={styles.detailText}>
+            Status sesi:{' '}
+            {selectedSession
+              ? `${SESSION_STATUS_META[selectedSession.status].symbol} ${
+                  SESSION_STATUS_META[selectedSession.status].label
+                }`
+              : '-'}
+          </Text>
+          <Text style={styles.detailText}>
+            Status kehadiran:{' '}
+            {selectedSession
+              ? selectedStanding
+                ? selectedStanding.presentation.praktikanLabel
+                : '○ Belum Presensi'
+              : '-'}
+          </Text>
+          {selectedStanding?.fine && (
+            <Text style={styles.detailFineText}>
+              Tagihan denda: {formatRupiah(selectedStanding.fine.amount)} (
+              {formatFineStatusLabel(selectedStanding.fine.status)})
+            </Text>
+          )}
         </View>
 
         <Pressable
           accessibilityRole="button"
-          accessibilityState={{ disabled: !canAttend }}
+          accessibilityState={{ disabled: !selectedSession || !user }}
+          disabled={!selectedSession || !user}
           style={[
             styles.attendanceButton,
-            !canAttend && styles.disabledButton,
+            (!selectedSession || !user) && styles.disabledButton,
           ]}
-          disabled={!canAttend}
-          onPress={handleAttendance}
+          onPress={() => {
+            if (selectedSession) {
+              openPresensiScreen(selectedSession.id);
+            }
+          }}
         >
           <Text style={styles.attendanceButtonText}>
-            {submitting
-              ? 'Menyimpan Presensi...'
-              : alreadyAttended
-                ? 'Sudah Presensi'
-                : !selectedSession
-                  ? 'Pilih Sesi Terlebih Dahulu'
-                  : selectedSession.status !== 'dibuka'
-                    ? 'Presensi Belum Tersedia'
-                    : 'Lakukan Presensi'}
+            {!selectedSession
+              ? 'Pilih sesi untuk membuka presensi'
+              : selectedStanding?.status === 'hadir' ||
+                  selectedStanding?.status === 'terlambat'
+                ? 'Lihat detail presensi sesi ini'
+                : 'Buka halaman presensi lokasi'}
           </Text>
         </Pressable>
 
         {selectedSession && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !user }}
-            disabled={!user}
-            style={[
-              styles.attendanceButton,
-              !user && styles.disabledButton,
-              { marginTop: 10 },
-            ]}
-            onPress={() =>
-              router.push({
-                pathname: '/izin',
-                params: { sessionId: selectedSession.id },
-              })
-            }
-          >
-            <Text style={styles.attendanceButtonText}>
-              Ajukan Izin
-            </Text>
-          </Pressable>
+          <View style={styles.detailSecondaryRow}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={!user}
+              style={[styles.outlineButton, !user && styles.disabledOutline]}
+              onPress={() =>
+                router.push({
+                  pathname: '/izin',
+                  params: { sessionId: selectedSession.id },
+                } as Href)
+              }
+            >
+              <Text style={styles.outlineButtonText}>Pengajuan izin</Text>
+            </Pressable>
+
+            {selectedSession.labId && (
+              <Pressable
+                accessibilityRole="button"
+                style={styles.outlineButton}
+                onPress={() => openMapsScreen(selectedSession.labId)}
+              >
+                <Text style={styles.outlineButtonText}>Lihat lab di peta</Text>
+              </Pressable>
+            )}
+
+            {selectedStanding?.fine && (
+              <Pressable
+                accessibilityRole="button"
+                style={styles.outlineButton}
+                onPress={openTagihanScreen}
+              >
+                <Text style={styles.outlineButtonText}>Buka tagihan denda</Text>
+              </Pressable>
+            )}
+          </View>
         )}
 
-        {alreadyAttended && (
-          <Text style={styles.feedbackText}>
-            Kehadiran kamu sudah tercatat untuk sesi ini.
-          </Text>
-        )}
+        <Text style={styles.sectionTitle}>Jadwal mingguan kelas</Text>
 
-        <Text style={styles.sectionTitle}>
-          3. Riwayat Presensi
-        </Text>
-
-        <Text style={styles.historyDescription}>
-          Riwayat untuk {user?.name ?? 'praktikan'}
-        </Text>
-
-        {attendance.length === 0 ? (
+        {schedules.length === 0 ? (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyHistory}>
-              Belum ada riwayat presensi.
+              {loading ? 'Memuat jadwal...' : 'Belum ada jadwal praktikum tersedia.'}
             </Text>
           </View>
         ) : (
-          attendance.map((record) => {
-            const session = sessions.find(
-              (item) => item.id === record.sessionId
-            );
-
+          schedules.map((schedule) => {
+            const schedLab = schedule.labId
+              ? standing.labsById.get(schedule.labId) ?? null
+              : null;
             return (
-              <View
-                key={record.sessionId}
-                style={styles.historyCard}
-              >
-                <Text style={styles.sessionTitle}>
-                  {session?.title ?? record.sessionId}
-                </Text>
-
+              <View key={schedule.id} style={styles.historyCard}>
+                <Text style={styles.sessionTitle}>{schedule.course}</Text>
                 <Text style={styles.sessionInfo}>
-                  {session
-                    ? `${session.date} | ${formatTime(session)}`
-                    : 'Detail sesi tidak tersedia'}
+                  {dayLabel(schedule.dayOfWeek)} · {schedule.startTime}–{schedule.endTime}
                 </Text>
-
-                <Text style={styles.historyTime}>
-                  Hadir:{' '}
-                  {record.attendedAt
-                    ? record.attendedAt.toLocaleString('id-ID')
-                    : 'Menunggu sinkronisasi'}
+                <Text style={styles.sessionInfo}>
+                  Ruang: {schedule.room || '-'}
+                  {schedLab ? ` · Lab: ${schedLab.name}` : ''}
                 </Text>
               </View>
             );
           })
         )}
-      </ScrollView>
 
-      <Modal
-        visible={successSession !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setSuccessSession(null)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalIcon}>✓</Text>
+        <Text style={styles.sectionTitle}>Riwayat presensi</Text>
 
-            <Text style={styles.modalTitle}>
-              Presensi Berhasil!
-            </Text>
+        <Text style={styles.historyDescription}>
+          Catatan presensi milik {user?.name ?? 'praktikan'} (pembayaran denda tidak mengubah
+          status keterlambatan)
+        </Text>
 
-            <Text style={styles.modalDescription}>
-              Kehadiran {user?.name ?? 'praktikan'} pada sesi{' '}
-              {successSession?.title ?? '-'} berhasil dicatat.
-            </Text>
-
-            <Pressable
-              accessibilityRole="button"
-              style={styles.modalButton}
-              onPress={() => setSuccessSession(null)}
-            >
-              <Text style={styles.modalButtonText}>
-                Tutup
-              </Text>
-            </Pressable>
+        {standing.attendanceHistory.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyHistory}>Belum ada riwayat presensi tercatat.</Text>
           </View>
-        </View>
-      </Modal>
-    </View>
+        ) : (
+          standing.attendanceHistory.map((record, index) => {
+            const session = record.sessionId
+              ? sessions.find((item) => item.id === record.sessionId)
+              : undefined;
+            const statusColor =
+              record.resolvedStatus === 'terlambat'
+                ? '#1D2A6F'
+                : record.resolvedStatus === 'izin'
+                  ? '#FF4F20'
+                  : '#E0461C';
+
+            return (
+              <View
+                key={record.sessionId || `${record.uid}-${index}`}
+                style={styles.historyCard}
+              >
+                <Text style={styles.sessionTitle}>
+                  {session?.title ?? record.sessionId ?? 'Sesi praktikum'}
+                </Text>
+                <Text style={styles.sessionInfo}>
+                  {session
+                    ? `${session.date} · ${formatTime(session)}`
+                    : 'Detail jadwal sesi tidak tersedia'}
+                </Text>
+                <Text style={[styles.historyStatusText, { color: statusColor }]}>
+                  {record.presentation.praktikanLabel}
+                  {record.attendedAt && record.resolvedStatus !== 'izin'
+                    ? ` · ${record.attendedAt.toLocaleString('id-ID')}`
+                    : ''}
+                </Text>
+
+                {record.verificationMethod === 'geolocation' && (
+                  <Text style={styles.sessionInfo}>
+                    Verifikasi GPS
+                    {typeof record.distanceMeters === 'number'
+                      ? ` · Jarak ${formatDistanceMeters(record.distanceMeters)}`
+                      : ''}
+                  </Text>
+                )}
+
+                {record.fine && (
+                  <View style={styles.historyFineRow}>
+                    <Text style={styles.sessionFineText}>
+                      Tagihan: {formatRupiah(record.fine.amount)} ·{' '}
+                      {formatFineStatusLabel(record.fine.status)}
+                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      style={styles.historyFineLink}
+                      onPress={openTagihanScreen}
+                    >
+                      <Text style={styles.historyFineLinkText}>Lihat tagihan</Text>
+                    </Pressable>
+                  </View>
+                )}
+              </View>
+            );
+          })
+        )}
+      </ScrollView>
+    </SafeAreaView>
   );
 }
-
-
 
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F6F7FB',
   },
   container: {
-    padding: 20,
-    paddingBottom: 50,
+    padding: 16,
+    paddingBottom: 48,
   },
   title: {
-    fontSize: 26,
-    fontWeight: 'bold',
-    color: '#0F172A',
-    textAlign: 'center',
-    marginTop: 12,
+    fontSize: 23,
+    fontWeight: '700',
+    color: '#1D2A6F',
+    marginTop: 4,
   },
   subtitle: {
-    fontSize: 14,
-    color: '#64748B',
-    textAlign: 'center',
-    marginTop: 8,
+    fontSize: 13,
+    color: '#6A72A0',
+    marginTop: 4,
+    lineHeight: 19,
   },
-  notice: {
-    backgroundColor: '#EFF6FF',
+  identityStrip: {
+    backgroundColor: '#E7F6FD',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#C2E9FF',
+    padding: 12,
+    marginTop: 14,
+  },
+  identityText: {
+    color: '#1D2A6F',
+    fontSize: 13,
+    fontWeight: '600',
+    lineHeight: 19,
+  },
+  fineAlertCard: {
+    backgroundColor: '#FCF3D9',
+    borderWidth: 1,
+    borderColor: '#FBEECB',
+    borderLeftWidth: 4,
+    borderLeftColor: '#1D2A6F',
     borderRadius: 12,
     padding: 14,
-    marginTop: 20,
+    marginTop: 12,
+    gap: 6,
   },
-  noticeText: {
-    color: '#1E40AF',
-    fontSize: 13,
-    lineHeight: 20,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginTop: 28,
-    marginBottom: 12,
-  },
-  userRow: {
+  fineAlertHeader: {
     flexDirection: 'row',
-    gap: 12,
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    flexWrap: 'wrap',
+    gap: 6,
   },
-  userButton: {
-    flex: 1,
-    paddingVertical: 14,
+  fineAlertTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#1D2A6F',
+    flexShrink: 1,
+  },
+  fineAlertAmount: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#1D2A6F',
+  },
+  fineAlertBody: {
+    fontSize: 12,
+    color: '#1D2A6F',
+    lineHeight: 18,
+  },
+  fineActionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 4,
+  },
+  finePrimaryBtn: {
+    backgroundColor: '#1D2A6F',
+    borderRadius: 8,
+    paddingVertical: 9,
+    paddingHorizontal: 13,
+  },
+  finePrimaryBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  fineSecondaryBtn: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#BFDBFE',
-    alignItems: 'center',
+    borderColor: '#1D2A6F',
+    borderRadius: 8,
+    paddingVertical: 9,
+    paddingHorizontal: 13,
   },
-  selectedButton: {
-    backgroundColor: '#2563EB',
-    borderColor: '#2563EB',
-  },
-  userButtonText: {
-    color: '#0F172A',
+  fineSecondaryBtnText: {
+    color: '#1D2A6F',
+    fontSize: 13,
     fontWeight: '600',
   },
-  selectedButtonText: {
+  fineResolvedCard: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#DDE0EE',
+    borderRadius: 12,
+    padding: 14,
+    marginTop: 12,
+    gap: 6,
+  },
+  fineResolvedTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#E0461C',
+    flexShrink: 1,
+  },
+  fineResolvedMeta: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#6A72A0',
+  },
+  fineResolvedBody: {
+    fontSize: 12,
+    color: '#6A72A0',
+    lineHeight: 18,
+  },
+  quickActionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 12,
+  },
+  quickPrimary: {
+    flexGrow: 1,
+    flexBasis: 145,
+    backgroundColor: '#FF4F20',
+    borderRadius: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+  },
+  quickPrimaryText: {
     color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  quickSecondary: {
+    flexGrow: 1,
+    flexBasis: 145,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#FF4F20',
+    borderRadius: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+  },
+  quickSecondaryText: {
+    color: '#1D2A6F',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  loadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 14,
+  },
+  feedbackText: {
+    color: '#3D4883',
+    fontSize: 13,
+  },
+  errorBox: {
+    backgroundColor: '#EDEEF3',
+    borderWidth: 1,
+    borderColor: '#DDE0EE',
+    borderRadius: 10,
+    padding: 12,
+    marginTop: 12,
+  },
+  errorText: {
+    color: '#1D2A6F',
+    fontSize: 13,
+  },
+  sectionTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#1D2A6F',
+    marginTop: 22,
+    marginBottom: 10,
   },
   sessionCard: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#BFDBFE',
-    borderRadius: 14,
-    padding: 16,
+    borderColor: '#DDE0EE',
+    borderRadius: 12,
+    padding: 14,
     marginBottom: 12,
+    gap: 6,
   },
   selectedSessionCard: {
-    borderColor: '#2563EB',
+    borderColor: '#FF4F20',
     borderWidth: 2,
-    backgroundColor: '#FFF0F6',
+    backgroundColor: '#FFEDE9',
   },
   sessionTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#1D2A6F',
   },
   sessionInfo: {
     fontSize: 13,
-    color: '#64748B',
-    marginTop: 6,
-  },
-  sessionStatus: {
-    fontSize: 13,
-    marginTop: 8,
-    fontWeight: '600',
-  },
-  openStatus: {
-    color: '#28845A',
-  },
-  closedStatus: {
-    color: '#A63D70',
-  },
-  selectedLabel: {
-    fontSize: 12,
-    color: '#2563EB',
-    fontWeight: '700',
-    marginTop: 10,
-  },
-  detailCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#F0D3E1',
-    padding: 16,
-    gap: 10,
-  },
-  detailText: {
-    fontSize: 14,
-    color: '#0F172A',
-  },
-  demoCard: {
-    backgroundColor: '#FFF0F6',
-    borderRadius: 14,
-    padding: 16,
-    marginTop: 20,
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-  },
-  demoTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#A63D70',
-  },
-  demoDescription: {
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 8,
-    marginBottom: 14,
+    color: '#6A72A0',
     lineHeight: 18,
   },
-  statusRow: {
+  badgeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 2,
+  },
+  badge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  badgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  excusedHint: {
+    fontSize: 12,
+    color: '#1D2A6F',
+    lineHeight: 17,
+  },
+  sessionFineStrip: {
+    backgroundColor: '#FCF3D9',
+    borderWidth: 1,
+    borderColor: '#FBEECB',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  sessionFineText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#1D2A6F',
+  },
+  cardActionRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
+    marginTop: 4,
   },
-  statusButton: {
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 9,
-    paddingVertical: 10,
+  cardPrimaryAction: {
+    backgroundColor: '#FF4F20',
+    borderRadius: 8,
+    paddingVertical: 9,
     paddingHorizontal: 12,
   },
-  activeStatusButton: {
-    backgroundColor: '#2563EB',
-    borderColor: '#2563EB',
-  },
-  statusButtonText: {
+  cardPrimaryActionText: {
+    color: '#FFFFFF',
     fontSize: 12,
-    color: '#0F172A',
+    fontWeight: '700',
+  },
+  cardSecondaryAction: {
+    backgroundColor: '#E7F6FD',
+    borderWidth: 1,
+    borderColor: '#C2E9FF',
+    borderRadius: 8,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+  },
+  cardSecondaryActionText: {
+    color: '#1D2A6F',
+    fontSize: 12,
     fontWeight: '600',
   },
-  activeStatusButtonText: {
-    color: '#FFFFFF',
+  cardFineAction: {
+    backgroundColor: '#FCF3D9',
+    borderWidth: 1,
+    borderColor: '#FBEECB',
+    borderRadius: 8,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+  },
+  cardFineActionText: {
+    color: '#1D2A6F',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  selectedLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1D2A6F',
+    marginTop: 2,
+  },
+  detailCard: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#DDE0EE',
+    borderRadius: 12,
+    padding: 14,
+    gap: 6,
+  },
+  detailText: {
+    fontSize: 14,
+    color: '#3D4883',
+    lineHeight: 20,
+  },
+  detailFineText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#1D2A6F',
+    lineHeight: 19,
   },
   attendanceButton: {
-    backgroundColor: '#2563EB',
-    paddingVertical: 17,
-    paddingHorizontal: 20,
-    borderRadius: 14,
-    marginTop: 24,
+    backgroundColor: '#FF4F20',
+    borderRadius: 10,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
     alignItems: 'center',
+    marginTop: 12,
   },
   disabledButton: {
-    backgroundColor: '#B9B9B9',
+    backgroundColor: '#A5AAC5',
   },
   attendanceButtonText: {
     color: '#FFFFFF',
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '700',
   },
-  feedbackText: {
+  detailSecondaryRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 10,
+  },
+  outlineButton: {
+    flexGrow: 1,
+    minWidth: 135,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#FF4F20',
+    borderRadius: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+  },
+  disabledOutline: {
+    opacity: 0.5,
+  },
+  outlineButtonText: {
+    color: '#1D2A6F',
     fontSize: 13,
-    color: '#777777',
-    marginTop: 12,
-    textAlign: 'center',
+    fontWeight: '600',
   },
   historyDescription: {
     fontSize: 13,
-    color: '#64748B',
-    marginBottom: 12,
+    color: '#6A72A0',
+    marginBottom: 10,
+    lineHeight: 18,
   },
   emptyCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 12,
-    padding: 20,
     borderWidth: 1,
-    borderColor: '#F0D3E1',
+    borderColor: '#EDEEF3',
+    padding: 16,
   },
   emptyHistory: {
-    color: '#777777',
-    fontSize: 14,
+    fontSize: 13,
+    color: '#6A72A0',
     textAlign: 'center',
-    lineHeight: 22,
   },
   historyCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#BFDBFE',
-    padding: 16,
-    marginBottom: 12,
-  },
-  historyTime: {
-    color: '#28845A',
-    fontSize: 13,
-    fontWeight: '600',
-    marginTop: 8,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  modalCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 24,
-    width: '100%',
-    maxWidth: 380,
-    alignItems: 'center',
-  },
-  modalIcon: {
-    fontSize: 48,
-    color: '#28845A',
-    fontWeight: 'bold',
-  },
-  modalTitle: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginTop: 10,
-  },
-  modalDescription: {
-    fontSize: 14,
-    color: '#64748B',
-    textAlign: 'center',
-    lineHeight: 22,
-    marginTop: 12,
-  },
-  modalTime: {
-    fontSize: 13,
-    color: '#28845A',
-    marginTop: 12,
-    fontWeight: '600',
-  },
-  modalButton: {
-    backgroundColor: '#2563EB',
+    borderColor: '#DDE0EE',
     borderRadius: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 40,
-    marginTop: 24,
+    padding: 14,
+    marginBottom: 10,
+    gap: 4,
   },
-  modalButtonText: {
-    color: '#FFFFFF',
+  historyStatusText: {
+    fontSize: 13,
     fontWeight: '700',
-    fontSize: 15,
+    marginTop: 2,
+  },
+  historyFineRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 4,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: '#F6F7FB',
+  },
+  historyFineLink: {
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 6,
+    backgroundColor: '#FCF3D9',
+    borderWidth: 1,
+    borderColor: '#FBEECB',
+  },
+  historyFineLinkText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1D2A6F',
   },
 });

@@ -12,6 +12,6 @@ export function OfflineBanner() {
   );
 }
 const styles = StyleSheet.create({
-  banner: { padding: 16, backgroundColor: '#fff3cd' },
-  text: { color: '#533f03' },
+  banner: { padding: 16, backgroundColor: '#FCF3D9' },
+  text: { color: '#1D2A6F' },
 });

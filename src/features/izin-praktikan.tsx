@@ -6,7 +6,7 @@ import { useIzin } from '../hooks/use-izin';
 import type { AppUser, Session } from '../types';
 
 type Props = { user: AppUser | null; session: Session | null };
-const BLUE = '#2563EB';
+const BLUE = '#FF4F20';
 const statusText = { menunggu: 'Menunggu', disetujui: 'Disetujui', ditolak: 'Ditolak' };
 
 export default function IzinPraktikan({ user, session }: Props) {
@@ -44,7 +44,7 @@ export default function IzinPraktikan({ user, session }: Props) {
         {session?.status === 'ditutup' && <Text style={styles.error}>Sesi sudah ditutup.</Text>}
         <Text style={styles.label}>Alasan Izin</Text>
         <TextInput style={styles.input} multiline maxLength={300}
-          placeholder="Tuliskan alasan izin..." placeholderTextColor="#94A3B8"
+          placeholder="Tuliskan alasan izin..." placeholderTextColor="#A5AAC5"
           value={reason} onChangeText={setReason} editable={!submitting && !permission}
           textAlignVertical="top" />
         <Text style={styles.counter}>{length}/300 karakter (minimal 10)</Text>
@@ -74,20 +74,20 @@ export default function IzinPraktikan({ user, session }: Props) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F8FAFC' },
+  screen: { flex: 1, backgroundColor: '#F6F7FB' },
   container: { padding: 20, paddingBottom: 48 },
-  title: { fontSize: 24, fontWeight: '700', color: '#1E3A8A' },
-  subtitle: { marginTop: 8, marginBottom: 20, color: '#64748B', lineHeight: 21 },
-  card: { padding: 18, borderRadius: 16, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#BFDBFE', marginBottom: 12 },
-  label: { marginTop: 12, marginBottom: 8, fontWeight: '600', color: '#334155' },
+  title: { fontSize: 24, fontWeight: '700', color: '#1D2A6F' },
+  subtitle: { marginTop: 8, marginBottom: 20, color: '#6A72A0', lineHeight: 21 },
+  card: { padding: 18, borderRadius: 16, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#C2E9FF', marginBottom: 12 },
+  label: { marginTop: 12, marginBottom: 8, fontWeight: '600', color: '#3D4883' },
   sessionName: { fontSize: 16, fontWeight: '600', color: BLUE },
-  info: { color: '#64748B', marginTop: 8 },
-  detail: { color: '#334155', marginTop: 8, lineHeight: 20 },
-  input: { height: 120, borderWidth: 1, borderColor: '#BFDBFE', borderRadius: 12, padding: 12, backgroundColor: '#EFF6FF', color: '#0F172A' },
-  counter: { textAlign: 'right', marginTop: 8, color: '#64748B', fontSize: 12 },
-  error: { color: '#DC2626', marginTop: 10 },
+  info: { color: '#6A72A0', marginTop: 8 },
+  detail: { color: '#3D4883', marginTop: 8, lineHeight: 20 },
+  input: { height: 120, borderWidth: 1, borderColor: '#C2E9FF', borderRadius: 12, padding: 12, backgroundColor: '#E7F6FD', color: '#1D2A6F' },
+  counter: { textAlign: 'right', marginTop: 8, color: '#6A72A0', fontSize: 12 },
+  error: { color: '#1D2A6F', marginTop: 10 },
   button: { marginTop: 20, backgroundColor: BLUE, borderRadius: 12, padding: 15, alignItems: 'center' },
-  disabledButton: { backgroundColor: '#94A3B8' },
+  disabledButton: { backgroundColor: '#A5AAC5' },
   buttonText: { color: '#FFFFFF', fontWeight: '700' },
-  sectionTitle: { fontSize: 19, fontWeight: '700', color: '#1E3A8A', marginVertical: 14 },
+  sectionTitle: { fontSize: 19, fontWeight: '700', color: '#1D2A6F', marginVertical: 14 },
 });

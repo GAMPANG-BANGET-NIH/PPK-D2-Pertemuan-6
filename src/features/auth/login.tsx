@@ -55,8 +55,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#ffffff' },
   flex: { flex: 1 },
   content: { flexGrow: 1, padding: 16, gap: 12 },
-  title: { fontSize: 24, fontWeight: '600', color: '#111827', marginBottom: 12 },
-  label: { color: '#111827', fontWeight: '600' },
-  input: { minHeight: 48, borderWidth: 1, borderColor: '#6b7280', borderRadius: 3, padding: 12, color: '#111827', backgroundColor: '#ffffff' },
-  error: { color: '#a01818' },
+  title: { fontSize: 24, fontWeight: '600', color: '#1D2A6F', marginBottom: 12 },
+  label: { color: '#1D2A6F', fontWeight: '600' },
+  input: { minHeight: 48, borderWidth: 1, borderColor: '#6A72A0', borderRadius: 3, padding: 12, color: '#1D2A6F', backgroundColor: '#ffffff' },
+  error: { color: '#1D2A6F' },
 });
