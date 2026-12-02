@@ -57,9 +57,9 @@ type Props = {
 };
 
 const STATUS_META: Record<SessionStatus, { symbol: string; label: string; bg: string; fg: string }> = {
-  belum_dibuka: { symbol: '○', label: 'Belum Dibuka', bg: '#F6F7FB', fg: '#3D4883' },
-  dibuka: { symbol: '●', label: 'Dibuka', bg: '#FFEDE9', fg: '#E0461C' },
-  ditutup: { symbol: '■', label: 'Ditutup', bg: '#EDEEF3', fg: '#1D2A6F' },
+  belum_dibuka: { symbol: '○', label: 'Belum Dibuka', bg: '#F1F5F9', fg: '#334155' },
+  dibuka: { symbol: '●', label: 'Dibuka', bg: '#DCFCE7', fg: '#166534' },
+  ditutup: { symbol: '■', label: 'Ditutup', bg: '#FEE2E2', fg: '#991B1B' },
 };
 
 function locationGuidance(code: LocationErrorCode | null): string {
@@ -469,7 +469,7 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
 
           {pickerLoading && (
             <View style={styles.infoCard}>
-              <ActivityIndicator color="#FF4F20" />
+              <ActivityIndicator color="#2563EB" />
               <Text style={styles.bodyText}>Memuat daftar sesi praktikum...</Text>
             </View>
           )}
@@ -568,7 +568,7 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
         {/* Loading / Error / Not Found untuk Sesi */}
         {sessionLoading && (
           <View style={styles.infoCard}>
-            <ActivityIndicator color="#FF4F20" />
+            <ActivityIndicator color="#2563EB" />
             <Text style={styles.bodyText}>Memuat detail sesi praktikum...</Text>
           </View>
         )}
@@ -644,13 +644,13 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
                 <View
                   style={[
                     styles.badge,
-                    { backgroundColor: alreadyAttended ? '#FFEDE9' : '#FCF3D9' },
+                    { backgroundColor: alreadyAttended ? '#DCFCE7' : '#FEF3C7' },
                   ]}
                 >
                   <Text
                     style={[
                       styles.badgeText,
-                      { color: alreadyAttended ? '#E0461C' : '#1D2A6F' },
+                      { color: alreadyAttended ? '#166534' : '#92400E' },
                     ]}
                   >
                     Presensi:{' '}
@@ -694,7 +694,7 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
                 </Text>
               ) : labLoading ? (
                 <View style={styles.inlineRow}>
-                  <ActivityIndicator size="small" color="#FF4F20" />
+                  <ActivityIndicator size="small" color="#2563EB" />
                   <Text style={styles.bodyText}>Memuat koordinat & radius laboratorium...</Text>
                 </View>
               ) : labError ? (
@@ -723,7 +723,7 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
                     <Text
                       style={[
                         styles.detailVal,
-                        { color: lab.active ? '#E0461C' : '#1D2A6F', fontWeight: '600' },
+                        { color: lab.active ? '#166534' : '#991B1B', fontWeight: '600' },
                       ]}
                     >
                       {lab.active ? '● Aktif' : '■ Nonaktif'}
@@ -777,7 +777,7 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
 
               {locLoading && (
                 <View style={styles.inlineRow}>
-                  <ActivityIndicator size="small" color="#FF4F20" />
+                  <ActivityIndicator size="small" color="#2563EB" />
                   <Text style={styles.bodyText}>Mengambil koordinat & akurasi GPS perangkat...</Text>
                 </View>
               )}
@@ -828,7 +828,7 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
                         styles.detailVal,
                         {
                           color:
-                            reading.accuracy <= MAX_ACCURACY_METERS ? '#E0461C' : '#1D2A6F',
+                            reading.accuracy <= MAX_ACCURACY_METERS ? '#166534' : '#991B1B',
                           fontWeight: '600',
                         },
                       ]}
@@ -859,7 +859,7 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
                       <Text
                         style={[
                           styles.proximityTitle,
-                          { color: proximity.eligible ? '#E0461C' : '#1D2A6F' },
+                          { color: proximity.eligible ? '#166534' : '#991B1B' },
                         ]}
                       >
                         {proximity.eligible
@@ -1007,7 +1007,7 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#F6F7FB',
+    backgroundColor: '#F8FAFC',
   },
   container: {
     padding: 16,
@@ -1030,18 +1030,18 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
   subtitle: {
     fontSize: 13,
-    color: '#6A72A0',
+    color: '#475569',
     marginTop: 2,
   },
   card: {
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#CBD5E1',
     padding: 16,
     gap: 8,
   },
@@ -1055,33 +1055,33 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#1E40AF',
     textTransform: 'uppercase',
     letterSpacing: 0.3,
   },
   subSectionTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
   cardTitle: {
     fontSize: 17,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
   metaText: {
     fontSize: 13,
-    color: '#6A72A0',
+    color: '#475569',
   },
   bodyText: {
     fontSize: 14,
-    color: '#3D4883',
+    color: '#334155',
     lineHeight: 20,
   },
   emptyTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
   detailRow: {
     flexDirection: 'row',
@@ -1091,12 +1091,12 @@ const styles = StyleSheet.create({
   },
   detailKey: {
     fontSize: 13,
-    color: '#6A72A0',
+    color: '#64748B',
     minWidth: 105,
   },
   detailVal: {
     fontSize: 13,
-    color: '#1D2A6F',
+    color: '#0F172A',
     flex: 1,
     textAlign: 'right',
   },
@@ -1118,47 +1118,47 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
-    backgroundColor: '#EDEEF3',
+    backgroundColor: '#E2E8F0',
     marginVertical: 4,
   },
   infoCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#CBD5E1',
     padding: 16,
     gap: 8,
     alignItems: 'flex-start',
   },
   errorCard: {
-    backgroundColor: '#EDEEF3',
+    backgroundColor: '#FEF2F2',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#FECACA',
     padding: 14,
     gap: 6,
   },
   errorTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#991B1B',
   },
   errorText: {
     fontSize: 13,
-    color: '#1D2A6F',
+    color: '#991B1B',
     lineHeight: 19,
   },
   guidanceText: {
     fontSize: 12,
-    color: '#1D2A6F',
+    color: '#7F1D1D',
     lineHeight: 18,
   },
   inlineWarning: {
     fontSize: 13,
-    color: '#1D2A6F',
-    backgroundColor: '#FCF3D9',
+    color: '#92400E',
+    backgroundColor: '#FEF3C7',
     padding: 10,
-    borderRadius: 12,
+    borderRadius: 8,
     lineHeight: 18,
   },
   inlineRow: {
@@ -1170,10 +1170,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   successBox: {
-    backgroundColor: '#FFEDE9',
+    backgroundColor: '#F0FDF4',
     borderWidth: 1,
-    borderColor: '#FFD3C7',
-    borderRadius: 14,
+    borderColor: '#BBF7D0',
+    borderRadius: 10,
     padding: 12,
     gap: 4,
     marginTop: 4,
@@ -1181,29 +1181,29 @@ const styles = StyleSheet.create({
   successBoxTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#E0461C',
+    color: '#166534',
   },
   successBoxText: {
     fontSize: 13,
-    color: '#E0461C',
+    color: '#166534',
   },
   gpsDetails: {
     gap: 8,
   },
   proximityBox: {
-    borderRadius: 14,
+    borderRadius: 10,
     borderWidth: 1,
     padding: 12,
     gap: 4,
     marginTop: 4,
   },
   proximityOk: {
-    backgroundColor: '#FFEDE9',
-    borderColor: '#FFD3C7',
+    backgroundColor: '#F0FDF4',
+    borderColor: '#86EFAC',
   },
   proximityWarn: {
-    backgroundColor: '#EDEEF3',
-    borderColor: '#DDE0EE',
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FECACA',
   },
   proximityTitle: {
     fontSize: 14,
@@ -1212,40 +1212,40 @@ const styles = StyleSheet.create({
   proximityDistance: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
   proximityMessage: {
     fontSize: 12,
-    color: '#3D4883',
+    color: '#334155',
     lineHeight: 18,
   },
   policyNote: {
     fontSize: 12,
-    color: '#6A72A0',
+    color: '#64748B',
     lineHeight: 17,
     marginTop: 4,
   },
   noticeBox: {
-    backgroundColor: '#E7F6FD',
+    backgroundColor: '#EFF6FF',
     borderWidth: 1,
-    borderColor: '#C2E9FF',
-    borderRadius: 14,
+    borderColor: '#BFDBFE',
+    borderRadius: 10,
     padding: 12,
   },
   noticeText: {
     fontSize: 13,
-    color: '#1D2A6F',
+    color: '#1E40AF',
     lineHeight: 19,
   },
   primaryButton: {
-    backgroundColor: '#FF4F20',
+    backgroundColor: '#2563EB',
     borderRadius: 12,
     paddingVertical: 15,
     paddingHorizontal: 16,
     alignItems: 'center',
   },
   primaryButtonDisabled: {
-    backgroundColor: '#A5AAC5',
+    backgroundColor: '#94A3B8',
   },
   primaryButtonText: {
     color: '#FFFFFF',
@@ -1255,30 +1255,30 @@ const styles = StyleSheet.create({
   secondaryButton: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#FF4F20',
-    borderRadius: 14,
+    borderColor: '#2563EB',
+    borderRadius: 10,
     paddingVertical: 10,
     paddingHorizontal: 14,
     alignItems: 'center',
   },
   secondaryButtonText: {
-    color: '#1D2A6F',
+    color: '#1D4ED8',
     fontSize: 13,
     fontWeight: '600',
   },
   smallOutlineButton: {
     borderWidth: 1,
-    borderColor: '#FF4F20',
-    borderRadius: 12,
+    borderColor: '#2563EB',
+    borderRadius: 8,
     paddingVertical: 6,
     paddingHorizontal: 10,
-    backgroundColor: '#E7F6FD',
+    backgroundColor: '#EFF6FF',
   },
   disabledOutline: {
     opacity: 0.5,
   },
   smallOutlineButtonText: {
-    color: '#1D2A6F',
+    color: '#1D4ED8',
     fontSize: 12,
     fontWeight: '600',
   },
@@ -1288,12 +1288,12 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   mapShortcutText: {
-    color: '#1D2A6F',
+    color: '#1D4ED8',
     fontSize: 13,
     fontWeight: '600',
   },
   linkHint: {
-    color: '#1D2A6F',
+    color: '#1D4ED8',
     fontSize: 13,
     fontWeight: '600',
     marginTop: 2,
@@ -1328,29 +1328,29 @@ const styles = StyleSheet.create({
   modalIcon: {
     fontSize: 34,
     fontWeight: '700',
-    color: '#E0461C',
+    color: '#16A34A',
   },
   modalTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
     textAlign: 'center',
   },
   modalDesc: {
     fontSize: 14,
-    color: '#3D4883',
+    color: '#334155',
     textAlign: 'center',
     lineHeight: 20,
   },
   modalMeta: {
     fontSize: 13,
-    color: '#6A72A0',
+    color: '#475569',
     textAlign: 'center',
   },
   modalButton: {
     marginTop: 8,
-    backgroundColor: '#FF4F20',
-    borderRadius: 14,
+    backgroundColor: '#2563EB',
+    borderRadius: 10,
     paddingVertical: 12,
     paddingHorizontal: 28,
     width: '100%',

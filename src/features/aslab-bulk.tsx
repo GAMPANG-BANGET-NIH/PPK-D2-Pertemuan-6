@@ -77,7 +77,7 @@ const INSERT_OPTIONS: {
     title: 'Praktikan',
     description:
       'Distribusi peserta ke laboratorium.',
-    color: '#FF4F20',
+    color: '#FF6F20',
   },
   {
     kind: 'asprak',
@@ -740,10 +740,10 @@ setParseError(null);
           {
             color:
               row.reviewStatus === 'accepted'
-                ? '#E0461C'
+                ? '#0F766E'
                 : row.reviewStatus === 'denied'
-                  ? '#1D2A6F'
-                  : '#6A72A0',
+                  ? '#B91C1C'
+                  : '#475569',
           },
         ]}
       >
@@ -1032,13 +1032,13 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 420,
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    borderRadius: 4,
     padding: 18,
     gap: 12,
   },
   screen: {
     flex: 1,
-    backgroundColor: '#F6F7FB',
+    backgroundColor: '#F6F8FB',
   },
 
   container: {
@@ -1049,7 +1049,7 @@ const styles = StyleSheet.create({
 
   hero: {
     backgroundColor: '#1D2A6F',
-    borderRadius: 12,
+    borderRadius: 4,
     padding: 18,
     gap: 8,
   },
@@ -1068,7 +1068,7 @@ const styles = StyleSheet.create({
   },
 
   heroDescription: {
-    color: '#EDEEF3',
+    color: '#E2E8F0',
     fontSize: 13,
     lineHeight: 20,
   },
@@ -1076,15 +1076,15 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
     marginTop: 4,
   },
 
   card: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    borderRadius: 12,
+    borderColor: '#DCE3EC',
+    borderRadius: 4,
     padding: 14,
     gap: 8,
   },
@@ -1094,22 +1094,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    borderRadius: 12,
+    borderColor: '#DCE3EC',
+    borderRadius: 4,
     padding: 14,
     gap: 12,
   },
 
   selectedCard: {
     borderColor: '#1D2A6F',
-    backgroundColor: '#E7F6FD',
+    backgroundColor: '#EFF6FF',
   },
 
   optionNumber: {
     width: 42,
     height: 42,
     flexShrink: 0,
-    borderRadius: 12,
+    borderRadius: 4,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1117,7 +1117,7 @@ const styles = StyleSheet.create({
   numberText: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
     backgroundColor: '#FFFFFF',
     paddingHorizontal: 4,
   },
@@ -1131,12 +1131,12 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
 
   description: {
     fontSize: 13,
-    color: '#6A72A0',
+    color: '#475569',
     lineHeight: 19,
   },
 
@@ -1146,40 +1146,40 @@ const styles = StyleSheet.create({
   },
 
   offlineCard: {
-    backgroundColor: '#EDEEF3',
+    backgroundColor: '#FEF2F2',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    borderRadius: 12,
+    borderColor: '#FECACA',
+    borderRadius: 4,
     padding: 12,
   },
 
   errorText: {
     fontSize: 13,
-    color: '#1D2A6F',
+    color: '#B91C1C',
     lineHeight: 18,
   },
   templateBox: {
-  backgroundColor: '#F6F7FB',
+  backgroundColor: '#F6F8FB',
   borderWidth: 1,
-  borderColor: '#DDE0EE',
-  borderRadius: 12,
+  borderColor: '#DCE3EC',
+  borderRadius: 4,
   padding: 12,
 },
 
 templateText: {
   fontSize: 12,
   lineHeight: 19,
-  color: '#3D4883',
+  color: '#334155',
 },
 
 csvInput: {
   minHeight: 140,
   borderWidth: 1,
-  borderColor: '#DDE0EE',
-  borderRadius: 12,
+  borderColor: '#CBD5E1',
+  borderRadius: 4,
   padding: 12,
-  backgroundColor: '#F6F7FB',
-  color: '#1D2A6F',
+  backgroundColor: '#F8FAFC',
+  color: '#0F172A',
   fontSize: 13,
 },
 
@@ -1187,7 +1187,7 @@ secondaryButton: {
   minHeight: 44,
   borderWidth: 1,
   borderColor: '#1D2A6F',
-  borderRadius: 12,
+  borderRadius: 4,
   padding: 12,
   alignItems: 'center',
   justifyContent: 'center',
@@ -1202,7 +1202,7 @@ secondaryButtonText: {
 primaryButton: {
   minHeight: 44,
   backgroundColor: '#1D2A6F',
-  borderRadius: 12,
+  borderRadius: 4,
   padding: 12,
   alignItems: 'center',
   justifyContent: 'center',
@@ -1227,7 +1227,7 @@ reviewHeader: {
   gap: 8,
   paddingBottom: 10,
   borderBottomWidth: 1,
-  borderBottomColor: '#DDE0EE',
+  borderBottomColor: '#DCE3EC',
 },
 
 reviewStatus: {
@@ -1243,23 +1243,23 @@ reviewField: {
 fieldLabel: {
   fontSize: 12,
   fontWeight: '600',
-  color: '#6A72A0',
+  color: '#475569',
 },
 
 fieldValue: {
   fontSize: 14,
-  color: '#1D2A6F',
+  color: '#0F172A',
 },
 
 reviewInput: {
   minHeight: 44,
   borderWidth: 1,
-  borderColor: '#DDE0EE',
-  borderRadius: 12,
-  backgroundColor: '#F6F7FB',
+  borderColor: '#CBD5E1',
+  borderRadius: 4,
+  backgroundColor: '#F8FAFC',
   padding: 10,
   fontSize: 13,
-  color: '#1D2A6F',
+  color: '#0F172A',
 },
 
 reviewActions: {
@@ -1273,7 +1273,7 @@ reviewButton: {
   minWidth: 0,
   minHeight: 44,
   borderWidth: 1,
-  borderRadius: 12,
+  borderRadius: 4,
   paddingVertical: 10,
   paddingHorizontal: 6,
   alignItems: 'center',
@@ -1281,30 +1281,30 @@ reviewButton: {
 },
 
 acceptButton: {
-  borderColor: '#E0461C',
-  backgroundColor: '#FFEDE9',
+  borderColor: '#0F766E',
+  backgroundColor: '#F0FDFA',
 },
 
 acceptText: {
-  color: '#E0461C',
+  color: '#0F766E',
   fontSize: 13,
   fontWeight: '700',
 },
 
 denyButton: {
-  borderColor: '#1D2A6F',
-  backgroundColor: '#EDEEF3',
+  borderColor: '#B91C1C',
+  backgroundColor: '#FEF2F2',
 },
 
 denyText: {
-  color: '#1D2A6F',
+  color: '#B91C1C',
   fontSize: 13,
   fontWeight: '700',
 },
 
 editButton: {
   borderColor: '#1D2A6F',
-  backgroundColor: '#E7F6FD',
+  backgroundColor: '#EFF6FF',
 },
 
 editText: {

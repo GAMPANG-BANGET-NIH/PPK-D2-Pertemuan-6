@@ -36,19 +36,19 @@ const SESSION_STATUS_META: Record<
   SessionStatus,
   { symbol: string; label: string; bg: string; fg: string }
 > = {
-  belum_dibuka: { symbol: '○', label: 'Belum dibuka', bg: '#F6F7FB', fg: '#3D4883' },
-  dibuka: { symbol: '●', label: 'Dibuka', bg: '#FFEDE9', fg: '#E0461C' },
-  ditutup: { symbol: '■', label: 'Ditutup', bg: '#EDEEF3', fg: '#1D2A6F' },
+  belum_dibuka: { symbol: '○', label: 'Belum dibuka', bg: '#F1F5F9', fg: '#334155' },
+  dibuka: { symbol: '●', label: 'Dibuka', bg: '#ECFDF5', fg: '#0F766E' },
+  ditutup: { symbol: '■', label: 'Ditutup', bg: '#FEF2F2', fg: '#B91C1C' },
 };
 
 const STANDING_BADGE_STYLE: Record<
   ResolvedAttendanceStatus,
   { bg: string; fg: string }
 > = {
-  hadir: { bg: '#FFEDE9', fg: '#E0461C' },
-  terlambat: { bg: '#FCF3D9', fg: '#1D2A6F' },
-  izin: { bg: '#FCF3D9', fg: '#1D2A6F' },
-  belum_hadir: { bg: '#F6F7FB', fg: '#6A72A0' },
+  hadir: { bg: '#ECFDF5', fg: '#0F766E' },
+  terlambat: { bg: '#FFFBEB', fg: '#B45309' },
+  izin: { bg: '#EFF6FF', fg: '#1D4ED8' },
+  belum_hadir: { bg: '#F1F5F9', fg: '#475569' },
 };
 
 const DAY_NAMES = [
@@ -218,7 +218,7 @@ export default function PraktikanScreen({ user }: { user: AppUser | null }) {
 
         {loading && (
           <View style={styles.loadingRow}>
-            <ActivityIndicator size="small" color="#FF4F20" />
+            <ActivityIndicator size="small" color="#1D4ED8" />
             <Text style={styles.feedbackText}>Memuat sesi dan status kehadiran...</Text>
           </View>
         )}
@@ -299,8 +299,8 @@ export default function PraktikanScreen({ user }: { user: AppUser | null }) {
 
                 {standingKey === 'belum_hadir' &&
                   sessionStanding?.permissionStatus === 'menunggu' && (
-                    <View style={[styles.badge, { backgroundColor: '#FCF3D9' }]}>
-                      <Text style={[styles.badgeText, { color: '#1D2A6F' }]}>
+                    <View style={[styles.badge, { backgroundColor: '#FEF3C7' }]}>
+                      <Text style={[styles.badgeText, { color: '#92400E' }]}>
                         ⏳ Izin menunggu review
                       </Text>
                     </View>
@@ -308,8 +308,8 @@ export default function PraktikanScreen({ user }: { user: AppUser | null }) {
 
                 {standingKey === 'belum_hadir' &&
                   sessionStanding?.permissionStatus === 'ditolak' && (
-                    <View style={[styles.badge, { backgroundColor: '#EDEEF3' }]}>
-                      <Text style={[styles.badgeText, { color: '#1D2A6F' }]}>
+                    <View style={[styles.badge, { backgroundColor: '#FEE2E2' }]}>
+                      <Text style={[styles.badgeText, { color: '#991B1B' }]}>
                         ✕ Izin ditolak
                       </Text>
                     </View>
@@ -537,10 +537,10 @@ export default function PraktikanScreen({ user }: { user: AppUser | null }) {
               : undefined;
             const statusColor =
               record.resolvedStatus === 'terlambat'
-                ? '#1D2A6F'
+                ? '#B45309'
                 : record.resolvedStatus === 'izin'
-                  ? '#FF4F20'
-                  : '#E0461C';
+                  ? '#1D4ED8'
+                  : '#0F766E';
 
             return (
               <View
@@ -598,7 +598,7 @@ export default function PraktikanScreen({ user }: { user: AppUser | null }) {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#F6F7FB',
+    backgroundColor: '#F6F8FB',
   },
   container: {
     padding: 16,
@@ -607,35 +607,35 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 23,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
     marginTop: 4,
   },
   subtitle: {
     fontSize: 13,
-    color: '#6A72A0',
+    color: '#475569',
     marginTop: 4,
     lineHeight: 19,
   },
   identityStrip: {
-    backgroundColor: '#E7F6FD',
-    borderRadius: 14,
+    backgroundColor: '#EFF6FF',
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#C2E9FF',
+    borderColor: '#BFDBFE',
     padding: 12,
     marginTop: 14,
   },
   identityText: {
-    color: '#1D2A6F',
+    color: '#1E3A8A',
     fontSize: 13,
     fontWeight: '600',
     lineHeight: 19,
   },
   fineAlertCard: {
-    backgroundColor: '#FCF3D9',
+    backgroundColor: '#FFFBEB',
     borderWidth: 1,
-    borderColor: '#FBEECB',
+    borderColor: '#FCD34D',
     borderLeftWidth: 4,
-    borderLeftColor: '#1D2A6F',
+    borderLeftColor: '#B45309',
     borderRadius: 12,
     padding: 14,
     marginTop: 12,
@@ -651,17 +651,17 @@ const styles = StyleSheet.create({
   fineAlertTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#92400E',
     flexShrink: 1,
   },
   fineAlertAmount: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#B45309',
   },
   fineAlertBody: {
     fontSize: 12,
-    color: '#1D2A6F',
+    color: '#78350F',
     lineHeight: 18,
   },
   fineActionRow: {
@@ -671,8 +671,8 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   finePrimaryBtn: {
-    backgroundColor: '#1D2A6F',
-    borderRadius: 12,
+    backgroundColor: '#B45309',
+    borderRadius: 8,
     paddingVertical: 9,
     paddingHorizontal: 13,
   },
@@ -684,20 +684,20 @@ const styles = StyleSheet.create({
   fineSecondaryBtn: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1D2A6F',
-    borderRadius: 12,
+    borderColor: '#D97706',
+    borderRadius: 8,
     paddingVertical: 9,
     paddingHorizontal: 13,
   },
   fineSecondaryBtnText: {
-    color: '#1D2A6F',
+    color: '#92400E',
     fontSize: 13,
     fontWeight: '600',
   },
   fineResolvedCard: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#CBD5E1',
     borderRadius: 12,
     padding: 14,
     marginTop: 12,
@@ -706,17 +706,17 @@ const styles = StyleSheet.create({
   fineResolvedTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#E0461C',
+    color: '#0F766E',
     flexShrink: 1,
   },
   fineResolvedMeta: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#6A72A0',
+    color: '#64748B',
   },
   fineResolvedBody: {
     fontSize: 12,
-    color: '#6A72A0',
+    color: '#475569',
     lineHeight: 18,
   },
   quickActionRow: {
@@ -728,8 +728,8 @@ const styles = StyleSheet.create({
   quickPrimary: {
     flexGrow: 1,
     flexBasis: 145,
-    backgroundColor: '#FF4F20',
-    borderRadius: 14,
+    backgroundColor: '#1D4ED8',
+    borderRadius: 10,
     paddingVertical: 12,
     paddingHorizontal: 12,
     alignItems: 'center',
@@ -744,14 +744,14 @@ const styles = StyleSheet.create({
     flexBasis: 145,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#FF4F20',
-    borderRadius: 14,
+    borderColor: '#1D4ED8',
+    borderRadius: 10,
     paddingVertical: 12,
     paddingHorizontal: 12,
     alignItems: 'center',
   },
   quickSecondaryText: {
-    color: '#1D2A6F',
+    color: '#1D4ED8',
     fontSize: 13,
     fontWeight: '700',
   },
@@ -762,41 +762,43 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   feedbackText: {
-    color: '#3D4883',
+    color: '#334155',
     fontSize: 13,
   },
   errorBox: {
-    backgroundColor: '#EDEEF3',
+    backgroundColor: '#FEF2F2',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    borderRadius: 14,
+    borderColor: '#FECACA',
+    borderRadius: 10,
     padding: 12,
     marginTop: 12,
   },
   errorText: {
-    color: '#1D2A6F',
+    color: '#991B1B',
     fontSize: 13,
   },
   sectionTitle: {
     fontSize: 17,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
     marginTop: 22,
     marginBottom: 10,
   },
-  sessionCard: {
+  quickSecondary: {
+    flexGrow: 1,
+    flexBasis: 145,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#DCE3EC',
     borderRadius: 12,
     padding: 14,
     marginBottom: 12,
     gap: 6,
   },
   selectedSessionCard: {
-    borderColor: '#FF4F20',
+    borderColor: '#1D4ED8',
     borderWidth: 2,
-    backgroundColor: '#FFEDE9',
+    backgroundColor: '#F8FAFF',
   },
   sessionTitle: {
     fontSize: 16,
@@ -805,7 +807,7 @@ const styles = StyleSheet.create({
   },
   sessionInfo: {
     fontSize: 13,
-    color: '#6A72A0',
+    color: '#475569',
     lineHeight: 18,
   },
   badgeRow: {
@@ -825,21 +827,21 @@ const styles = StyleSheet.create({
   },
   excusedHint: {
     fontSize: 12,
-    color: '#1D2A6F',
+    color: '#1E3A8A',
     lineHeight: 17,
   },
   sessionFineStrip: {
-    backgroundColor: '#FCF3D9',
+    backgroundColor: '#FFFBEB',
     borderWidth: 1,
-    borderColor: '#FBEECB',
-    borderRadius: 12,
+    borderColor: '#FDE68A',
+    borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
   sessionFineText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#1D2A6F',
+    color: '#92400E',
   },
   cardActionRow: {
     flexDirection: 'row',
@@ -848,8 +850,8 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   cardPrimaryAction: {
-    backgroundColor: '#FF4F20',
-    borderRadius: 12,
+    backgroundColor: '#1D4ED8',
+    borderRadius: 8,
     paddingVertical: 9,
     paddingHorizontal: 12,
   },
@@ -859,66 +861,66 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   cardSecondaryAction: {
-    backgroundColor: '#E7F6FD',
+    backgroundColor: '#EFF6FF',
     borderWidth: 1,
-    borderColor: '#C2E9FF',
-    borderRadius: 12,
+    borderColor: '#BFDBFE',
+    borderRadius: 8,
     paddingVertical: 9,
     paddingHorizontal: 12,
   },
   cardSecondaryActionText: {
-    color: '#1D2A6F',
+    color: '#1D4ED8',
     fontSize: 12,
     fontWeight: '600',
   },
   cardFineAction: {
-    backgroundColor: '#FCF3D9',
+    backgroundColor: '#FFFBEB',
     borderWidth: 1,
-    borderColor: '#FBEECB',
-    borderRadius: 12,
+    borderColor: '#F59E0B',
+    borderRadius: 8,
     paddingVertical: 9,
     paddingHorizontal: 12,
   },
   cardFineActionText: {
-    color: '#1D2A6F',
+    color: '#92400E',
     fontSize: 12,
     fontWeight: '700',
   },
   selectedLabel: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#1D4ED8',
     marginTop: 2,
   },
   detailCard: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#DCE3EC',
     borderRadius: 12,
     padding: 14,
     gap: 6,
   },
   detailText: {
     fontSize: 14,
-    color: '#3D4883',
+    color: '#334155',
     lineHeight: 20,
   },
   detailFineText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#1D2A6F',
+    color: '#B45309',
     lineHeight: 19,
   },
   attendanceButton: {
-    backgroundColor: '#FF4F20',
-    borderRadius: 14,
+    backgroundColor: '#1D4ED8',
+    borderRadius: 10,
     paddingVertical: 14,
     paddingHorizontal: 16,
     alignItems: 'center',
     marginTop: 12,
   },
   disabledButton: {
-    backgroundColor: '#A5AAC5',
+    backgroundColor: '#94A3B8',
   },
   attendanceButtonText: {
     color: '#FFFFFF',
@@ -936,8 +938,8 @@ const styles = StyleSheet.create({
     minWidth: 135,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#FF4F20',
-    borderRadius: 12,
+    borderColor: '#1D4ED8',
+    borderRadius: 8,
     paddingVertical: 10,
     paddingHorizontal: 12,
     alignItems: 'center',
@@ -946,13 +948,13 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   outlineButtonText: {
-    color: '#1D2A6F',
+    color: '#1D4ED8',
     fontSize: 13,
     fontWeight: '600',
   },
   historyDescription: {
     fontSize: 13,
-    color: '#6A72A0',
+    color: '#64748B',
     marginBottom: 10,
     lineHeight: 18,
   },
@@ -960,18 +962,18 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#EDEEF3',
+    borderColor: '#E2E8F0',
     padding: 16,
   },
   emptyHistory: {
     fontSize: 13,
-    color: '#6A72A0',
+    color: '#64748B',
     textAlign: 'center',
   },
   historyCard: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#DCE3EC',
     borderRadius: 12,
     padding: 14,
     marginBottom: 10,
@@ -991,19 +993,19 @@ const styles = StyleSheet.create({
     marginTop: 4,
     paddingTop: 6,
     borderTopWidth: 1,
-    borderTopColor: '#F6F7FB',
+    borderTopColor: '#F1F5F9',
   },
   historyFineLink: {
     paddingVertical: 4,
     paddingHorizontal: 8,
-    borderRadius: 12,
-    backgroundColor: '#FCF3D9',
+    borderRadius: 6,
+    backgroundColor: '#FFFBEB',
     borderWidth: 1,
-    borderColor: '#FBEECB',
+    borderColor: '#F59E0B',
   },
   historyFineLinkText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#92400E',
   },
 });

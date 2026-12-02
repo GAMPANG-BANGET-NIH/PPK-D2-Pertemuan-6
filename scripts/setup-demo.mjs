@@ -25,14 +25,7 @@ function upsertEnvKeys(filePath, entries, commentHeader) {
 export function ensureDemoLocalEnv(rootDir = REPO_ROOT) {
   const gwSecret = crypto.randomBytes(32).toString('hex');
   const whSecret = crypto.randomBytes(32).toString('hex');
-  // Password demo TETAP untuk emulator lokal agar seluruh tim memakai kredensial yang sama.
-  // Hanya berlaku saat seed membuat akun baru; bukan credential produksi.
-  const demoPasswords = {
-    fallback: 'kampuspraktikan1',
-    aslab: 'kampusaslab1',
-    asprak: 'kampusasprak1',
-    praktikan: 'kampuspraktikan1',
-  };
+  const demoPass = `DemoPrak-${crypto.randomBytes(12).toString('base64url')}`;
 
   const functionsEnvPath = resolve(rootDir, 'functions', '.env');
   const demoEnvPath = resolve(rootDir, '.env.demo');
@@ -55,10 +48,7 @@ export function ensureDemoLocalEnv(rootDir = REPO_ROOT) {
     demoEnvPath,
     [
       ['DEMO_FIREBASE_PROJECT_ID', 'demo-praktikum'],
-      ['DEMO_SEED_PASSWORD', demoPasswords.fallback],
-      ['DEMO_SEED_PASSWORD_ASLAB', demoPasswords.aslab],
-      ['DEMO_SEED_PASSWORD_ASPRAK', demoPasswords.asprak],
-      ['DEMO_SEED_PASSWORD_PRAKTIKAN', demoPasswords.praktikan],
+      ['DEMO_SEED_PASSWORD', demoPass],
       ['MOCK_GATEWAY_PORT', '4100'],
       ['MOCK_GATEWAY_HOST', '127.0.0.1'],
     ],

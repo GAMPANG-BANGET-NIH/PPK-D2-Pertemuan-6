@@ -94,7 +94,7 @@ export default function RiwayatPembayaranScreen({ user }: { user: AppUser | null
 
         {loading ? (
           <View style={styles.centerBox}>
-            <ActivityIndicator size="small" color="#FF4F20" />
+            <ActivityIndicator size="small" color="#1d4ed8" />
             <Text style={styles.mutedText}>Memuat riwayat pembayaran...</Text>
           </View>
         ) : payments.length === 0 ? (
@@ -139,25 +139,25 @@ export default function RiwayatPembayaranScreen({ user }: { user: AppUser | null
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#F6F7FB' },
+  safe: { flex: 1, backgroundColor: '#f8fafc' },
   container: { padding: 16, gap: 12 },
   headerCard: {
     backgroundColor: '#ffffff',
     padding: 16,
-    borderRadius: 14,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#EDEEF3',
+    borderColor: '#e2e8f0',
     gap: 8,
   },
-  title: { fontSize: 18, fontWeight: '700', color: '#1D2A6F' },
-  subtitle: { fontSize: 13, color: '#6A72A0', lineHeight: 18 },
+  title: { fontSize: 18, fontWeight: '700', color: '#0f172a' },
+  subtitle: { fontSize: 13, color: '#475569', lineHeight: 18 },
   list: { gap: 12 },
   card: {
     backgroundColor: '#ffffff',
     padding: 16,
-    borderRadius: 14,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#EDEEF3',
+    borderColor: '#e2e8f0',
     gap: 6,
   },
   rowBetween: {
@@ -166,36 +166,36 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 8,
   },
-  cardTitle: { flex: 1, fontSize: 15, fontWeight: '600', color: '#1D2A6F' },
-  amount: { fontSize: 15, fontWeight: '700', color: '#1D2A6F' },
-  meta: { fontSize: 13, color: '#6A72A0' },
+  cardTitle: { flex: 1, fontSize: 15, fontWeight: '600', color: '#0f172a' },
+  amount: { fontSize: 15, fontWeight: '700', color: '#0f172a' },
+  meta: { fontSize: 13, color: '#475569' },
   secondaryBtn: {
     marginTop: 4,
     borderWidth: 1,
-    borderColor: '#FF4F20',
+    borderColor: '#1d4ed8',
     paddingVertical: 10,
     paddingHorizontal: 12,
-    borderRadius: 12,
+    borderRadius: 8,
     alignItems: 'center',
   },
-  secondaryBtnText: { color: '#1D2A6F', fontWeight: '600', fontSize: 13 },
+  secondaryBtnText: { color: '#1d4ed8', fontWeight: '600', fontSize: 13 },
   centerBox: { padding: 24, alignItems: 'center', gap: 8 },
   emptyBox: {
     backgroundColor: '#ffffff',
     padding: 20,
-    borderRadius: 14,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#EDEEF3',
+    borderColor: '#e2e8f0',
     gap: 4,
   },
-  emptyTitle: { fontSize: 15, fontWeight: '600', color: '#1D2A6F' },
-  mutedText: { fontSize: 13, color: '#6A72A0' },
+  emptyTitle: { fontSize: 15, fontWeight: '600', color: '#0f172a' },
+  mutedText: { fontSize: 13, color: '#64748b' },
   errorBox: {
-    backgroundColor: '#EDEEF3',
+    backgroundColor: '#fef2f2',
     padding: 12,
-    borderRadius: 12,
+    borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#fca5a5',
   },
-  errorText: { color: '#1D2A6F', fontSize: 13 },
+  errorText: { color: '#991b1b', fontSize: 13 },
 });

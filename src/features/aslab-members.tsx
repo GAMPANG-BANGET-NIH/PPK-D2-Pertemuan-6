@@ -348,8 +348,8 @@ const styles = StyleSheet.create({
     minHeight: 44,
     padding: 12,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    borderRadius: 12,
+    borderColor: '#DCE3EC',
+    borderRadius: 4,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
@@ -363,7 +363,7 @@ const styles = StyleSheet.create({
   tabText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#3D4883',
+    color: '#334155',
   },
 
   activeTabText: {
@@ -373,8 +373,8 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    borderRadius: 12,
+    borderColor: '#DCE3EC',
+    borderRadius: 4,
     padding: 14,
     gap: 10,
   },
@@ -388,25 +388,25 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#3D4883',
+    color: '#334155',
   },
 
   input: {
     minHeight: 44,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    borderRadius: 12,
+    borderColor: '#CBD5E1',
+    borderRadius: 4,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    backgroundColor: '#F6F7FB',
-    color: '#1D2A6F',
+    backgroundColor: '#F8FAFC',
+    color: '#0F172A',
     fontSize: 14,
   },
 
   button: {
     minHeight: 44,
     backgroundColor: '#1D2A6F',
-    borderRadius: 12,
+    borderRadius: 4,
     padding: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -425,29 +425,29 @@ const styles = StyleSheet.create({
   memberRow: {
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#DDE0EE',
+    borderBottomColor: '#DCE3EC',
     gap: 4,
   },
 
   memberName: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
 
   description: {
     fontSize: 12,
     lineHeight: 18,
-    color: '#6A72A0',
+    color: '#475569',
   },
 
   errorText: {
     fontSize: 13,
-    color: '#1D2A6F',
+    color: '#B91C1C',
   },
 
   successText: {
     fontSize: 13,
-    color: '#E0461C',
+    color: '#0F766E',
   },
 });

@@ -470,7 +470,7 @@ export default function AslabDashboardScreen({
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#F6F7FB',
+    backgroundColor: '#F6F8FB',
   },
 
   container: {
@@ -481,7 +481,7 @@ const styles = StyleSheet.create({
 
   hero: {
     backgroundColor: '#1D2A6F',
-    borderRadius: 12,
+    borderRadius: 4,
     padding: 18,
     gap: 8,
   },
@@ -500,7 +500,7 @@ const styles = StyleSheet.create({
   },
 
   heroDescription: {
-    color: '#EDEEF3',
+    color: '#E2E8F0',
     fontSize: 13,
     lineHeight: 20,
   },
@@ -508,15 +508,15 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
     marginTop: 4,
   },
 
   card: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    borderRadius: 12,
+    borderColor: '#DCE3EC',
+    borderRadius: 4,
     padding: 14,
     gap: 8,
   },
@@ -524,13 +524,13 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
 
   description: {
     fontSize: 13,
     lineHeight: 19,
-    color: '#6A72A0',
+    color: '#475569',
   },
 
   filterRow: {
@@ -543,8 +543,8 @@ const styles = StyleSheet.create({
     minWidth: 0,
     minHeight: 44,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    borderRadius: 12,
+    borderColor: '#CBD5E1',
+    borderRadius: 4,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
@@ -557,7 +557,7 @@ const styles = StyleSheet.create({
   },
 
   filterText: {
-    color: '#3D4883',
+    color: '#334155',
     fontSize: 12,
     fontWeight: '600',
     textAlign: 'center',
@@ -577,8 +577,8 @@ const styles = StyleSheet.create({
     minWidth: 0,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    borderRadius: 12,
+    borderColor: '#DCE3EC',
+    borderRadius: 4,
     padding: 14,
     gap: 8,
   },
@@ -592,14 +592,14 @@ const styles = StyleSheet.create({
   fieldLabel: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#3D4883',
+    color: '#334155',
   },
 
   detailBox: {
-    backgroundColor: '#F6F7FB',
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    borderRadius: 12,
+    borderColor: '#DCE3EC',
+    borderRadius: 4,
     padding: 12,
     gap: 4,
   },
@@ -610,13 +610,13 @@ const styles = StyleSheet.create({
   },
 
   activeText: {
-    color: '#E0461C',
+    color: '#0F766E',
     fontSize: 13,
     fontWeight: '700',
   },
 
   errorText: {
-    color: '#1D2A6F',
+    color: '#B91C1C',
     fontSize: 13,
     lineHeight: 19,
   },

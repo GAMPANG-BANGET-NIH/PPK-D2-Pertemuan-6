@@ -7,6 +7,11 @@ const messages: Record<string, string> = {
   'auth/too-many-requests': 'Terlalu banyak percobaan. Coba lagi nanti.',
   'auth/network-request-failed': 'Koneksi bermasalah. Periksa jaringan Anda.',
   'permission-denied': 'Anda tidak memiliki izin untuk tindakan ini.',
+  'functions/permission-denied': 'Anda tidak memiliki izin untuk tindakan ini.',
+  'functions/unauthenticated': 'Sesi login berakhir. Silakan login ulang.',
+  'functions/failed-precondition': 'Tagihan tidak dapat diproses saat ini.',
+  'functions/not-found': 'Data tagihan tidak ditemukan.',
+  'functions/unavailable': 'Layanan pembayaran sedang sibuk. Coba lagi nanti.',
   unavailable: 'Koneksi bermasalah. Periksa jaringan Anda.',
 };
 

@@ -18,7 +18,7 @@ export function observeProfile(uid: string, next: (user: AppUser | null) => void
     }
     const data = snapshot.data();
     if (typeof data.name !== 'string' || !data.name.trim() || typeof data.email !== 'string' || !data.email.trim() ||
-        (data.role !== 'praktikan' && data.role !== 'asprak') ||
+        (data.role !== 'praktikan' && data.role !== 'asprak' && data.role !== 'aslab') ||
         (data.role === 'praktikan' ? typeof data.classId !== 'string' || !data.classId.trim() : data.classId !== null)) {
       onError('Data akun tidak valid. Hubungi pengelola.');
       return;

@@ -1,9 +1,7 @@
 /** Emulator-only seed script.
  * Guard: refuses to run unless FIRESTORE_EMULATOR_HOST and FIREBASE_AUTH_EMULATOR_HOST
  * point to local emulator hosts (127.0.0.1 / localhost).
- * Reads demo passwords from .env.demo (gitignored) or env; passwords never logged.
- * Per-role keys (DEMO_SEED_PASSWORD_ASLAB / _ASPRAK / _PRAKTIKAN) take priority;
- * DEMO_SEED_PASSWORD is the shared fallback.
+ * Reads DEMO_SEED_PASSWORD from .env.demo (gitignored) or env; passwords never logged.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -51,10 +49,6 @@ export function assertEmulatorSeedEnv(env = process.env) {
 }
 
 export function buildDemoSeedData(password) {
-  const byRole =
-    typeof password === 'string'
-      ? { aslab: password, asprak: password, praktikan: password }
-      : password;
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
   const nowJakarta = new Date(Date.now() + 7 * 3600_000);
   const pad = (n) => String(n).padStart(2, '0');
@@ -65,12 +59,12 @@ export function buildDemoSeedData(password) {
 
   return {
     accounts: [
-      { email: 'aslab@praktikum.test', name: 'Aslab Koordinator', role: 'aslab', classId: null, password: byRole.aslab },
-      { email: 'rina@praktikum.test', name: 'Asisten Rina', role: 'asprak', classId: null, password: byRole.asprak },
-      { email: 'andi@praktikum.test', name: 'Andi', role: 'praktikan', classId: 'SI-5B', password: byRole.praktikan },
-      { email: 'budi@praktikum.test', name: 'Budi', role: 'praktikan', classId: 'SI-5A', password: byRole.praktikan },
-      { email: 'citra@praktikum.test', name: 'Citra', role: 'praktikan', classId: 'SI-5A', password: byRole.praktikan },
-      { email: 'dina@praktikum.test', name: 'Dina', role: 'praktikan', classId: 'SI-5B', password: byRole.praktikan },
+      { email: 'aslab@praktikum.test', name: 'Aslab Koordinator', role: 'aslab', classId: null, password },
+      { email: 'rina@praktikum.test', name: 'Asisten Rina', role: 'asprak', classId: null, password },
+      { email: 'andi@praktikum.test', name: 'Andi', role: 'praktikan', classId: 'SI-5B', password },
+      { email: 'budi@praktikum.test', name: 'Budi', role: 'praktikan', classId: 'SI-5A', password },
+      { email: 'citra@praktikum.test', name: 'Citra', role: 'praktikan', classId: 'SI-5A', password },
+      { email: 'dina@praktikum.test', name: 'Dina', role: 'praktikan', classId: 'SI-5B', password },
     ],
     classes: [
       { id: 'SI-5A', name: 'SI-5A' },
@@ -316,22 +310,11 @@ async function main() {
   if (process.env.SEED_DATA_FILE) {
     data = JSON.parse(await readFile(process.env.SEED_DATA_FILE, 'utf8'));
   } else {
-    const fallbackPassword = process.env.DEMO_SEED_PASSWORD;
-    const rolePasswords = {
-      aslab: process.env.DEMO_SEED_PASSWORD_ASLAB || fallbackPassword,
-      asprak: process.env.DEMO_SEED_PASSWORD_ASPRAK || fallbackPassword,
-      praktikan: process.env.DEMO_SEED_PASSWORD_PRAKTIKAN || fallbackPassword,
-    };
-    const invalid = Object.entries(rolePasswords)
-      .filter(([, value]) => !value || value.length < 12)
-      .map(([role]) => role);
-    if (invalid.length) {
-      throw new Error(
-        `Password seed belum diset / kurang dari 12 karakter untuk: ${invalid.join(', ')}. ` +
-          'Isi DEMO_SEED_PASSWORD atau DEMO_SEED_PASSWORD_ASLAB / _ASPRAK / _PRAKTIKAN di .env.demo.',
-      );
+    const demoPassword = process.env.DEMO_SEED_PASSWORD;
+    if (!demoPassword || demoPassword.length < 12) {
+      throw new Error('DEMO_SEED_PASSWORD belum diset di .env.demo.');
     }
-    data = buildDemoSeedData(rolePasswords);
+    data = buildDemoSeedData(demoPassword);
   }
 
   for (const key of ['accounts', 'classes', 'schedules', 'sessions']) {

@@ -12,19 +12,16 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { UserHeader } from '../components/user-header';
-import { Derived, Hero, OnHero, Palette } from '../constants/design';
 import { useAuth } from '../context/auth-context';
 import { useNetwork } from '../hooks/use-network';
 
-/** Tile nomor menu: latar tint palet + teks navy/orangeDark (Bab 7.6). */
 const MENU_ITEMS = [
   {
     number: '01',
     title: 'Kelola Laboratorium',
     description:
       'Kelola data laboratorium, anggota, dan konfigurasi presensi.',
-    tileBg: Derived.navyTint,
-    tileFg: Palette.navy,
+    color: '#1D2A6F',
     route: '/aslab-lab' as Href,
   },
   {
@@ -32,8 +29,7 @@ const MENU_ITEMS = [
     title: 'Bulk Insert',
     description:
       'Impor, validasi, dan distribusi data laboratorium serta anggota.',
-    tileBg: Derived.orangeTint,
-    tileFg: Derived.orangeDark,
+    color: '#FF6F20',
     route: '/aslab-bulk' as Href,
   },
   {
@@ -41,8 +37,7 @@ const MENU_ITEMS = [
     title: 'Dashboard Monitoring',
     description:
       'Pantau aktivitas laboratorium, statistik, dan agregat denda.',
-    tileBg: Derived.skyTint,
-    tileFg: Palette.navy,
+    color: '#34B7F1',
     route: '/aslab-dashboard' as Href,
   },
 ];
@@ -55,7 +50,6 @@ export default function AslabScreen() {
   if (!user) {
     return (
       <SafeAreaView style={styles.screen} edges={['bottom']}>
-        <UserHeader />
         <View style={styles.guardBox}>
           <Text style={styles.cardTitle}>Belum login</Text>
           <Text style={styles.description}>
@@ -90,12 +84,11 @@ export default function AslabScreen() {
       <UserHeader />
 
       <ScrollView
-        style={styles.sheet}
         contentContainerStyle={styles.container}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Hero halaman menumpuk di atas sheet putih */}
-        <View style={[styles.hero, Hero.bar]}>
+        {/* Header halaman */}
+        <View style={styles.hero}>
           <Text style={styles.eyebrow}>
             RUANG KERJA ASLAB
           </Text>
@@ -170,15 +163,15 @@ export default function AslabScreen() {
             accessibilityLabel={item.title}
             accessibilityHint={item.description}
             onPress={() => router.push(item.route)}
-            style={({ pressed }) => [styles.menuCard, pressed && styles.menuPressed]}
+            style={styles.menuCard}
           >
             <View
               style={[
                 styles.menuNumber,
-                { backgroundColor: item.tileBg },
+                { backgroundColor: item.color },
               ]}
             >
-              <Text style={[styles.menuNumberText, { color: item.tileFg }]}>
+              <Text style={styles.menuNumberText}>
                 {item.number}
               </Text>
             </View>
@@ -193,7 +186,7 @@ export default function AslabScreen() {
               </Text>
             </View>
 
-            <Text style={styles.chevron}>›</Text>
+            <Text style={styles.cardTitle}>›</Text>
           </Pressable>
         ))}
 
@@ -220,19 +213,9 @@ export default function AslabScreen() {
 }
 
 const styles = StyleSheet.create({
-  // Latar navy di belakang hero (strip status bar ikut navy).
   screen: {
     flex: 1,
-    backgroundColor: Palette.navy,
-  },
-
-  /** Sheet putih radius atas 24 menumpuk UserHeader (Bab 4 radius.sheet). */
-  sheet: {
-    flex: 1,
-    backgroundColor: Palette.white,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    marginTop: -28,
+    backgroundColor: '#F6F8FB',
   },
 
   container: {
@@ -244,21 +227,18 @@ const styles = StyleSheet.create({
   guardBox: {
     padding: 20,
     gap: 8,
-    backgroundColor: Palette.white,
-    flex: 1,
   },
 
   hero: {
-    borderRadius: 16,
+    backgroundColor: '#1D2A6F',
+    borderRadius: 4,
     padding: 18,
     gap: 8,
-    marginBottom: 4,
   },
 
   eyebrow: {
-    color: OnHero.textSoft,
+    color: '#F7E1A0',
     fontSize: 11,
-    lineHeight: 14,
     fontWeight: '700',
     letterSpacing: 1,
   },
@@ -266,86 +246,80 @@ const styles = StyleSheet.create({
   heroTitle: {
     color: '#FFFFFF',
     fontSize: 22,
-    lineHeight: 28,
     fontWeight: '700',
   },
 
   heroDescription: {
-    color: OnHero.textSoft,
+    color: '#E2E8F0',
     fontSize: 13,
     lineHeight: 20,
   },
 
   sectionTitle: {
     fontSize: 16,
-    lineHeight: 22,
-    fontWeight: '600',
-    color: Palette.navy,
+    fontWeight: '700',
+    color: '#0F172A',
     marginTop: 4,
   },
 
   summaryRow: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 10,
   },
 
-  /** Kartu ringkasan (Bab 7.3): radius 14, border navyTint. */
   summaryCard: {
     flex: 1,
     minWidth: 0,
-    backgroundColor: Palette.white,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: Derived.navyTint,
-    borderRadius: 14,
+    borderColor: '#DCE3EC',
+    borderRadius: 4,
     padding: 14,
     gap: 8,
   },
 
   summaryLabel: {
     fontSize: 12,
-    lineHeight: 16,
     fontWeight: '600',
-    color: Derived.inkSecondary,
+    color: '#475569',
   },
 
   summaryValue: {
     fontSize: 28,
-    lineHeight: 34,
     fontWeight: '700',
-    color: Palette.navy,
+    color: '#1D2A6F',
   },
 
   activeValue: {
-    color: Derived.orangeDark,
+    color: '#0F766E',
   },
 
   menuCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Palette.white,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: Derived.navyTint,
-    borderRadius: 14,
+    borderColor: '#DCE3EC',
+    borderRadius: 4,
     padding: 14,
     gap: 12,
   },
 
-  menuPressed: { backgroundColor: Derived.navyTint },
-
-  /** Tile nomor bulat membulat 14 (Bab 7.6 QuickActionTile). */
   menuNumber: {
-    width: 44,
-    height: 44,
+    width: 42,
+    height: 42,
     flexShrink: 0,
-    borderRadius: 14,
+    borderRadius: 4,
     alignItems: 'center',
     justifyContent: 'center',
   },
 
   menuNumberText: {
-    fontSize: 15,
-    lineHeight: 20,
+    fontSize: 16,
     fontWeight: '700',
+    color: '#0F172A',
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 4,
   },
 
   menuContent: {
@@ -356,52 +330,43 @@ const styles = StyleSheet.create({
 
   cardTitle: {
     fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    color: Palette.navy,
+    fontWeight: '700',
+    color: '#0F172A',
   },
 
   description: {
     fontSize: 13,
+    color: '#475569',
     lineHeight: 19,
-    color: Derived.inkSecondary,
-  },
-
-  chevron: {
-    color: Derived.inkDisabled,
-    fontSize: 22,
-    lineHeight: 28,
   },
 
   emptyCard: {
-    backgroundColor: Palette.white,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: Derived.inkDisabled,
-    borderRadius: 16,
+    borderColor: '#DCE3EC',
+    borderRadius: 4,
     padding: 16,
     gap: 6,
   },
 
   offlineCard: {
-    backgroundColor: Derived.yellowTint,
+    backgroundColor: '#FEF2F2',
     borderWidth: 1,
-    borderColor: Derived.yellowBorder,
-    borderRadius: 14,
+    borderColor: '#FECACA',
+    borderRadius: 4,
     padding: 12,
     gap: 4,
   },
 
   offlineTitle: {
     fontSize: 13,
-    lineHeight: 18,
     fontWeight: '700',
-    color: Palette.navy,
+    color: '#B91C1C',
   },
 
   offlineBody: {
     fontSize: 12,
+    color: '#991B1B',
     lineHeight: 18,
-    color: Palette.navy,
   },
 });

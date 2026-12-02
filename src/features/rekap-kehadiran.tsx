@@ -44,23 +44,23 @@ const SESSION_BADGE: Record<
   belum_dibuka: {
     symbol: '○',
     label: 'Belum dibuka',
-    bg: '#F6F7FB',
-    fg: '#3D4883',
-    border: '#DDE0EE',
+    bg: '#F1F5F9',
+    fg: '#334155',
+    border: '#CBD5E1',
   },
   dibuka: {
     symbol: '●',
     label: 'Sesi dibuka',
-    bg: '#FFEDE9',
-    fg: '#E0461C',
-    border: '#FFD3C7',
+    bg: '#ECFDF5',
+    fg: '#0F766E',
+    border: '#99F6E4',
   },
   ditutup: {
     symbol: '■',
     label: 'Sesi ditutup',
-    bg: '#EDEEF3',
-    fg: '#1D2A6F',
-    border: '#DDE0EE',
+    bg: '#FEF2F2',
+    fg: '#B91C1C',
+    border: '#FECACA',
   },
 };
 
@@ -68,10 +68,10 @@ const ROW_STYLE_META: Record<
   ResolvedAttendanceStatus,
   { accent: string; pillBg: string; pillFg: string }
 > = {
-  hadir: { accent: '#E0461C', pillBg: '#FFEDE9', pillFg: '#E0461C' },
-  terlambat: { accent: '#1D2A6F', pillBg: '#FCF3D9', pillFg: '#1D2A6F' },
-  izin: { accent: '#1D2A6F', pillBg: '#FCF3D9', pillFg: '#1D2A6F' },
-  belum_hadir: { accent: '#34B7F1', pillBg: '#E7F6FD', pillFg: '#1D2A6F' },
+  hadir: { accent: '#0F766E', pillBg: '#ECFDF5', pillFg: '#0F766E' },
+  terlambat: { accent: '#B45309', pillBg: '#FFFBEB', pillFg: '#B45309' },
+  izin: { accent: '#1D4ED8', pillBg: '#EFF6FF', pillFg: '#1D4ED8' },
+  belum_hadir: { accent: '#64748B', pillBg: '#F1F5F9', pillFg: '#475569' },
 };
 
 function formatClock(date: Date | null): string {
@@ -138,7 +138,7 @@ export function RekapKehadiranContent({
   if (recap.loading) {
     return (
       <View style={styles.loadingPanel}>
-        <ActivityIndicator size="small" color="#FF4F20" />
+        <ActivityIndicator size="small" color="#1D4ED8" />
         <Text style={styles.loadingText}>Memuat buku rekap kehadiran sesi...</Text>
       </View>
     );
@@ -261,32 +261,32 @@ export function RekapKehadiranContent({
           label="Hadir"
           sub="Tepat waktu"
           count={summary.hadir}
-          accent="#E0461C"
-          bg="#FFEDE9"
+          accent="#0F766E"
+          bg="#ECFDF5"
         />
         <SummaryCell
           symbol="⏱"
           label="Terlambat"
           sub="Melewati toleransi"
           count={summary.terlambat}
-          accent="#1D2A6F"
-          bg="#FCF3D9"
+          accent="#B45309"
+          bg="#FFFBEB"
         />
         <SummaryCell
           symbol="✎"
           label="Izin"
           sub="Excused / bebas denda"
           count={summary.izin}
-          accent="#1D2A6F"
-          bg="#FCF3D9"
+          accent="#1D4ED8"
+          bg="#EFF6FF"
         />
         <SummaryCell
           symbol="○"
           label="Belum hadir"
           sub="Belum tercatat"
           count={summary.belumHadir}
-          accent="#34B7F1"
-          bg="#E7F6FD"
+          accent="#475569"
+          bg="#F1F5F9"
         />
       </View>
 
@@ -363,7 +363,7 @@ function SummaryCell({
   bg: string;
 }) {
   return (
-    <View style={[styles.summaryCell, { backgroundColor: bg, borderColor: '#DDE0EE' }]}>
+    <View style={[styles.summaryCell, { backgroundColor: bg, borderColor: '#DCE3EC' }]}>
       <Text style={[styles.summaryCount, { color: accent }]}>{count}</Text>
       <Text style={[styles.summaryLabel, { color: accent }]}>
         {symbol} {label}
@@ -494,7 +494,7 @@ export default function RekapKehadiranScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#F6F7FB',
+    backgroundColor: '#F6F8FB',
   },
   scrollContent: {
     padding: 16,
@@ -508,11 +508,11 @@ const styles = StyleSheet.create({
   pageTitle: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
   pageSubtitle: {
     fontSize: 13,
-    color: '#6A72A0',
+    color: '#475569',
     lineHeight: 19,
   },
   recapRoot: {
@@ -522,20 +522,20 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     paddingVertical: 6,
     paddingHorizontal: 10,
-    borderRadius: 12,
+    borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#CBD5E1',
     backgroundColor: '#FFFFFF',
   },
   backStripText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#1D2A6F',
+    color: '#1D4ED8',
   },
   sessionLedgerHeader: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#DCE3EC',
     borderLeftWidth: 4,
     borderRadius: 12,
     padding: 14,
@@ -551,12 +551,12 @@ const styles = StyleSheet.create({
   sessionTitle: {
     fontSize: 17,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
     flexShrink: 1,
   },
   sessionMeta: {
     fontSize: 13,
-    color: '#3D4883',
+    color: '#334155',
     lineHeight: 19,
   },
   statusPill: {
@@ -572,25 +572,25 @@ const styles = StyleSheet.create({
   policyStrip: {
     marginTop: 6,
     padding: 12,
-    borderRadius: 14,
-    backgroundColor: '#F6F7FB',
+    borderRadius: 10,
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: '#EDEEF3',
+    borderColor: '#E2E8F0',
     gap: 3,
   },
   policyHeading: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
   policyText: {
     fontSize: 12,
-    color: '#3D4883',
+    color: '#334155',
     lineHeight: 18,
   },
   policyNote: {
     fontSize: 12,
-    color: '#6A72A0',
+    color: '#64748B',
     lineHeight: 17,
     marginTop: 2,
   },
@@ -604,7 +604,7 @@ const styles = StyleSheet.create({
     flexBasis: '46%',
     minWidth: 145,
     padding: 12,
-    borderRadius: 14,
+    borderRadius: 10,
     borderWidth: 1,
     gap: 2,
   },
@@ -618,7 +618,7 @@ const styles = StyleSheet.create({
   },
   summarySub: {
     fontSize: 11,
-    color: '#6A72A0',
+    color: '#64748B',
   },
   filterWrap: {
     flexDirection: 'row',
@@ -630,17 +630,17 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#CBD5E1',
     backgroundColor: '#FFFFFF',
   },
   filterChipActive: {
-    backgroundColor: '#FF4F20',
-    borderColor: '#FF4F20',
+    backgroundColor: '#1D4ED8',
+    borderColor: '#1D4ED8',
   },
   filterChipText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#3D4883',
+    color: '#334155',
   },
   filterChipTextActive: {
     color: '#FFFFFF',
@@ -655,11 +655,11 @@ const styles = StyleSheet.create({
   listHeading: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
   rosterHint: {
     fontSize: 12,
-    color: '#6A72A0',
+    color: '#64748B',
   },
   ledgerList: {
     gap: 8,
@@ -667,9 +667,9 @@ const styles = StyleSheet.create({
   studentRow: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#DCE3EC',
     borderLeftWidth: 4,
-    borderRadius: 14,
+    borderRadius: 10,
     padding: 12,
     gap: 5,
   },
@@ -687,16 +687,16 @@ const styles = StyleSheet.create({
   studentName: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
   studentClass: {
     fontSize: 12,
-    color: '#6A72A0',
+    color: '#64748B',
   },
   rowStatusPill: {
     paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 12,
+    borderRadius: 6,
   },
   rowStatusText: {
     fontSize: 12,
@@ -707,39 +707,39 @@ const styles = StyleSheet.create({
   },
   studentDetail: {
     fontSize: 13,
-    color: '#3D4883',
+    color: '#334155',
     lineHeight: 18,
   },
   studentDetailMuted: {
     fontSize: 12,
-    color: '#6A72A0',
+    color: '#64748B',
     lineHeight: 17,
   },
   fineMeta: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#1D2A6F',
+    color: '#92400E',
     lineHeight: 17,
   },
   fineMetaMuted: {
     fontSize: 12,
-    color: '#6A72A0',
+    color: '#64748B',
     lineHeight: 17,
   },
   reasonQuote: {
     fontSize: 12,
-    color: '#1D2A6F',
-    backgroundColor: '#E7F6FD',
+    color: '#1E3A8A',
+    backgroundColor: '#EFF6FF',
     paddingHorizontal: 8,
     paddingVertical: 5,
-    borderRadius: 12,
+    borderRadius: 6,
     lineHeight: 17,
   },
   loadingPanel: {
     backgroundColor: '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#DCE3EC',
     padding: 18,
     flexDirection: 'row',
     alignItems: 'center',
@@ -747,13 +747,13 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 13,
-    color: '#3D4883',
+    color: '#334155',
   },
   emptyPanel: {
     backgroundColor: '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#DCE3EC',
     padding: 16,
     gap: 8,
     alignItems: 'flex-start',
@@ -761,18 +761,18 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
   emptyBody: {
     fontSize: 13,
-    color: '#6A72A0',
+    color: '#475569',
     lineHeight: 19,
   },
   errorPanel: {
-    backgroundColor: '#EDEEF3',
+    backgroundColor: '#FEF2F2',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#FECACA',
     padding: 14,
     gap: 8,
     alignItems: 'flex-start',
@@ -780,17 +780,17 @@ const styles = StyleSheet.create({
   errorTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#B91C1C',
   },
   errorBody: {
     fontSize: 13,
-    color: '#1D2A6F',
+    color: '#991B1B',
     lineHeight: 18,
   },
   outlineButton: {
     borderWidth: 1,
-    borderColor: '#FF4F20',
-    borderRadius: 12,
+    borderColor: '#1D4ED8',
+    borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
     backgroundColor: '#FFFFFF',
@@ -798,6 +798,6 @@ const styles = StyleSheet.create({
   outlineButtonText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#1D2A6F',
+    color: '#1D4ED8',
   },
 });

@@ -59,9 +59,9 @@ type Props = {
 type LabFilter = 'semua' | 'aktif' | 'nonaktif';
 
 const STATUS_META: Record<SessionStatus, { symbol: string; label: string; bg: string; fg: string }> = {
-  belum_dibuka: { symbol: '○', label: 'Belum Dibuka', bg: '#F6F7FB', fg: '#3D4883' },
-  dibuka: { symbol: '●', label: 'Dibuka', bg: '#FFEDE9', fg: '#E0461C' },
-  ditutup: { symbol: '■', label: 'Ditutup', bg: '#EDEEF3', fg: '#1D2A6F' },
+  belum_dibuka: { symbol: '○', label: 'Belum Dibuka', bg: '#F1F5F9', fg: '#334155' },
+  dibuka: { symbol: '●', label: 'Dibuka', bg: '#DCFCE7', fg: '#166534' },
+  ditutup: { symbol: '■', label: 'Ditutup', bg: '#FEE2E2', fg: '#991B1B' },
 };
 
 function friendlyError(err: unknown, fallback: string): string {
@@ -502,7 +502,7 @@ export default function MapsScreen({ user, initialLabId }: Props) {
         {/* Kanvas peta */}
         {labsLoading ? (
           <View style={styles.infoCard}>
-            <ActivityIndicator color="#FF4F20" />
+            <ActivityIndicator color="#2563EB" />
             <Text style={styles.bodyText}>Memuat marker laboratorium dari Firestore...</Text>
           </View>
         ) : labsError ? (
@@ -605,13 +605,13 @@ export default function MapsScreen({ user, initialLabId }: Props) {
               <View
                 style={[
                   styles.badge,
-                  { backgroundColor: selectedLab.active ? '#FFEDE9' : '#F6F7FB' },
+                  { backgroundColor: selectedLab.active ? '#DCFCE7' : '#F1F5F9' },
                 ]}
               >
                 <Text
                   style={[
                     styles.badgeText,
-                    { color: selectedLab.active ? '#E0461C' : '#6A72A0' },
+                    { color: selectedLab.active ? '#166534' : '#475569' },
                   ]}
                 >
                   {selectedLab.active ? '● Aktif' : '■ Nonaktif'}
@@ -653,8 +653,8 @@ export default function MapsScreen({ user, initialLabId }: Props) {
                     {
                       color:
                         selectedProximity.withinRadius && selectedLab.active
-                          ? '#E0461C'
-                          : '#1D2A6F',
+                          ? '#166534'
+                          : '#991B1B',
                     },
                   ]}
                 >
@@ -679,7 +679,7 @@ export default function MapsScreen({ user, initialLabId }: Props) {
 
             {activityLoading ? (
               <View style={styles.inlineRow}>
-                <ActivityIndicator size="small" color="#FF4F20" />
+                <ActivityIndicator size="small" color="#2563EB" />
                 <Text style={styles.bodyText}>Memuat aktivitas laboratorium...</Text>
               </View>
             ) : activityError ? (
@@ -755,7 +755,7 @@ export default function MapsScreen({ user, initialLabId }: Props) {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#F6F7FB',
+    backgroundColor: '#F8FAFC',
   },
   container: {
     padding: 16,
@@ -769,18 +769,18 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
   subtitle: {
     fontSize: 13,
-    color: '#6A72A0',
+    color: '#475569',
     lineHeight: 19,
   },
   statusStrip: {
     backgroundColor: '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#CBD5E1',
     padding: 12,
     flexDirection: 'row',
     alignItems: 'center',
@@ -794,65 +794,65 @@ const styles = StyleSheet.create({
   statusTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
   statusSub: {
     fontSize: 12,
-    color: '#6A72A0',
+    color: '#475569',
     lineHeight: 17,
   },
   warnCard: {
-    backgroundColor: '#FCF3D9',
+    backgroundColor: '#FEF3C7',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#FBEECB',
+    borderColor: '#FDE68A',
     padding: 12,
     gap: 4,
   },
   warnTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#92400E',
   },
   warnText: {
     fontSize: 12,
-    color: '#1D2A6F',
+    color: '#92400E',
     lineHeight: 18,
   },
   errorCard: {
-    backgroundColor: '#EDEEF3',
+    backgroundColor: '#FEF2F2',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#FECACA',
     padding: 12,
     gap: 6,
   },
   errorTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#991B1B',
   },
   errorText: {
     fontSize: 13,
-    color: '#1D2A6F',
+    color: '#991B1B',
     lineHeight: 18,
   },
   infoCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#CBD5E1',
     padding: 16,
     gap: 8,
   },
   emptyTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
   bodyText: {
     fontSize: 13,
-    color: '#3D4883',
+    color: '#334155',
     lineHeight: 19,
   },
   chipRow: {
@@ -863,19 +863,19 @@ const styles = StyleSheet.create({
   chip: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#CBD5E1',
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 7,
   },
   chipActive: {
-    backgroundColor: '#FF4F20',
-    borderColor: '#FF4F20',
+    backgroundColor: '#2563EB',
+    borderColor: '#2563EB',
   },
   chipText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#3D4883',
+    color: '#334155',
   },
   chipTextActive: {
     color: '#FFFFFF',
@@ -894,8 +894,8 @@ const styles = StyleSheet.create({
   secondaryButton: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#FF4F20',
-    borderRadius: 14,
+    borderColor: '#2563EB',
+    borderRadius: 10,
     paddingVertical: 9,
     paddingHorizontal: 12,
     alignItems: 'center',
@@ -904,13 +904,13 @@ const styles = StyleSheet.create({
     opacity: 0.45,
   },
   secondaryButtonText: {
-    color: '#1D2A6F',
+    color: '#1D4ED8',
     fontSize: 12,
     fontWeight: '700',
   },
   captionNote: {
     fontSize: 12,
-    color: '#6A72A0',
+    color: '#64748B',
     lineHeight: 17,
   },
   selectorSection: {
@@ -919,7 +919,7 @@ const styles = StyleSheet.create({
   sectionHeading: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
   labChipRow: {
     gap: 8,
@@ -928,7 +928,7 @@ const styles = StyleSheet.create({
   labChip: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#CBD5E1',
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 9,
@@ -936,29 +936,29 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   labChipSelected: {
-    backgroundColor: '#FF4F20',
-    borderColor: '#FF4F20',
+    backgroundColor: '#1D4ED8',
+    borderColor: '#1D4ED8',
   },
   labChipTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
   labChipTitleSelected: {
     color: '#FFFFFF',
   },
   labChipSub: {
     fontSize: 11,
-    color: '#6A72A0',
+    color: '#64748B',
   },
   labChipSubSelected: {
-    color: '#F7E1A0',
+    color: '#DBEAFE',
   },
   detailPanel: {
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#CBD5E1',
     padding: 16,
     gap: 8,
   },
@@ -972,7 +972,7 @@ const styles = StyleSheet.create({
   detailTitle: {
     fontSize: 17,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
     flex: 1,
   },
   detailRow: {
@@ -983,28 +983,28 @@ const styles = StyleSheet.create({
   },
   detailKey: {
     fontSize: 13,
-    color: '#6A72A0',
+    color: '#64748B',
     minWidth: 90,
   },
   detailVal: {
     fontSize: 13,
-    color: '#1D2A6F',
+    color: '#0F172A',
     flex: 1,
     textAlign: 'right',
   },
   proximityPill: {
-    borderRadius: 14,
+    borderRadius: 10,
     borderWidth: 1,
     padding: 10,
     marginTop: 2,
   },
   proximityInside: {
-    backgroundColor: '#FFEDE9',
-    borderColor: '#FFD3C7',
+    backgroundColor: '#F0FDF4',
+    borderColor: '#86EFAC',
   },
   proximityOutside: {
-    backgroundColor: '#EDEEF3',
-    borderColor: '#DDE0EE',
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FECACA',
   },
   proximityText: {
     fontSize: 12,
@@ -1013,14 +1013,14 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
-    backgroundColor: '#EDEEF3',
+    backgroundColor: '#E2E8F0',
     marginVertical: 4,
   },
   scopeNote: {
     fontSize: 12,
-    color: '#1D2A6F',
-    backgroundColor: '#E7F6FD',
-    borderRadius: 12,
+    color: '#1E40AF',
+    backgroundColor: '#EFF6FF',
+    borderRadius: 8,
     padding: 9,
     lineHeight: 17,
   },
@@ -1032,28 +1032,28 @@ const styles = StyleSheet.create({
   subHeading: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#3D4883',
+    color: '#334155',
     marginTop: 4,
   },
   activityList: {
     gap: 8,
   },
   activityCard: {
-    backgroundColor: '#F6F7FB',
-    borderRadius: 14,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#CBD5E1',
     padding: 12,
     gap: 4,
   },
   activityTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
   activityMeta: {
     fontSize: 12,
-    color: '#6A72A0',
+    color: '#475569',
   },
   badge: {
     alignSelf: 'flex-start',
@@ -1069,8 +1069,8 @@ const styles = StyleSheet.create({
   presensiShortcut: {
     alignSelf: 'flex-start',
     marginTop: 6,
-    backgroundColor: '#FF4F20',
-    borderRadius: 12,
+    backgroundColor: '#2563EB',
+    borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
@@ -1080,15 +1080,15 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   emptyActivityBox: {
-    backgroundColor: '#F6F7FB',
-    borderRadius: 14,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#EDEEF3',
+    borderColor: '#E2E8F0',
     padding: 12,
   },
   emptyActivityText: {
     fontSize: 12,
-    color: '#6A72A0',
+    color: '#64748B',
     lineHeight: 18,
   },
 });

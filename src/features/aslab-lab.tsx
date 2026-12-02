@@ -216,7 +216,7 @@ export function LabForm({
                 value={field.value}
                 onChangeText={field.setter}
                 placeholder={field.placeholder}
-                placeholderTextColor="#A5AAC5"
+                placeholderTextColor="#94A3B8"
                 editable={!saving}
               />
             </View>
@@ -395,8 +395,8 @@ export function LabStatusControl({
           statusStyles.statusButton,
           {
             backgroundColor: lab.active
-              ? '#1D2A6F'
-              : '#E0461C',
+              ? '#B91C1C'
+              : '#0F766E',
           },
           disabled && styles.disabledButton,
         ]}
@@ -479,8 +479,8 @@ export function LabStatusControl({
                   {
                     backgroundColor:
                       pending === 'deactivate'
-                        ? '#1D2A6F'
-                        : '#E0461C',
+                        ? '#B91C1C'
+                        : '#0F766E',
                   },
                   disabled && styles.disabledButton,
                 ]}
@@ -504,7 +504,7 @@ export function LabStatusControl({
 const statusStyles = StyleSheet.create({
   statusButton: {
     minHeight: 44,
-    borderRadius: 12,
+    borderRadius: 4,
     padding: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -522,7 +522,7 @@ const statusStyles = StyleSheet.create({
     width: '100%',
     maxWidth: 380,
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    borderRadius: 4,
     padding: 18,
     gap: 14,
   },
@@ -530,7 +530,7 @@ const statusStyles = StyleSheet.create({
   message: {
     fontSize: 13,
     lineHeight: 20,
-    color: '#3D4883',
+    color: '#334155',
   },
 });
 type LaboratorySelectorProps = {
@@ -593,8 +593,8 @@ export function LaboratorySelector({
                   pageStyles.status,
                   {
                     color: lab.active
-                      ? '#E0461C'
-                      : '#1D2A6F',
+                      ? '#0F766E'
+                      : '#B91C1C',
                   },
                 ]}
               >
@@ -621,8 +621,8 @@ export function LaboratorySelector({
 const selectorStyles = StyleSheet.create({
   option: {
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    borderRadius: 12,
+    borderColor: '#DCE3EC',
+    borderRadius: 4,
     backgroundColor: '#FFFFFF',
     padding: 12,
     minHeight: 64,
@@ -631,7 +631,7 @@ const selectorStyles = StyleSheet.create({
 
   selected: {
     borderColor: '#1D2A6F',
-    backgroundColor: '#E8EAF1',
+    backgroundColor: '#EEF2FF',
   },
 
   header: {
@@ -901,8 +901,8 @@ function AslabLabContent({
                       pageStyles.status,
                       {
                         color: lab.active
-                          ? '#E0461C'
-                          : '#1D2A6F',
+                          ? '#0F766E'
+                          : '#B91C1C',
                       },
                     ]}
                   >
@@ -975,7 +975,7 @@ function AslabLabContent({
 const pageStyles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#F6F7FB',
+    backgroundColor: '#F6F8FB',
   },
 
   container: {
@@ -986,7 +986,7 @@ const pageStyles = StyleSheet.create({
 
   hero: {
     backgroundColor: '#1D2A6F',
-    borderRadius: 12,
+    borderRadius: 4,
     padding: 18,
     gap: 8,
   },
@@ -1000,13 +1000,13 @@ const pageStyles = StyleSheet.create({
   heroDescription: {
     fontSize: 13,
     lineHeight: 20,
-    color: '#EDEEF3',
+    color: '#E2E8F0',
   },
 
   description: {
     fontSize: 13,
     lineHeight: 20,
-    color: '#6A72A0',
+    color: '#475569',
   },
 
   detailHeader: {
@@ -1022,12 +1022,12 @@ const pageStyles = StyleSheet.create({
     gap: 5,
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#DDE0EE',
+    borderBottomColor: '#DCE3EC',
   },
 
   detailValue: {
     fontSize: 14,
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
 });
 
@@ -1045,8 +1045,8 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    borderRadius: 12,
+    borderColor: '#DCE3EC',
+    borderRadius: 4,
     padding: 14,
     gap: 12,
   },
@@ -1057,7 +1057,7 @@ const styles = StyleSheet.create({
     color: '#1D2A6F',
     paddingBottom: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#DDE0EE',
+    borderBottomColor: '#DCE3EC',
   },
 
   field: {
@@ -1067,18 +1067,18 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#3D4883',
+    color: '#334155',
   },
 
   input: {
     minHeight: 44,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    borderRadius: 12,
+    borderColor: '#CBD5E1',
+    borderRadius: 4,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    backgroundColor: '#F6F7FB',
-    color: '#1D2A6F',
+    backgroundColor: '#F8FAFC',
+    color: '#0F172A',
     fontSize: 14,
   },
 
@@ -1091,9 +1091,9 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 44,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#CBD5E1',
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    borderRadius: 4,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 12,
@@ -1102,14 +1102,14 @@ const styles = StyleSheet.create({
   cancelText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#3D4883',
+    color: '#334155',
   },
 
   saveButton: {
     flex: 1,
     minHeight: 44,
     backgroundColor: '#1D2A6F',
-    borderRadius: 12,
+    borderRadius: 4,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 12,
@@ -1126,16 +1126,16 @@ const styles = StyleSheet.create({
   },
 
   errorCard: {
-    backgroundColor: '#EDEEF3',
+    backgroundColor: '#FEF2F2',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    borderRadius: 12,
+    borderColor: '#FECACA',
+    borderRadius: 4,
     padding: 12,
   },
 
   errorText: {
     fontSize: 13,
-    color: '#1D2A6F',
+    color: '#B91C1C',
     lineHeight: 18,
   },
 });

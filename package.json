@@ -7,6 +7,7 @@
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/netinfo": "12.0.1",
     "expo": "~57.0.30",
+    "expo-application": "~57.0.3",
     "expo-constants": "~57.0.22",
     "expo-dev-client": "~57.0.20",
     "expo-device": "~57.0.2",
@@ -14,6 +15,8 @@
     "expo-glass-effect": "~57.0.4",
     "expo-image": "~57.0.5",
     "expo-linking": "~57.0.13",
+    "expo-location": "~57.0.24",
+    "expo-notifications": "~57.0.26",
     "expo-router": "~57.0.28",
     "expo-splash-screen": "~57.0.10",
     "expo-status-bar": "~57.0.1",
@@ -25,6 +28,7 @@
     "react-dom": "19.2.3",
     "react-native": "0.86.3",
     "react-native-gesture-handler": "~2.32.0",
+    "react-native-maps": "1.27.2",
     "react-native-reanimated": "4.5.1",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
@@ -44,7 +48,14 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "gateway": "node mock-gateway/server.mjs",
+    "emulators": "firebase emulators:start --only auth,firestore,functions --project demo-praktikum --import=.emulator-data --export-on-exit=.emulator-data",
+    "seed:demo": "node -e \"process.env.FIRESTORE_EMULATOR_HOST='127.0.0.1:8080'; process.env.FIREBASE_AUTH_EMULATOR_HOST='127.0.0.1:9099'; process.env.FIREBASE_PROJECT_ID='demo-praktikum'; import('./scripts/seed.mjs');\"",
+    "setup:demo": "node scripts/setup-demo.mjs",
+    "demo": "node scripts/demo-env.mjs",
+    "test:unit": "node scripts/run-unit-tests.mjs",
+    "test:emulator": "node scripts/emulator-integration.test.mjs"
   },
   "overrides": {
     "firebase": {

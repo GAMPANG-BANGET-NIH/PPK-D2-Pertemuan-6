@@ -296,7 +296,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     borderWidth: 1,
     borderColor: '#1D2A6F',
-    borderRadius: 12,
+    borderRadius: 4,
     padding: 10,
     alignItems: 'center',
     justifyContent: 'center',
@@ -321,7 +321,7 @@ const styles = StyleSheet.create({
     maxWidth: 420,
     maxHeight: '90%',
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    borderRadius: 4,
     padding: 18,
     gap: 12,
   },
@@ -333,10 +333,10 @@ const styles = StyleSheet.create({
   },
 
   memberCard: {
-    backgroundColor: '#F6F7FB',
+    backgroundColor: '#F6F8FB',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    borderRadius: 12,
+    borderColor: '#DCE3EC',
+    borderRadius: 4,
     padding: 12,
     gap: 5,
   },
@@ -344,19 +344,19 @@ const styles = StyleSheet.create({
   memberName: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
 
   description: {
     fontSize: 12,
     lineHeight: 18,
-    color: '#6A72A0',
+    color: '#475569',
   },
 
   label: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#3D4883',
+    color: '#334155',
   },
 
   destinationList: {
@@ -367,8 +367,8 @@ const styles = StyleSheet.create({
 
   destinationCard: {
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    borderRadius: 12,
+    borderColor: '#DCE3EC',
+    borderRadius: 4,
     padding: 12,
     marginBottom: 8,
     gap: 4,
@@ -376,14 +376,14 @@ const styles = StyleSheet.create({
 
   selectedCard: {
     borderColor: '#1D2A6F',
-    backgroundColor: '#E7F6FD',
+    backgroundColor: '#EFF6FF',
   },
 
   warningCard: {
-    backgroundColor: '#FCF3D9',
+    backgroundColor: '#FFF7ED',
     borderWidth: 1,
-    borderColor: '#FBEECB',
-    borderRadius: 12,
+    borderColor: '#FED7AA',
+    borderRadius: 4,
     padding: 12,
     gap: 8,
   },
@@ -391,13 +391,13 @@ const styles = StyleSheet.create({
   warningText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#1D2A6F',
+    color: '#9A3412',
     lineHeight: 20,
   },
 
   errorText: {
     fontSize: 13,
-    color: '#1D2A6F',
+    color: '#B91C1C',
   },
 
   actions: {
@@ -409,8 +409,8 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 44,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    borderRadius: 12,
+    borderColor: '#CBD5E1',
+    borderRadius: 4,
     padding: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -419,14 +419,14 @@ const styles = StyleSheet.create({
   cancelText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#3D4883',
+    color: '#334155',
   },
 
   confirmButton: {
     flex: 1,
     minHeight: 44,
     backgroundColor: '#1D2A6F',
-    borderRadius: 12,
+    borderRadius: 4,
     padding: 12,
     alignItems: 'center',
     justifyContent: 'center',

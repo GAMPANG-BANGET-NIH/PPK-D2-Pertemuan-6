@@ -150,17 +150,17 @@ export function MapsCanvas({
                 }}
                 title="Posisi Anda"
                 description={`Akurasi GPS ±${Math.round(userLocation.accuracy)} m`}
-                pinColor="#34B7F1"
+                pinColor="#2563EB"
               />
             )}
 
           {validLabs.map((lab) => {
             const isSelected = lab.id === selectedLabId;
             const pinColor = isSelected
-              ? '#FF4F20'
+              ? '#1D4ED8'
               : lab.active
-                ? '#E0461C'
-                : '#6A72A0';
+                ? '#16A34A'
+                : '#64748B';
             const strokeColor = !lab.active
               ? 'rgba(100, 116, 139, 0.7)'
               : isSelected
@@ -204,7 +204,7 @@ export function MapsCanvas({
 
         {!mapReady && (
           <View style={styles.loadingOverlay}>
-            <ActivityIndicator size="small" color="#FF4F20" />
+            <ActivityIndicator size="small" color="#2563EB" />
             <Text style={styles.loadingText}>Memuat peta interaktif...</Text>
           </View>
         )}
@@ -219,8 +219,8 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    backgroundColor: '#EDEEF3',
+    borderColor: '#CBD5E1',
+    backgroundColor: '#E2E8F0',
   },
   map: {
     flex: 1,
@@ -242,24 +242,24 @@ const styles = StyleSheet.create({
   loadingText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#1D2A6F',
+    color: '#1E293B',
   },
   fallbackBox: {
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    backgroundColor: '#EDEEF3',
+    borderColor: '#FECACA',
+    backgroundColor: '#FEF2F2',
     padding: 16,
     gap: 6,
   },
   fallbackTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#991B1B',
   },
   fallbackText: {
     fontSize: 13,
-    color: '#1D2A6F',
+    color: '#7F1D1D',
     lineHeight: 19,
   },
 });

@@ -53,23 +53,23 @@ const STATUS_STYLE: Record<
   belum_dibuka: {
     symbol: '○',
     label: 'Belum dibuka',
-    bg: '#F6F7FB',
-    fg: '#3D4883',
-    accent: '#6A72A0',
+    bg: '#F1F5F9',
+    fg: '#334155',
+    accent: '#64748B',
   },
   dibuka: {
     symbol: '●',
     label: 'Dibuka',
-    bg: '#FFEDE9',
-    fg: '#E0461C',
-    accent: '#E0461C',
+    bg: '#ECFDF5',
+    fg: '#0F766E',
+    accent: '#0F766E',
   },
   ditutup: {
     symbol: '■',
     label: 'Ditutup',
-    bg: '#EDEEF3',
-    fg: '#1D2A6F',
-    accent: '#1D2A6F',
+    bg: '#FEF2F2',
+    fg: '#B91C1C',
+    accent: '#B91C1C',
   },
 };
 
@@ -347,7 +347,7 @@ export default function AsprakSesiScreen(props: AsprakSesiScreenProps = {}) {
         {/* Keadaan Loading / Error Utama */}
         {workspace.loading ? (
           <View style={styles.loadingCard}>
-            <ActivityIndicator size="small" color="#FF4F20" />
+            <ActivityIndicator size="small" color="#1D4ED8" />
             <Text style={styles.loadingText}>
               Memuat kelas, jadwal, dan sesi tanggung jawab Anda...
             </Text>
@@ -394,7 +394,7 @@ export default function AsprakSesiScreen(props: AsprakSesiScreenProps = {}) {
                     <Text
                       style={[
                         styles.labStateTag,
-                        { color: lab.active ? '#E0461C' : '#1D2A6F' },
+                        { color: lab.active ? '#0F766E' : '#B91C1C' },
                       ]}
                     >
                       {lab.active ? '● Lab aktif' : '■ Lab nonaktif'}
@@ -842,7 +842,7 @@ export default function AsprakSesiScreen(props: AsprakSesiScreenProps = {}) {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#F6F7FB',
+    backgroundColor: '#F6F8FB',
   },
   container: {
     padding: 16,
@@ -862,77 +862,77 @@ const styles = StyleSheet.create({
   pageTitle: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
   pageSubtitle: {
     fontSize: 13,
-    color: '#6A72A0',
+    color: '#475569',
     lineHeight: 19,
   },
   reviewIzinButton: {
     alignSelf: 'flex-start',
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 12,
+    borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#FF4F20',
+    borderColor: '#1D4ED8',
     backgroundColor: '#FFFFFF',
   },
   reviewIzinButtonText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#1D2A6F',
+    color: '#1D4ED8',
   },
   scopeBar: {
-    backgroundColor: '#E7F6FD',
+    backgroundColor: '#EFF6FF',
     borderWidth: 1,
-    borderColor: '#C2E9FF',
-    borderRadius: 14,
+    borderColor: '#BFDBFE',
+    borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
   scopeBarText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#1D2A6F',
+    color: '#1E3A8A',
     lineHeight: 18,
   },
   offlineCard: {
-    backgroundColor: '#EDEEF3',
+    backgroundColor: '#FEF2F2',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    borderRadius: 14,
+    borderColor: '#FECACA',
+    borderRadius: 10,
     padding: 12,
     gap: 4,
   },
   offlineTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#B91C1C',
   },
   offlineBody: {
     fontSize: 12,
-    color: '#1D2A6F',
+    color: '#991B1B',
     lineHeight: 18,
   },
   feedbackCard: {
-    backgroundColor: '#FFEDE9',
+    backgroundColor: '#ECFDF5',
     borderWidth: 1,
-    borderColor: '#FFD3C7',
-    borderRadius: 14,
+    borderColor: '#99F6E4',
+    borderRadius: 10,
     padding: 12,
   },
   feedbackText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#E0461C',
+    color: '#0F766E',
     lineHeight: 18,
   },
   tabBar: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    backgroundColor: '#EDEEF3',
-    borderRadius: 14,
+    backgroundColor: '#E2E8F0',
+    borderRadius: 10,
     padding: 4,
     gap: 4,
   },
@@ -941,7 +941,7 @@ const styles = StyleSheet.create({
     flexBasis: 96,
     paddingVertical: 9,
     paddingHorizontal: 8,
-    borderRadius: 12,
+    borderRadius: 8,
     alignItems: 'center',
   },
   tabItemActive: {
@@ -950,11 +950,11 @@ const styles = StyleSheet.create({
   tabItemText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#6A72A0',
+    color: '#475569',
     textAlign: 'center',
   },
   tabItemTextActive: {
-    color: '#1D2A6F',
+    color: '#0F172A',
     fontWeight: '700',
   },
   sectionStack: {
@@ -963,7 +963,7 @@ const styles = StyleSheet.create({
   consoleSlip: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#DCE3EC',
     borderLeftWidth: 4,
     borderRadius: 12,
     padding: 15,
@@ -972,35 +972,35 @@ const styles = StyleSheet.create({
   consoleEyebrow: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#6A72A0',
+    color: '#64748B',
   },
   consoleTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
   consoleMeta: {
     fontSize: 13,
-    color: '#3D4883',
+    color: '#334155',
     lineHeight: 19,
   },
   timestampMeta: {
     fontSize: 12,
-    color: '#6A72A0',
+    color: '#64748B',
   },
   consoleActions: {
     marginTop: 8,
     gap: 8,
   },
   primaryControlBtn: {
-    backgroundColor: '#FF4F20',
-    borderRadius: 14,
+    backgroundColor: '#1D4ED8',
+    borderRadius: 10,
     paddingVertical: 13,
     paddingHorizontal: 16,
     alignItems: 'center',
   },
   closeControlBtn: {
-    backgroundColor: '#1D2A6F',
+    backgroundColor: '#B91C1C',
   },
   disabledBtn: {
     opacity: 0.55,
@@ -1011,16 +1011,16 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   closedSealBox: {
-    backgroundColor: '#F6F7FB',
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: '#EDEEF3',
-    borderRadius: 12,
+    borderColor: '#E2E8F0',
+    borderRadius: 8,
     padding: 10,
   },
   closedSealText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#6A72A0',
+    color: '#475569',
   },
   secondaryActionRow: {
     flexDirection: 'row',
@@ -1031,9 +1031,9 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     flexBasis: 140,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    backgroundColor: '#F6F7FB',
-    borderRadius: 12,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 8,
     paddingVertical: 10,
     paddingHorizontal: 12,
     alignItems: 'center',
@@ -1041,7 +1041,7 @@ const styles = StyleSheet.create({
   outlineActionBtnText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#1D2A6F',
+    color: '#1D4ED8',
   },
   filterGroup: {
     gap: 6,
@@ -1049,7 +1049,7 @@ const styles = StyleSheet.create({
   filterLabel: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#6A72A0',
+    color: '#475569',
   },
   chipWrap: {
     flexDirection: 'row',
@@ -1061,17 +1061,17 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#CBD5E1',
     backgroundColor: '#FFFFFF',
   },
   chipActive: {
-    backgroundColor: '#FF4F20',
-    borderColor: '#FF4F20',
+    backgroundColor: '#1D4ED8',
+    borderColor: '#1D4ED8',
   },
   chipText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#3D4883',
+    color: '#334155',
   },
   chipTextActive: {
     color: '#FFFFFF',
@@ -1079,21 +1079,21 @@ const styles = StyleSheet.create({
   sectionHeading: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
     marginTop: 4,
   },
   sessionItemCard: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#DCE3EC',
     borderRadius: 12,
     padding: 14,
     gap: 5,
   },
   sessionItemCardSelected: {
-    borderColor: '#FF4F20',
+    borderColor: '#1D4ED8',
     borderWidth: 2,
-    backgroundColor: '#FFEDE9',
+    backgroundColor: '#F8FAFF',
   },
   cardTopRow: {
     flexDirection: 'row',
@@ -1105,12 +1105,12 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
     flexShrink: 1,
   },
   metaLine: {
     fontSize: 13,
-    color: '#6A72A0',
+    color: '#475569',
     lineHeight: 18,
   },
   statusBadge: {
@@ -1129,13 +1129,13 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   inlineActionBtn: {
-    backgroundColor: '#FF4F20',
-    borderRadius: 12,
+    backgroundColor: '#1D4ED8',
+    borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   inlineCloseBtn: {
-    backgroundColor: '#1D2A6F',
+    backgroundColor: '#B91C1C',
   },
   inlineActionBtnText: {
     fontSize: 12,
@@ -1144,21 +1144,21 @@ const styles = StyleSheet.create({
   },
   inlineSecondaryBtn: {
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#CBD5E1',
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   inlineSecondaryBtnText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#1D2A6F',
+    color: '#1D4ED8',
   },
   labInfoCard: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#DCE3EC',
     borderRadius: 12,
     padding: 14,
     gap: 4,
@@ -1170,20 +1170,20 @@ const styles = StyleSheet.create({
   staticClassPill: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    borderRadius: 12,
+    borderColor: '#CBD5E1',
+    borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 7,
   },
   staticClassPillText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
   scheduleCard: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#DCE3EC',
     borderRadius: 12,
     padding: 14,
     gap: 4,
@@ -1191,7 +1191,7 @@ const styles = StyleSheet.create({
   loadingCard: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#DCE3EC',
     borderRadius: 12,
     padding: 16,
     flexDirection: 'row',
@@ -1200,13 +1200,13 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 13,
-    color: '#3D4883',
+    color: '#334155',
     flexShrink: 1,
   },
   errorCard: {
-    backgroundColor: '#EDEEF3',
+    backgroundColor: '#FEF2F2',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#FECACA',
     borderRadius: 12,
     padding: 14,
     gap: 8,
@@ -1215,17 +1215,17 @@ const styles = StyleSheet.create({
   errorTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#B91C1C',
   },
   errorBody: {
     fontSize: 13,
-    color: '#1D2A6F',
+    color: '#991B1B',
     lineHeight: 18,
   },
   emptyCard: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#DCE3EC',
     borderRadius: 12,
     padding: 16,
     gap: 6,
@@ -1233,17 +1233,17 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
   emptyBody: {
     fontSize: 13,
-    color: '#6A72A0',
+    color: '#475569',
     lineHeight: 19,
   },
   outlineButton: {
     borderWidth: 1,
-    borderColor: '#FF4F20',
-    borderRadius: 12,
+    borderColor: '#1D4ED8',
+    borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
     backgroundColor: '#FFFFFF',
@@ -1251,7 +1251,7 @@ const styles = StyleSheet.create({
   outlineButtonText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#1D2A6F',
+    color: '#1D4ED8',
   },
   modalBackdrop: {
     flex: 1,
@@ -1271,23 +1271,23 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 17,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: '#0F172A',
   },
   modalMessage: {
     fontSize: 13,
-    color: '#3D4883',
+    color: '#334155',
     lineHeight: 20,
   },
   modalErrorBox: {
-    backgroundColor: '#EDEEF3',
+    backgroundColor: '#FEF2F2',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    borderRadius: 12,
+    borderColor: '#FECACA',
+    borderRadius: 8,
     padding: 10,
   },
   modalErrorText: {
     fontSize: 12,
-    color: '#1D2A6F',
+    color: '#B91C1C',
     lineHeight: 18,
   },
   modalBtnRow: {
@@ -1299,20 +1299,20 @@ const styles = StyleSheet.create({
   },
   modalCancelBtn: {
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: '#CBD5E1',
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    borderRadius: 8,
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
   modalCancelText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#3D4883',
+    color: '#334155',
   },
   modalConfirmBtn: {
-    backgroundColor: '#FF4F20',
-    borderRadius: 12,
+    backgroundColor: '#1D4ED8',
+    borderRadius: 8,
     paddingHorizontal: 16,
     paddingVertical: 10,
   },

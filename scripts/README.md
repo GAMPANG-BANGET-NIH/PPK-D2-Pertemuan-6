@@ -28,19 +28,12 @@
    Tekan `w` untuk Web atau `a` untuk Android Emulator (`10.0.2.2` terdeteksi otomatis).
 4. Untuk menghentikan emulator sambil menyimpan state ke `.emulator-data/`, tekan `Ctrl+C` pada terminal `npm run demo`.
 
-## Akun Demo Lokal (Password Tetap)
-Password demo ditulis oleh `setup:demo` ke `.env.demo` (gitignored) per peran, sama untuk seluruh tim:
-
-| Peran | Email | Password |
-| --- | --- | --- |
-| Aslab | `aslab@praktikum.test` | `kampusaslab1` |
-| Asprak | `rina@praktikum.test` | `kampusasprak1` |
-| Praktikan SI-5B | `andi@praktikum.test`, `dina@praktikum.test` | `kampuspraktikan1` |
-| Praktikan SI-5A | `budi@praktikum.test`, `citra@praktikum.test` | `kampuspraktikan1` |
-
-Catatan:
-- Password hanya dipakai saat seed **membuat akun baru** di Auth emulator. Jika `.emulator-data/` masih menyimpan akun lama dengan password acak lama, hapus folder `.emulator-data/` lalu jalankan ulang `npm run demo` agar seed membuat ulang akun dengan password di atas.
-- Kredensial ini hanya untuk emulator lokal (`demo-praktikum`), bukan project Firebase online.
+## Akun Demo Lokal
+Password demo dibuat otomatis di `.env.demo` (variabel `DEMO_SEED_PASSWORD`, jangan di-commit):
+- Aslab: `aslab@praktikum.test`
+- Asprak: `rina@praktikum.test`
+- Praktikan SI-5B: `andi@praktikum.test`, `dina@praktikum.test`
+- Praktikan SI-5A: `budi@praktikum.test`, `citra@praktikum.test`
 
 ## Pengujian
 - Unit tests: `npm run test:unit`

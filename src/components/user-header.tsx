@@ -35,25 +35,12 @@ export function UserHeader() {
     finally { busy.current = false; setSubmitting(false); }
   };
   return (
-    <View style={[styles.hero, Hero.bar]}>
-      <View style={styles.topRow}>
-        <View style={[styles.avatar, Hero.avatarRing]} accessibilityElementsHidden>
-          <Text style={styles.avatarText}>{initials(user.name)}</Text>
-        </View>
-        <View style={styles.identity}>
-          <Text style={styles.name} numberOfLines={1}>{user.name}</Text>
-          <Text style={styles.role}>Peran: {roleLabel}</Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Logout"
-          accessibilityState={{ disabled: submitting, busy: submitting }}
-          disabled={submitting}
-          onPress={() => { void logout(); }}
-          style={({ pressed }) => [styles.logoutPill, pressed && styles.logoutPressed]}>
-          <Text style={styles.logoutText}>{submitting ? 'Keluar…' : 'Logout'}</Text>
-        </Pressable>
-      </View>
+    <View style={styles.header}>
+      <Text style={styles.name}>{user.name}</Text>
+      <Text style={styles.text}>
+        Peran: {user.role === 'asprak' ? 'Asprak' : user.role === 'aslab' ? 'Aslab' : 'Praktikan'}
+      </Text>
+      <Button title={submitting ? 'Keluar...' : 'Logout'} disabled={submitting} onPress={() => { void logout(); }} />
       {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
     </View>
   );
