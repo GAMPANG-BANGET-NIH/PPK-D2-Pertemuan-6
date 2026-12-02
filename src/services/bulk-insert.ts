@@ -1,12 +1,22 @@
+
+import * as DocumentPicker from 'expo-document-picker';
+import { File } from 'expo-file-system';
+import { Platform } from 'react-native';
+
 import {
-    validateLabMemberInput,
-    type LabMemberInput,
+  validateLabMemberInput,
+  type LabMemberInput,
 } from './aslab';
 
 import {
-    validateAslabLaboratoriumInput,
-    type AslabLaboratoriumInput,
+  validateAslabLaboratoriumInput,
+  type AslabLaboratoriumInput,
 } from './laboratorium';
+
+// ======================================================
+// 01 — TYPES AND CONSTANTS
+// ======================================================
+
 export type InsertKind =
   | 'laboratories'
   | 'praktikan'
@@ -18,6 +28,16 @@ export type ParsedRow = {
   errors: string[];
   accepted: boolean;
 };
+
+export type SelectedCsvFile = {
+  name: string;
+  content: string;
+};
+
+const MAX_CSV_SIZE = 2 * 1024 * 1024;
+
+const COLUMN_COUNT_ERROR =
+  'Jumlah kolom tidak sesuai dengan header.';
 
 export const INSERT_HEADERS: Record<
   InsertKind,
@@ -43,6 +63,10 @@ export const INSERT_HEADERS: Record<
   ],
 };
 
+// ======================================================
+// 02 — CSV PARSER
+// ======================================================
+
 /**
  * Memecah CSV menjadi baris dan kolom.
  * Mendukung tanda kutip, koma dalam nilai,
@@ -52,6 +76,7 @@ export function parseCsv(text: string): string[][] {
   const source = text.replace(/^\uFEFF/, '');
 
   const rows: string[][] = [];
+
   let row: string[] = [];
   let field = '';
   let inQuotes = false;
@@ -81,17 +106,22 @@ export function parseCsv(text: string): string[][] {
       char !== '\n' &&
       char !== '\r'
     ) {
-      throw new Error('Format kutipan CSV tidak valid.');
+      throw new Error(
+        'Format kutipan CSV tidak valid.',
+      );
     }
 
     if (char === '"') {
       if (field.length > 0) {
-        throw new Error('Format kutipan CSV tidak valid.');
+        throw new Error(
+          'Format kutipan CSV tidak valid.',
+        );
       }
 
       inQuotes = true;
     } else if (char === ',') {
       row.push(field.trim());
+
       field = '';
       quoteClosed = false;
     } else if (char === '\n' || char === '\r') {
@@ -114,7 +144,9 @@ export function parseCsv(text: string): string[][] {
   }
 
   if (inQuotes) {
-    throw new Error('Tanda kutip CSV belum ditutup.');
+    throw new Error(
+      'Tanda kutip CSV belum ditutup.',
+    );
   }
 
   row.push(field.trim());
@@ -125,6 +157,10 @@ export function parseCsv(text: string): string[][] {
 
   return rows;
 }
+
+// ======================================================
+// 03 — CSV STRUCTURE VALIDATION
+// ======================================================
 
 /**
  * Memvalidasi struktur CSV berdasarkan jenis insert.
@@ -143,11 +179,14 @@ export function parseInsertText(
   const headers = rows[0];
 
   const duplicateHeaders = headers.filter(
-    (header, index) => headers.indexOf(header) !== index,
+    (header, index) =>
+      headers.indexOf(header) !== index,
   );
 
   if (duplicateHeaders.length > 0) {
-    throw new Error('Terdapat header CSV yang duplikat.');
+    throw new Error(
+      'Terdapat header CSV yang duplikat.',
+    );
   }
 
   const missingHeaders = expectedHeaders.filter(
@@ -171,7 +210,9 @@ export function parseInsertText(
   }
 
   if (rows.length === 1) {
-    throw new Error('File CSV tidak memiliki baris data.');
+    throw new Error(
+      'File CSV tidak memiliki baris data.',
+    );
   }
 
   return rows.slice(1).map((row, index) => {
@@ -179,9 +220,7 @@ export function parseInsertText(
     const errors: string[] = [];
 
     if (row.length !== headers.length) {
-      errors.push(
-        'Jumlah kolom tidak sesuai dengan header.',
-      );
+      errors.push(COLUMN_COUNT_ERROR);
     }
 
     headers.forEach((header, columnIndex) => {
@@ -197,6 +236,9 @@ export function parseInsertText(
   });
 }
 
+// ======================================================
+// 04 — DATA CONVERSION
+// ======================================================
 
 /**
  * Mengubah nilai CSV menjadi angka.
@@ -211,7 +253,9 @@ function parseNullableNumber(
     return null;
   }
 
-  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized)) {
+  if (
+    !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized)
+  ) {
     return Number.NaN;
   }
 
@@ -229,12 +273,20 @@ export function toLaboratoryInput(
   return {
     name: values.name?.trim() ?? '',
     mataKuliah: values.mataKuliah?.trim() ?? '',
-    latitude: parseNullableNumber(values.latitude),
-    longitude: parseNullableNumber(values.longitude),
-    radiusMeters: parseNullableNumber(values.radiusMeters),
+
+    latitude:
+      parseNullableNumber(values.latitude),
+
+    longitude:
+      parseNullableNumber(values.longitude),
+
+    radiusMeters:
+      parseNullableNumber(values.radiusMeters),
+
     gracePeriodMinutes:
       parseNullableNumber(values.gracePeriodMinutes) ??
       Number.NaN,
+
     lateFineAmount:
       parseNullableNumber(values.lateFineAmount) ??
       Number.NaN,
@@ -251,11 +303,19 @@ export function toMemberInput(
   return {
     uid: row.values.uid?.trim() ?? '',
     name: row.values.name?.trim() ?? '',
+
     ...(role === 'praktikan'
-      ? { classId: row.values.classId?.trim() ?? '' }
+      ? {
+          classId:
+            row.values.classId?.trim() ?? '',
+        }
       : {}),
   };
 }
+
+// ======================================================
+// 05 — ROW VALIDATION
+// ======================================================
 
 /**
  * Memvalidasi isi baris berdasarkan jenis insert.
@@ -265,9 +325,8 @@ export function validateParsedRow(
   kind: InsertKind,
 ): ParsedRow {
   const errors: string[] = row.errors.filter(
-  (error) =>
-    error === 'Jumlah kolom tidak sesuai dengan header.',
-);
+    (error) => error === COLUMN_COUNT_ERROR,
+  );
 
   const validationError =
     kind === 'laboratories'
@@ -286,7 +345,8 @@ export function validateParsedRow(
   return {
     ...row,
     errors,
-    accepted: errors.length === 0 && row.accepted,
+    accepted:
+      errors.length === 0 && row.accepted,
   };
 }
 
@@ -300,4 +360,123 @@ export function parseAndValidateInsertText(
   return parseInsertText(text, kind).map((row) =>
     validateParsedRow(row, kind),
   );
+}
+
+// ======================================================
+// 06 — CSV FILE VALIDATION
+// ======================================================
+
+/**
+ * Memvalidasi nama dan ukuran file CSV.
+ */
+function validateCsvFile(
+  name: string,
+  size?: number,
+): void {
+  if (!name.toLowerCase().endsWith('.csv')) {
+    throw new Error(
+      'Pilih file dengan format CSV.',
+    );
+  }
+
+  if (
+    size !== undefined &&
+    size > MAX_CSV_SIZE
+  ) {
+    throw new Error(
+      'Ukuran file CSV maksimal 2 MB.',
+    );
+  }
+
+  if (size === 0) {
+    throw new Error('File CSV kosong.');
+  }
+}
+
+/**
+ * Memastikan isi file CSV tidak kosong.
+ */
+function validateCsvContent(
+  content: string,
+): string {
+  const normalized = content.replace(/^\uFEFF/, '');
+
+  if (!normalized.trim()) {
+    throw new Error('File CSV kosong.');
+  }
+
+  return content;
+}
+
+// ======================================================
+// 07 — CSV FILE PICKER
+// ======================================================
+
+/**
+ * Memilih dan membaca file CSV dari perangkat.
+ * Mendukung Android, iOS, dan web.
+ *
+ * Mengembalikan null apabila pemilihan dibatalkan.
+ * File dibaca secara lokal tanpa upload ke server.
+ */
+export async function pickCsvFile():
+  Promise<SelectedCsvFile | null> {
+  const result = await DocumentPicker.getDocumentAsync({
+    type: '*/*',
+    multiple: false,
+    copyToCacheDirectory: true,
+    base64: false,
+  });
+
+  if (result.canceled) {
+    return null;
+  }
+
+  const asset = result.assets[0];
+
+  if (!asset) {
+    throw new Error('File tidak ditemukan.');
+  }
+
+  validateCsvFile(
+    asset.name,
+    asset.size ?? asset.file?.size,
+  );
+
+  let content: string;
+
+  if (Platform.OS === 'web') {
+    if (!asset.file) {
+      throw new Error(
+        'File CSV tidak dapat dibaca.',
+      );
+    }
+
+    validateCsvFile(
+      asset.name,
+      asset.file.size,
+    );
+
+    content = await asset.file.text();
+  } else {
+    const file = new File(asset.uri);
+
+    if (!file.exists) {
+      throw new Error(
+        'File CSV tidak ditemukan pada perangkat.',
+      );
+    }
+
+    validateCsvFile(
+      asset.name,
+      file.size,
+    );
+
+    content = await file.text();
+  }
+
+  return {
+    name: asset.name,
+    content: validateCsvContent(content),
+  };
 }
