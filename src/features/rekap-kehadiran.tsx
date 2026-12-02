@@ -522,7 +522,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     paddingVertical: 6,
     paddingHorizontal: 10,
-    borderRadius: 8,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#DDE0EE',
     backgroundColor: '#FFFFFF',
@@ -572,7 +572,7 @@ const styles = StyleSheet.create({
   policyStrip: {
     marginTop: 6,
     padding: 12,
-    borderRadius: 10,
+    borderRadius: 14,
     backgroundColor: '#F6F7FB',
     borderWidth: 1,
     borderColor: '#EDEEF3',
@@ -604,7 +604,7 @@ const styles = StyleSheet.create({
     flexBasis: '46%',
     minWidth: 145,
     padding: 12,
-    borderRadius: 10,
+    borderRadius: 14,
     borderWidth: 1,
     gap: 2,
   },
@@ -669,7 +669,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#DDE0EE',
     borderLeftWidth: 4,
-    borderRadius: 10,
+    borderRadius: 14,
     padding: 12,
     gap: 5,
   },
@@ -696,7 +696,7 @@ const styles = StyleSheet.create({
   rowStatusPill: {
     paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 12,
   },
   rowStatusText: {
     fontSize: 12,
@@ -732,7 +732,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#E7F6FD',
     paddingHorizontal: 8,
     paddingVertical: 5,
-    borderRadius: 6,
+    borderRadius: 12,
     lineHeight: 17,
   },
   loadingPanel: {
@@ -790,7 +790,7 @@ const styles = StyleSheet.create({
   outlineButton: {
     borderWidth: 1,
     borderColor: '#FF4F20',
-    borderRadius: 8,
+    borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 8,
     backgroundColor: '#FFFFFF',

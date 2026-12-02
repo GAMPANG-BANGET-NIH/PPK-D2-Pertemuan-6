@@ -12,6 +12,13 @@ export function OfflineBanner() {
   );
 }
 const styles = StyleSheet.create({
-  banner: { padding: 16, backgroundColor: '#FCF3D9' },
-  text: { color: '#1D2A6F' },
+  // Banner pemberitahuan lembut (DESIGN.md Bab 2.5): kuning muda + border.
+  banner: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    backgroundColor: '#FCF3D9',
+    borderBottomWidth: 1,
+    borderBottomColor: '#FBEECB',
+  },
+  text: { color: '#1D2A6F', fontSize: 13, lineHeight: 18 },
 });

@@ -144,7 +144,7 @@ const styles = StyleSheet.create({
   headerCard: {
     backgroundColor: '#ffffff',
     padding: 16,
-    borderRadius: 10,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: '#EDEEF3',
     gap: 8,
@@ -155,7 +155,7 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: '#ffffff',
     padding: 16,
-    borderRadius: 10,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: '#EDEEF3',
     gap: 6,
@@ -175,7 +175,7 @@ const styles = StyleSheet.create({
     borderColor: '#FF4F20',
     paddingVertical: 10,
     paddingHorizontal: 12,
-    borderRadius: 8,
+    borderRadius: 12,
     alignItems: 'center',
   },
   secondaryBtnText: { color: '#1D2A6F', fontWeight: '600', fontSize: 13 },
@@ -183,7 +183,7 @@ const styles = StyleSheet.create({
   emptyBox: {
     backgroundColor: '#ffffff',
     padding: 20,
-    borderRadius: 10,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: '#EDEEF3',
     gap: 4,
@@ -193,7 +193,7 @@ const styles = StyleSheet.create({
   errorBox: {
     backgroundColor: '#EDEEF3',
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#DDE0EE',
   },

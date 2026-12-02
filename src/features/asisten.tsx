@@ -293,7 +293,7 @@ const local = StyleSheet.create({
   menuItem: { flexGrow: 1, flexBasis: 140 },
   option: {
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#A5AAC5',
     backgroundColor: '#FFFFFF',

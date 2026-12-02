@@ -817,7 +817,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FF4F20',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 12,
   },
   simulationBadgeText: {
     color: '#FFFFFF',
@@ -829,7 +829,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F7E1A0',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#C2E9FF',
   },
@@ -880,7 +880,7 @@ const styles = StyleSheet.create({
   resetInlineButton: {
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 6,
+    borderRadius: 12,
     backgroundColor: '#F6F7FB',
     borderWidth: 1,
     borderColor: '#DDE0EE',
@@ -906,7 +906,7 @@ const styles = StyleSheet.create({
     minWidth: 135,
     paddingVertical: 12,
     paddingHorizontal: 12,
-    borderRadius: 10,
+    borderRadius: 14,
     borderWidth: 1.5,
     borderColor: '#DDE0EE',
     backgroundColor: '#F6F7FB',
@@ -933,7 +933,7 @@ const styles = StyleSheet.create({
   },
   emptyIdentityBox: {
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 12,
     backgroundColor: '#F6F7FB',
     borderWidth: 1,
     borderColor: '#EDEEF3',
@@ -945,7 +945,7 @@ const styles = StyleSheet.create({
   },
   selectionStatusBox: {
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 12,
     borderWidth: 1,
     gap: 4,
   },
@@ -977,7 +977,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FF4F20',
     paddingVertical: 13,
     paddingHorizontal: 16,
-    borderRadius: 10,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 46,
@@ -1007,7 +1007,7 @@ const styles = StyleSheet.create({
   filterChip: {
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 20,
+    borderRadius: 24,
     borderWidth: 1,
     borderColor: '#DDE0EE',
     backgroundColor: '#F6F7FB',
@@ -1026,7 +1026,7 @@ const styles = StyleSheet.create({
   },
   emptyScheduleBox: {
     padding: 20,
-    borderRadius: 10,
+    borderRadius: 14,
     backgroundColor: '#F6F7FB',
     borderWidth: 1,
     borderColor: '#DDE0EE',
@@ -1050,7 +1050,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     paddingVertical: 10,
     paddingHorizontal: 16,
-    borderRadius: 8,
+    borderRadius: 12,
     backgroundColor: '#E7F6FD',
     borderWidth: 1,
     borderColor: '#FF4F20',
@@ -1066,7 +1066,7 @@ const styles = StyleSheet.create({
   },
   sessionCard: {
     padding: 14,
-    borderRadius: 10,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: '#DDE0EE',
     backgroundColor: '#FFFFFF',
@@ -1083,7 +1083,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F6F7FB',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 12,
   },
   sessionCodeText: {
     fontSize: 12,
@@ -1093,7 +1093,7 @@ const styles = StyleSheet.create({
   statusBadge: {
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 12,
     borderWidth: 1,
   },
   statusBadgeText: {
@@ -1132,7 +1132,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 10,
     paddingHorizontal: 14,
-    borderRadius: 8,
+    borderRadius: 12,
     backgroundColor: '#1D2A6F',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1182,7 +1182,7 @@ const styles = StyleSheet.create({
   },
   modalInfoTable: {
     backgroundColor: '#F6F7FB',
-    borderRadius: 10,
+    borderRadius: 14,
     padding: 12,
     borderWidth: 1,
     borderColor: '#EDEEF3',
@@ -1212,7 +1212,7 @@ const styles = StyleSheet.create({
   },
   modalAccessBox: {
     padding: 12,
-    borderRadius: 10,
+    borderRadius: 14,
     borderWidth: 1,
     gap: 4,
   },
@@ -1255,7 +1255,7 @@ const styles = StyleSheet.create({
   cancelModalButton: {
     paddingVertical: 12,
     paddingHorizontal: 16,
-    borderRadius: 10,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: '#DDE0EE',
     backgroundColor: '#F6F7FB',

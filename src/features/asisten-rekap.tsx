@@ -159,7 +159,7 @@ const local = StyleSheet.create({
     flexGrow: 1,
     flexBasis: 70,
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#DDE0EE',
     backgroundColor: '#FFFFFF',
@@ -168,7 +168,7 @@ const local = StyleSheet.create({
   summaryValue: { fontSize: 22, fontWeight: '700', color: '#1D2A6F' },
   row: {
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 12,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#DDE0EE',

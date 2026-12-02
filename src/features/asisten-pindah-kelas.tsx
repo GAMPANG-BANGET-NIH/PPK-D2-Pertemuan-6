@@ -186,7 +186,7 @@ export default function PindahKelasScreen() {
 const local = StyleSheet.create({
   option: {
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#A5AAC5',
     backgroundColor: '#FFFFFF',

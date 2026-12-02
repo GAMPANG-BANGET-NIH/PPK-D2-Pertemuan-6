@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
   },
   userBox: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 10,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: '#DDE0EE',
     padding: 10,
@@ -144,7 +144,7 @@ const styles = StyleSheet.create({
   },
   pinItem: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 10,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: '#DDE0EE',
     padding: 10,

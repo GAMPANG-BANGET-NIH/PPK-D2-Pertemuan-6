@@ -1158,7 +1158,7 @@ const styles = StyleSheet.create({
     color: '#1D2A6F',
     backgroundColor: '#FCF3D9',
     padding: 10,
-    borderRadius: 8,
+    borderRadius: 12,
     lineHeight: 18,
   },
   inlineRow: {
@@ -1173,7 +1173,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFEDE9',
     borderWidth: 1,
     borderColor: '#FFD3C7',
-    borderRadius: 10,
+    borderRadius: 14,
     padding: 12,
     gap: 4,
     marginTop: 4,
@@ -1191,7 +1191,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   proximityBox: {
-    borderRadius: 10,
+    borderRadius: 14,
     borderWidth: 1,
     padding: 12,
     gap: 4,
@@ -1229,7 +1229,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#E7F6FD',
     borderWidth: 1,
     borderColor: '#C2E9FF',
-    borderRadius: 10,
+    borderRadius: 14,
     padding: 12,
   },
   noticeText: {
@@ -1256,7 +1256,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#FF4F20',
-    borderRadius: 10,
+    borderRadius: 14,
     paddingVertical: 10,
     paddingHorizontal: 14,
     alignItems: 'center',
@@ -1269,7 +1269,7 @@ const styles = StyleSheet.create({
   smallOutlineButton: {
     borderWidth: 1,
     borderColor: '#FF4F20',
-    borderRadius: 8,
+    borderRadius: 12,
     paddingVertical: 6,
     paddingHorizontal: 10,
     backgroundColor: '#E7F6FD',
@@ -1350,7 +1350,7 @@ const styles = StyleSheet.create({
   modalButton: {
     marginTop: 8,
     backgroundColor: '#FF4F20',
-    borderRadius: 10,
+    borderRadius: 14,
     paddingVertical: 12,
     paddingHorizontal: 28,
     width: '100%',

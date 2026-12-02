@@ -89,6 +89,8 @@ export const Shape = {
   radiusInput: 12,
   radiusPill: 999,
   borderWidth: 1,
+  /** Lebar bar aksen kiri kartu kelas (Bab 7.3 CardAccent) */
+  accentBarWidth: 4,
 } as const;
 
 export const Space = {
@@ -108,4 +110,86 @@ export const cardBase = StyleSheet.create({
   },
 });
 
-export default { Palette, Derived, StatusColors, Gradients, Shape, Space, cardBase };
+/**
+ * Gaya hero navy bergradient (DESIGN.md Bab 2.3 & 6).
+ * Memakai `experimental_backgroundImage` (RN New Architecture 0.76+);
+ * `backgroundColor` tetap diisi sebagai fallback solid bila gradient
+ * tidak didukung platform, sehingga tampilan tetap konsisten.
+ */
+export const Hero = StyleSheet.create({
+  /** Bar header navy (UserHeader, header layar Lab) */
+  bar: {
+    backgroundColor: Palette.navy,
+    ...({ experimental_backgroundImage: Gradients.hero.css } as object),
+  },
+  /** Sheet putih menumpuk hero, radius atas 24 (Bab 4 radius.sheet) */
+  sheet: {
+    flex: 1,
+    backgroundColor: Palette.white,
+    borderTopLeftRadius: Shape.radiusSheet,
+    borderTopRightRadius: Shape.radiusSheet,
+  },
+  /** Avatar bulat dengan ring putih (hero Beranda / header Lab) */
+  avatarRing: {
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.85)',
+    borderRadius: 999,
+    backgroundColor: Derived.navyLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  /** Kartu GPS (navyLight -> navy, Bab 6.4) */
+  gps: {
+    backgroundColor: Derived.navyLight,
+    ...({ experimental_backgroundImage: Gradients.gps.css } as object),
+  },
+  /** Banner grafik / periode kalender */
+  banner: {
+    backgroundColor: Palette.navy,
+    ...({ experimental_backgroundImage: Gradients.hero.css } as object),
+  },
+  /** Kartu statistik Hadir (orangeGradient) */
+  statHadir: {
+    backgroundColor: Palette.orange,
+    ...({ experimental_backgroundImage: Gradients.orange.css } as object),
+  },
+  /** Kartu statistik Alpa (navyCardGradient) */
+  statAlpa: {
+    backgroundColor: Palette.navy,
+    ...({ experimental_backgroundImage: Gradients.navyCard.css } as object),
+  },
+});
+
+/** Skala tipografi DESIGN.md Bab 3 (angka dalam dp/sp setara di RN) */
+export const Type = {
+  displayNumber: { fontSize: 28, fontWeight: '700' },
+  h1: { fontSize: 24, lineHeight: 30, fontWeight: '600' },
+  sectionTitle: { fontSize: 16, lineHeight: 22, fontWeight: '600' },
+  cardTitle: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
+  body: { fontSize: 13, lineHeight: 18 },
+  meta: { fontSize: 12, lineHeight: 16 },
+  chipLabel: { fontSize: 11, lineHeight: 14, fontWeight: '700' },
+  navLabel: { fontSize: 11, lineHeight: 14, fontWeight: '500' },
+} as const;
+
+/** Warna putih transparan di atas navy/orange (Bab 6: putih 70-80%) */
+export const OnHero = {
+  textSoft: 'rgba(255,255,255,0.75)',
+  textFaint: 'rgba(255,255,255,0.60)',
+  surface: 'rgba(255,255,255,0.16)',
+  surfaceStrong: 'rgba(255,255,255,0.24)',
+  border: 'rgba(255,255,255,0.45)',
+} as const;
+
+export default {
+  Palette,
+  Derived,
+  StatusColors,
+  Gradients,
+  Shape,
+  Space,
+  cardBase,
+  Hero,
+  Type,
+  OnHero,
+};
