@@ -26,6 +26,7 @@
     },
     "plugins": [
       "expo-router",
+      "./scripts/with-android-demo-loopback.js",
       [
         "expo-splash-screen",
         {
@@ -46,7 +47,8 @@
         {
           "locationWhenInUsePermission": "Izinkan aplikasi mengakses lokasi Anda untuk verifikasi presensi praktikum dan peta laboratorium."
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true,

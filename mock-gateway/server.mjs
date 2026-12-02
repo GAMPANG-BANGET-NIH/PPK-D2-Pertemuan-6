@@ -42,6 +42,36 @@ export function signWebhookPayload(rawPayload, secret) {
   return `sha256=${digest}`;
 }
 
+export function resolveWebhookDecision({ requestedStatus, currentStatus, webhookOk, webhookBody }) {
+  const body = webhookBody && typeof webhookBody === 'object' ? webhookBody : {};
+  const ignored = Boolean(body.ignored);
+  const deduplicated = Boolean(body.deduplicated);
+  const backendStatus = typeof body.status === 'string' && body.status ? body.status : null;
+
+  if (!webhookOk || body.ok === false) {
+    return {
+      accepted: false,
+      ignored,
+      deduplicated,
+      actualStatus: currentStatus,
+    };
+  }
+  if (ignored || deduplicated) {
+    return {
+      accepted: false,
+      ignored,
+      deduplicated,
+      actualStatus: backendStatus ?? currentStatus,
+    };
+  }
+  return {
+    accepted: true,
+    ignored: false,
+    deduplicated: false,
+    actualStatus: backendStatus ?? requestedStatus,
+  };
+}
+
 function escapeHtml(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -73,24 +103,34 @@ function renderErrorPage(title, message, statusCode) {
   <title>${escapeHtml(title)} — PrakPay Simulasi</title>
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: #f1f5f9; color: #0f172a; padding: 16px; }
-    .wrap { max-width: 460px; margin: 24px auto; background: #fff; border: 1px solid #cbd5e1; border-radius: 14px; overflow: hidden; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: #f3f6fa; color: #0f172a; padding: 0; }
+    .hero { background: linear-gradient(180deg, #1852a6 0%, #0e326b 100%); color: #fff; padding: 22px 16px 28px; }
+    .kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.8px; opacity: 0.85; margin-bottom: 4px; }
+    .hero-title { margin: 0; font-size: 20px; font-weight: 700; }
+    .wrap { max-width: 460px; margin: -14px auto 24px; padding: 0 16px; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; }
     .banner { background: #fef3c7; color: #92400e; padding: 10px 16px; font-size: 12px; font-weight: 700; border-bottom: 1px solid #fcd34d; text-align: center; }
     .body { padding: 20px; }
-    h1 { margin: 0 0 8px; font-size: 18px; color: #991b1b; }
-    p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; color: #334155; }
+    h1 { margin: 0 0 8px; font-size: 17px; color: #991b1b; }
+    p { margin: 0 0 14px; font-size: 14px; line-height: 1.5; color: #334155; }
     .meta { font-size: 12px; color: #64748b; margin-bottom: 16px; }
-    button { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; font-weight: 600; cursor: pointer; }
+    button { width: 100%; min-height: 48px; padding: 12px; border-radius: 12px; border: 1px solid #d2e3fc; background: #e8f0fe; color: #1852a6; font-weight: 700; cursor: pointer; }
   </style>
 </head>
 <body>
+  <div class="hero">
+    <div class="kicker">PRESENSI KAMPUS</div>
+    <p class="hero-title">Checkout Simulasi</p>
+  </div>
   <div class="wrap">
-    <div class="banner">SIMULASI — Tidak menggunakan uang asli</div>
-    <div class="body">
-      <h1>${escapeHtml(title)}</h1>
-      <p>${escapeHtml(message)}</p>
-      <div class="meta">Kode status: HTTP ${escapeHtml(statusCode)}</div>
-      <button type="button" onclick="if (window.history.length > 1) window.history.back(); else window.close();">Kembali ke Aplikasi</button>
+    <div class="card">
+      <div class="banner">SIMULASI — Tidak menggunakan uang asli · Simulasi — tidak ada uang nyata</div>
+      <div class="body">
+        <h1>${escapeHtml(title)}</h1>
+        <p>${escapeHtml(message)}</p>
+        <div class="meta">Kode status: HTTP ${escapeHtml(statusCode)}</div>
+        <button type="button" onclick="if (window.history.length > 1) window.history.back(); else window.close();">Kembali ke Aplikasi</button>
+      </div>
     </div>
   </div>
 </body>
@@ -103,7 +143,7 @@ export function renderCheckoutHtml(tx) {
       ? 'Berhasil (Terverifikasi)'
       : tx.status === 'failed'
         ? 'Gagal / Kedaluwarsa'
-        : 'Menunggu Pembayaran';
+        : 'Menunggu Verifikasi';
   const statusClass =
     tx.status === 'success' ? 'st-ok' : tx.status === 'failed' ? 'st-fail' : 'st-wait';
   const sessionSchedule = [tx.classId, tx.sessionDate, tx.sessionTime].filter(Boolean).join(' · ') || 'Sesi Praktikum';
@@ -118,49 +158,62 @@ export function renderCheckoutHtml(tx) {
   <title>Checkout Simulasi — ${escapeHtml(tx.orderId)}</title>
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: #f1f5f9; color: #0f172a; padding: 12px; }
-    .container { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
-    .sim-banner { background: #fef3c7; border: 1px solid #f59e0b; color: #92400e; padding: 10px 14px; border-radius: 10px; font-size: 13px; font-weight: 700; text-align: center; }
-    .card { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-    .brand { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    .brand-title { font-size: 16px; font-weight: 700; color: #1e3a8a; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: #f3f6fa; color: #0f172a; padding-bottom: 24px; }
+    .hero { background: linear-gradient(180deg, #1852a6 0%, #0e326b 100%); color: #fff; padding: 20px 16px 28px; }
+    .hero-inner { max-width: 480px; margin: 0 auto; }
+    .kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.8px; color: #bfdbfe; margin-bottom: 4px; }
+    .hero-title { margin: 0 0 4px; font-size: 21px; font-weight: 700; }
+    .hero-sub { margin: 0; font-size: 13px; color: #dbeafe; }
+    .container { max-width: 480px; margin: -14px auto 0; padding: 0 12px; display: flex; flex-direction: column; gap: 12px; }
+    .sim-banner { background: #fef3c7; border: 1px solid #f59e0b; color: #92400e; padding: 10px 14px; border-radius: 12px; font-size: 12px; font-weight: 700; text-align: center; }
+    .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+    .brand { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .brand-title { font-size: 15px; font-weight: 700; color: #102347; }
     .badge { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
-    .st-wait { background: #eff6ff; color: #1d4ed8; }
+    .st-wait { background: #fef3c7; color: #92400e; }
     .st-ok { background: #dcfce7; color: #166534; }
     .st-fail { background: #fee2e2; color: #991b1b; }
     .row { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
     .row .k { color: #64748b; }
     .row .v { color: #0f172a; font-weight: 600; text-align: right; word-break: break-word; }
-    .amount-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; display: flex; justify-content: space-between; align-items: center; }
-    .amount-val { font-size: 20px; font-weight: 800; color: #0f172a; }
-    .section-title { font-size: 14px; font-weight: 700; margin: 0; color: #0f172a; }
+    .amount-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .amount-val { font-size: 20px; font-weight: 800; color: #102347; }
+    .section-title { font-size: 14px; font-weight: 700; margin: 0; color: #102347; }
     .methods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    .method-btn { padding: 10px 6px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; font-size: 12px; font-weight: 600; cursor: pointer; color: #334155; }
-    .method-btn.active { border-color: #1d4ed8; background: #eff6ff; color: #1d4ed8; }
-    .instr { background: #f8fafc; border: 1px dashed #94a3b8; border-radius: 10px; padding: 12px; font-size: 13px; line-height: 1.5; color: #334155; }
+    .method-btn { min-height: 44px; padding: 10px 6px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; font-size: 12px; font-weight: 600; cursor: pointer; color: #334155; }
+    .method-btn.active { border-color: #1852a6; background: #e8f0fe; color: #1852a6; }
+    .instr { background: #f8fafc; border: 1px dashed #94a3b8; border-radius: 12px; padding: 12px; font-size: 13px; line-height: 1.5; color: #334155; }
     .qris-dummy { margin: 8px auto; width: 160px; height: 110px; border: 2px dashed #64748b; border-radius: 8px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 11px; font-weight: 700; color: #475569; padding: 8px; background: #fff; }
-    .sim-panel { border-color: #93c5fd; background: #f8fbff; }
+    .sim-panel { border-color: #bfdbfe; background: #ffffff; }
     .sim-actions { display: flex; flex-direction: column; gap: 8px; }
-    .btn { padding: 12px 14px; border-radius: 10px; border: none; font-size: 14px; font-weight: 700; cursor: pointer; }
+    .btn { min-height: 48px; padding: 12px 14px; border-radius: 12px; border: none; font-size: 14px; font-weight: 700; cursor: pointer; }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn-success { background: #15803d; color: #fff; }
-    .btn-pending { background: #d97706; color: #fff; }
-    .btn-failed { background: #b91c1c; color: #fff; }
+    .btn-success { background: #1852a6; color: #fff; }
+    .btn-pending { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+    .btn-failed { background: #e8f0fe; color: #1852a6; border: 1px solid #d2e3fc; }
     .btn-back { background: #fff; border: 1px solid #cbd5e1; color: #0f172a; font-weight: 600; }
-    .feedback { font-size: 13px; padding: 10px 12px; border-radius: 8px; display: none; }
+    .feedback { font-size: 13px; padding: 10px 12px; border-radius: 10px; display: none; line-height: 1.45; }
     .feedback.show { display: block; }
     .fb-ok { background: #dcfce7; color: #166534; }
     .fb-err { background: #fee2e2; color: #991b1b; }
+    .fb-warn { background: #fef3c7; color: #92400e; }
     .fb-info { background: #eff6ff; color: #1e40af; }
   </style>
 </head>
 <body>
+  <div class="hero">
+    <div class="hero-inner">
+      <div class="kicker">PRESENSI KAMPUS</div>
+      <h1 class="hero-title">Checkout Simulasi</h1>
+      <p class="hero-sub">Simulasi — tidak ada uang nyata</p>
+    </div>
+  </div>
   <div class="container">
-    <div class="sim-banner">SIMULASI — Tidak menggunakan uang asli</div>
+    <div class="sim-banner">SIMULASI — Tidak menggunakan uang asli · Simulasi — tidak ada uang nyata</div>
 
     <div class="card">
       <div class="brand">
-        <span class="brand-title">PrakPay Hosted Checkout</span>
+        <span class="brand-title">Ringkasan Tagihan</span>
         <span id="statusBadge" class="badge ${statusClass}">${escapeHtml(statusLabel)}</span>
       </div>
       <div class="row"><span class="k">Nama Tagihan</span><span class="v">Denda Keterlambatan — ${escapeHtml(tx.sessionTitle)}</span></div>
@@ -186,17 +239,17 @@ export function renderCheckoutHtml(tx) {
     <div class="card sim-panel">
       <p class="section-title">Panel Kontrol Simulator Gateway</p>
       <div style="font-size:12px;color:#475569;line-height:1.4;">
-        Simulator mengirim callback HTTP bertanda tangan HMAC-SHA256 ke webhook backend. Aplikasi praktikan diperbarui otomatis melalui backend.
+        Status akhir pembayaran hanya ditentukan oleh verifikasi webhook di backend, bukan tombol ini.
       </div>
       <div class="sim-actions">
-        <button type="button" class="btn btn-pending" onclick="triggerSim('pending')">Simulasi Pending</button>
-        <button type="button" class="btn btn-success" onclick="triggerSim('success')">Simulasi Success (Lunas)</button>
-        <button type="button" class="btn btn-failed" onclick="triggerSim('failed')">Simulasi Failed (Gagal)</button>
+        <button type="button" class="btn btn-success" onclick="triggerSim('success')">Simulasikan berhasil</button>
+        <button type="button" class="btn btn-failed" onclick="triggerSim('failed')">Simulasikan gagal</button>
+        <button type="button" class="btn btn-pending" onclick="triggerSim('pending')">Simulasikan tetap menunggu</button>
       </div>
       <div id="simFeedback" class="feedback"></div>
     </div>
 
-    <button type="button" class="btn btn-back" onclick="handleBack()">Batal / Kembali ke Aplikasi</button>
+    <button type="button" class="btn btn-back" onclick="handleBack()">Kembali ke Aplikasi</button>
   </div>
 
   <script>
@@ -206,12 +259,26 @@ export function renderCheckoutHtml(tx) {
     const walletRef = ${JSON.stringify(walletRef)};
     const amountText = ${JSON.stringify(formatRupiah(tx.amount))};
 
+    function applyBadgeForStatus(actualStatus) {
+      const badge = document.getElementById('statusBadge');
+      if (actualStatus === 'success') {
+        badge.className = 'badge st-ok';
+        badge.textContent = 'Berhasil (Terverifikasi)';
+      } else if (actualStatus === 'failed') {
+        badge.className = 'badge st-fail';
+        badge.textContent = 'Gagal / Kedaluwarsa';
+      } else {
+        badge.className = 'badge st-wait';
+        badge.textContent = 'Menunggu Verifikasi';
+      }
+    }
+
     function renderInstructions() {
       const box = document.getElementById('methodInstructions');
       if (selectedMethod === 'qris') {
         box.innerHTML = '<div><strong>Instruksi QRIS Simulasi:</strong></div>' +
           '<div class="qris-dummy">KODE QR SIMULASI<br/>TIDAK UNTUK PEMBAYARAN ASLI</div>' +
-          '<div>Gunakan tombol simulator di bawah untuk menguji status Pending, Success, atau Failed sebesar <strong>' + amountText + '</strong>.</div>';
+          '<div>Gunakan tombol simulator di bawah untuk menguji status sebesar <strong>' + amountText + '</strong>.</div>';
       } else if (selectedMethod === 'virtual_account') {
         box.innerHTML = '<div><strong>Instruksi Virtual Account Simulasi:</strong></div>' +
           '<div>Nomor VA Simulasi: <code>' + vaCode + '</code></div>' +
@@ -232,40 +299,45 @@ export function renderCheckoutHtml(tx) {
       });
     });
 
-    async function triggerSim(status) {
+    async function triggerSim(requestedStatus) {
       const fb = document.getElementById('simFeedback');
-      const badge = document.getElementById('statusBadge');
       const buttons = document.querySelectorAll('.sim-actions button');
       buttons.forEach(b => b.disabled = true);
       fb.className = 'feedback show fb-info';
-      fb.textContent = 'Mengirim webhook simulasi ' + status + ' ke backend...';
+      fb.textContent = 'Mengirim webhook simulasi ' + requestedStatus + ' ke backend...';
 
       try {
         const res = await fetch('/checkout/' + encodeURIComponent(token) + '/simulate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ status, paymentType: selectedMethod })
+          body: JSON.stringify({ status: requestedStatus, paymentType: selectedMethod })
         });
         const data = await res.json();
-        if (!res.ok) {
+        if (!res.ok || data.ok === false) {
           fb.className = 'feedback show fb-err';
-          fb.textContent = data.message || 'Simulasi gagal diproses.';
+          fb.textContent = data.message || 'Simulasi gagal diproses oleh backend.';
           return;
         }
 
-        if (status === 'success') {
-          badge.className = 'badge st-ok';
-          badge.textContent = 'Berhasil (Terverifikasi)';
+        const actualStatus = data.status || 'pending';
+        applyBadgeForStatus(actualStatus);
+
+        if (data.ignored || data.deduplicated) {
+          fb.className = 'feedback show fb-warn';
+          fb.textContent =
+            'Webhook diterima namun ' +
+            (data.deduplicated ? 'duplikat (sudah diproses)' : 'diabaikan oleh backend') +
+            '. Status transaksi aktual: ' + actualStatus + '.';
+          return;
+        }
+
+        if (actualStatus === 'success') {
           fb.className = 'feedback show fb-ok';
           fb.textContent = 'Webhook success diterima backend (HTTP ' + data.webhookHttpStatus + '). Silakan kembali ke aplikasi.';
-        } else if (status === 'failed') {
-          badge.className = 'badge st-fail';
-          badge.textContent = 'Gagal / Kedaluwarsa';
+        } else if (actualStatus === 'failed') {
           fb.className = 'feedback show fb-err';
           fb.textContent = 'Webhook failed diterima backend (HTTP ' + data.webhookHttpStatus + '). Anda dapat melakukan bayar ulang di aplikasi.';
         } else {
-          badge.className = 'badge st-wait';
-          badge.textContent = 'Menunggu Pembayaran';
           fb.className = 'feedback show fb-info';
           fb.textContent = 'Status tetap pending (HTTP ' + data.webhookHttpStatus + '). Tagihan belum lunas.';
         }
@@ -597,15 +669,29 @@ export function createMockGatewayApp(options = {}) {
       });
 
       const webhookBody = await webhookRes.json().catch(() => ({}));
-      if (webhookRes.ok && tx.status === 'pending') {
-        tx.status = status;
+      const decision = resolveWebhookDecision({
+        requestedStatus: status,
+        currentStatus: tx.status,
+        webhookOk: webhookRes.ok,
+        webhookBody,
+      });
+
+      if (decision.accepted && tx.status === 'pending') {
+        tx.status = decision.actualStatus;
         tx.paymentType = paymentType;
+        saveState();
+      } else if (decision.ignored && decision.actualStatus && decision.actualStatus !== tx.status) {
+        tx.status = decision.actualStatus;
         saveState();
       }
 
       sendJson(res, webhookRes.ok ? 200 : 502, {
         ok: webhookRes.ok,
-        status,
+        accepted: decision.accepted,
+        ignored: decision.ignored,
+        deduplicated: decision.deduplicated,
+        requestedStatus: status,
+        status: decision.actualStatus,
         webhookHttpStatus: webhookRes.status,
         webhookResponse: webhookBody,
       });

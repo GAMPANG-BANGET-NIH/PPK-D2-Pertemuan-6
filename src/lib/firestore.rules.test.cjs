@@ -86,9 +86,9 @@ function deny(operation) {
   return assert.rejects(operation, (error) => error.code === 'permission-denied');
 }
 
-function session(id, classId = 'SI-5B', status = 'dibuka') {
+function session(id, classId = 'SI-5B', status = 'dibuka', labId = classId === 'SI-5A' ? 'lab-1' : 'lab-2') {
   return {
-    classId, scheduleId: null, title: `Sesi ${id}`, date: '2026-11-17', startTime: '08:00',
+    classId, scheduleId: null, labId, title: `Sesi ${id}`, date: '2026-11-17', startTime: '08:00',
     endTime: '09:40', status, openedAt: null, closedAt: null, createdBy: 'rina', createdAt: stamp,
   };
 }
@@ -113,26 +113,41 @@ beforeEach(async () => {
   const fixtures = {
     'classes/SI-5A': { name: 'SI-5A', createdAt: stamp },
     'classes/SI-5B': { name: 'SI-5B', createdAt: stamp },
+    'laboratories/lab-1': { name: 'Lab 1', active: true, latitude: -7.05, longitude: 110.44, radiusMeters: 150, gracePeriodMinutes: 10, lateFineAmount: 15000, createdAt: stamp },
+    'laboratories/lab-2': { name: 'Lab 2', mataKuliah: 'Basis Data', active: true, latitude: -7.05, longitude: 110.44, radiusMeters: 150, gracePeriodMinutes: 10, lateFineAmount: 20000, createdAt: stamp },
+    'laboratories/lab-other': { name: 'Lab Other', active: true, latitude: -7.05, longitude: 110.44, radiusMeters: 150, gracePeriodMinutes: 10, lateFineAmount: 10000, createdAt: stamp },
+    'laboratories/lab-1/asprak/rina': { uid: 'rina', name: 'Rina', addedBy: 'seed', createdAt: stamp },
+    'laboratories/lab-2/asprak/rina': { uid: 'rina', name: 'Rina', addedBy: 'seed', createdAt: stamp },
     'schedules/a': schedule('SI-5A'),
     'schedules/b': schedule('SI-5B'),
     'sessions/open': session('open'),
     'sessions/unopened': session('unopened', 'SI-5B', 'belum_dibuka'),
     'sessions/closed': session('closed', 'SI-5B', 'ditutup'),
     'sessions/other': session('other', 'SI-5A'),
+    'sessions/otherlab': session('otherlab', 'SI-5B', 'dibuka', 'lab-other'),
     'sessions/history': session('history', 'SI-5B', 'ditutup'),
     'sessions/review': session('review', 'SI-5B', 'belum_dibuka'),
-    'sessions/history/attendance/andi': attendance({ attendedAt: stamp }),
-    'sessions/history/attendance/dina': attendance({ uid: 'dina', name: 'Dina', attendedAt: stamp }),
-    'sessions/other/attendance/budi': attendance({ uid: 'budi', name: 'Budi', classId: 'SI-5A', attendedAt: stamp }),
+    'sessions/history/attendance/andi': attendance({ labId: 'lab-2', attendedAt: stamp }),
+    'sessions/history/attendance/dina': attendance({ uid: 'dina', name: 'Dina', labId: 'lab-2', attendedAt: stamp }),
+    'sessions/other/attendance/budi': attendance({ uid: 'budi', name: 'Budi', classId: 'SI-5A', labId: 'lab-1', attendedAt: stamp }),
+    'sessions/otherlab/attendance/andi': attendance({ labId: 'lab-other', attendedAt: stamp }),
+    'fines/history_andi': { uid: 'andi', name: 'Andi', sessionId: 'history', labId: 'lab-2', sessionTitle: 'Sesi history', amount: 20000, status: 'pending' },
+    'fines/otherlab_andi': { uid: 'andi', name: 'Andi', sessionId: 'otherlab', labId: 'lab-other', sessionTitle: 'Sesi otherlab', amount: 10000, status: 'pending' },
+    'aggregates/fines': { totalAmount: 30000, paidAmount: 0, pendingAmount: 30000, totalCount: 2, paidCount: 0, pendingCount: 2 },
     'permissions/review_andi': permission({ sessionId: 'review', sessionTitle: 'Sesi review', createdAt: stamp }),
     'permissions/other_budi': permission({ uid: 'budi', name: 'Budi', classId: 'SI-5A', sessionId: 'other', sessionTitle: 'Sesi other', createdAt: stamp }),
     'permissions/closed_andi': permission({ sessionId: 'closed', sessionTitle: 'Sesi closed', status: 'disetujui', decidedBy: 'rina', decidedAt: stamp, createdAt: stamp }),
   };
   for (const [uid, name, role, classId] of [
+    ['aslab', 'Aslab', 'aslab', null],
     ['rina', 'Rina', 'asprak', null], ['andi', 'Andi', 'praktikan', 'SI-5B'],
     ['budi', 'Budi', 'praktikan', 'SI-5A'], ['dina', 'Dina', 'praktikan', 'SI-5B'],
   ]) {
-    fixtures[`users/${uid}`] = { name, email: `${uid}@praktikum.test`, role, classId, createdAt: stamp };
+    fixtures[`users/${uid}`] = { name, email: `${uid}@praktikum.test`, role, classId, createdAt: stamp,
+      ...(role === 'aslab' ? { aslabCourses: ['Basis Data'] } : {}) };
+  }
+  for (const labId of ['lab-2', 'lab-other']) {
+    fixtures[`laboratories/${labId}/fineDaily/2026-12-02`] = { totalAmount: 20000, paidAmount: 0, pendingAmount: 20000, totalCount: 1 };
   }
   const db = client('__seed__');
   const batch = writeBatch(db);
@@ -189,6 +204,12 @@ describe('2. Praktikan menulis classes/schedules/sessions', { concurrency: false
       assert.equal((await getDocFromServer(ref)).exists(), false);
     });
   }
+  it('denies asprak session CRUD for unassigned lab', async () => {
+    const db = client('rina');
+    await deny(setDoc(doc(db, 'sessions', 'unassigned'), session('unassigned', 'SI-5B', 'belum_dibuka', 'lab-other')));
+    await deny(updateDoc(doc(db, 'sessions', 'otherlab'), { status: 'ditutup' }));
+    await deny(deleteDoc(doc(db, 'sessions', 'otherlab')));
+  });
   it('allows authenticated class reads, even without seeded profile', async () => {
     for (const uid of ['andi', 'rina', 'unseeded']) {
       assert.equal((await getDocsFromServer(collection(client(uid), 'classes'))).size, 2);
@@ -220,7 +241,7 @@ describe('3. Praktikan A membaca users B / permissions orang lain', { concurrenc
     await deny(getDocFromServer(doc(db, 'users/dina')));
     await deny(getDocFromServer(doc(db, 'users/budi')));
     await deny(getDocsFromServer(query(collection(db, 'users'), where('classId', '==', 'SI-5B'))));
-    assert.equal((await getDocsFromServer(collection(client('rina'), 'users'))).size, 4);
+    assert.equal((await getDocsFromServer(collection(client('rina'), 'users'))).size, 5);
   });
   it('allows get of absent own permission before submission', async () => {
     for (const id of ['open_andi', 'session_with_underscores_andi']) {
@@ -275,62 +296,30 @@ describe('3. Praktikan A membaca users B / permissions orang lain', { concurrenc
   });
 });
 
-describe('4. Presensi: status/kelas/uid/duplikat/immutability; sah dibuka ok', { concurrency: false }, () => {
-  it('allows real transaction with absent own attendance read and server timestamp', async () => {
-    const db = client('andi');
-    const ref = doc(db, 'sessions/open/attendance/andi');
-    await runTransaction(db, async (transaction) => {
-      assert.equal((await transaction.get(doc(db, 'sessions/open'))).data().status, 'dibuka');
-      assert.equal((await transaction.get(ref)).exists(), false);
-      transaction.set(ref, attendance());
-    });
-    assert.ok((await getDocFromServer(ref)).data().attendedAt instanceof Timestamp);
-    await deny(setDoc(ref, attendance()));
-  });
-  for (const id of ['unopened', 'closed', 'other', 'missing']) {
-    it(`denies attendance in ${id} session`, async () => {
-      await deny(setDoc(doc(client('andi'), `sessions/${id}/attendance/andi`), attendance()));
-    });
-  }
-  it('denies another doc uid and another payload uid', async () => {
-    const db = client('andi');
-    await deny(setDoc(doc(db, 'sessions/open/attendance/dina'), attendance({ uid: 'dina' })));
-    await deny(setDoc(doc(db, 'sessions/open/attendance/andi'), attendance({ uid: 'dina' })));
-  });
-  for (const [label, overrides] of [
-    ['wrong class', { classId: 'SI-5A' }], ['spoofed name', { name: 'Dina' }],
-    ['old timestamp', { attendedAt: stamp }], ['future timestamp', { attendedAt: Timestamp.fromMillis(253402300000000) }],
-    ['null timestamp', { attendedAt: null }], ['extra field', { status: 'hadir' }],
-  ]) {
-    it(`denies attendance with ${label}`, async () => {
-      await deny(setDoc(doc(client('andi'), 'sessions/open/attendance/andi'), attendance(overrides)));
-    });
-  }
-  it('denies attendance missing required field', async () => {
-    const value = attendance();
-    delete value.name;
-    await deny(setDoc(doc(client('andi'), 'sessions/open/attendance/andi'), value));
-  });
-  it('denies asprak attendance creation', async () => {
-    await deny(setDoc(doc(client('rina'), 'sessions/open/attendance/rina'), attendance({ uid: 'rina', name: 'Rina' })));
-  });
-  for (const uid of ['andi', 'rina']) {
-    it(`denies attendance update/delete by ${uid}`, async () => {
+describe('4. Presensi: hanya backend recordAttendance yang boleh menulis; read terisolasi per lab/uid', { concurrency: false }, () => {
+  it('denies direct client attendance create/update/delete for praktikan, asprak, and aslab', async () => {
+    for (const uid of ['andi', 'rina', 'aslab']) {
+      await deny(setDoc(doc(client(uid), 'sessions/open/attendance/andi'), attendance()));
+    }
+    for (const uid of ['andi', 'rina', 'aslab']) {
       const ref = doc(client(uid), 'sessions/history/attendance/andi');
       await deny(updateDoc(ref, { attendedAt: serverTimestamp() }));
       await deny(deleteDoc(ref));
-    });
-  }
-  it('allows own history get/group query and asprak recap; denies other/unfiltered queries', async () => {
+    }
+  });
+  it('allows own history get/group query and assigned-lab asprak recap; denies unassigned lab & other/unfiltered queries', async () => {
     const db = client('andi');
     await getDocFromServer(doc(db, 'sessions/history/attendance/andi'));
     await deny(getDocFromServer(doc(db, 'sessions/history/attendance/dina')));
     const own = await getDocsFromServer(query(collectionGroup(db, 'attendance'), where('uid', '==', 'andi')));
-    assert.deepEqual(own.docs.map((entry) => entry.ref.path), ['sessions/history/attendance/andi']);
+    assert.deepEqual(own.docs.map((entry) => entry.ref.path).sort(), ['sessions/history/attendance/andi', 'sessions/otherlab/attendance/andi']);
     await deny(getDocsFromServer(collectionGroup(db, 'attendance')));
     await deny(getDocsFromServer(query(collectionGroup(db, 'attendance'), where('uid', '==', 'dina'))));
     assert.equal((await getDocsFromServer(collection(client('rina'), 'sessions/history/attendance'))).size, 2);
-    assert.equal((await getDocsFromServer(collectionGroup(client('rina'), 'attendance'))).size, 3);
+    await deny(getDocsFromServer(collection(client('rina'), 'sessions/otherlab/attendance')));
+    await deny(getDocsFromServer(collectionGroup(client('rina'), 'attendance')));
+    assert.equal((await getDocsFromServer(query(collectionGroup(client('rina'), 'attendance'), where('labId', '==', 'lab-2')))).size, 2);
+    await deny(getDocsFromServer(query(collectionGroup(client('rina'), 'attendance'), where('labId', '==', 'lab-other'))));
   });
   it('recursive collectionGroup match grants neither get nor writes at unrelated attendance paths', async () => {
     const path = 'private/example/attendance/andi';
@@ -480,38 +469,66 @@ describe('6. Asprak: immutable reason/AI, final sekali; setujui/tolak pending ok
   });
 });
 
-describe('7. Users: asprak hanya classId praktikan; pindah kelas ok', { concurrency: false }, () => {
-  it('allows asprak move to existing class, immediately changes class-scoped reads, preserves own history', async () => {
+describe('7. Users & Fines/Aggregates: aslab memindahkan classId; aslab hanya baca aggregates/fines', { concurrency: false }, () => {
+  it('allows aslab move to existing class, immediately changes class-scoped reads, preserves own history, denies asprak move', async () => {
+    const aslab = client('aslab');
     const rina = client('rina');
     const andi = client('andi');
-    await updateDoc(doc(rina, 'users/andi'), { classId: 'SI-5A' });
-    assert.equal((await getDocFromServer(doc(rina, 'users/andi'))).data().classId, 'SI-5A');
+    await deny(updateDoc(doc(rina, 'users/andi'), { classId: 'SI-5A' }));
+    await updateDoc(doc(aslab, 'users/andi'), { classId: 'SI-5A' });
+    assert.equal((await getDocFromServer(doc(aslab, 'users/andi'))).data().classId, 'SI-5A');
     await deny(getDocFromServer(doc(andi, 'sessions/open')));
     await getDocFromServer(doc(andi, 'sessions/other'));
     await deny(getDocsFromServer(query(collection(andi, 'sessions'), where('classId', '==', 'SI-5B'))));
     assert.equal((await getDocsFromServer(query(collection(andi, 'sessions'), where('classId', '==', 'SI-5A')))).size, 1);
-    assert.equal((await getDocsFromServer(query(collectionGroup(andi, 'attendance'), where('uid', '==', 'andi')))).size, 1);
-    await deny(setDoc(doc(andi, 'sessions/open/attendance/andi'), attendance()));
-    await setDoc(doc(andi, 'sessions/other/attendance/andi'), attendance({ classId: 'SI-5A' }));
+    assert.equal((await getDocsFromServer(query(collectionGroup(andi, 'attendance'), where('uid', '==', 'andi')))).size, 2);
+  });
+  it('scopes fines to owner or assigned-lab asprak, denies raw fines for aslab, and grants aggregates/fines to aslab only', async () => {
+    await getDocFromServer(doc(client('andi'), 'fines/history_andi'));
+    await deny(getDocFromServer(doc(client('budi'), 'fines/history_andi')));
+    await getDocFromServer(doc(client('rina'), 'fines/history_andi'));
+    await deny(getDocFromServer(doc(client('rina'), 'fines/otherlab_andi')));
+    await deny(getDocFromServer(doc(client('aslab'), 'fines/history_andi')));
+    await deny(getDocsFromServer(collection(client('aslab'), 'fines')));
+    const aslab = client('aslab');
+    assert.equal((await getDocsFromServer(query(collection(aslab, 'laboratories'), where('mataKuliah', '==', 'Basis Data')))).size, 1);
+    assert.ok((await getDocsFromServer(query(collection(aslab, 'sessions'), where('labId', '==', 'lab-2')))).size > 0);
+    await deny(getDocsFromServer(collection(aslab, 'laboratories')));
+    await deny(getDocsFromServer(query(collection(aslab, 'sessions'), where('labId', '==', 'lab-other'))));
+    await deny(getDocsFromServer(collection(aslab, 'laboratories/lab-other/praktikan')));
+    await deny(getDocFromServer(doc(aslab, 'aggregates/fines')));
+    assert.equal((await getDocsFromServer(collection(aslab, 'laboratories/lab-2/fineDaily'))).docs[0].data().totalAmount, 20000);
+    await deny(getDocsFromServer(collection(aslab, 'laboratories/lab-other/fineDaily')));
+    await deny(updateDoc(doc(aslab, 'laboratories/lab-2/fineDaily/2026-12-02'), { totalAmount: 1 }));
+    await deny(updateDoc(doc(aslab, 'users/aslab'), { aslabCourses: ['Basis Data', 'Lain'] }));
+    await deny(getDocFromServer(doc(client('andi'), 'aggregates/fines')));
+    await deny(getDocFromServer(doc(client('rina'), 'aggregates/fines')));
+  });
+  it('allows the per-session fine query used by the assigned Asprak recap only', async () => {
+    const finesFor = (uid, sessionId) => query(collection(client(uid), 'fines'), where('sessionId', '==', sessionId));
+    const result = await getDocsFromServer(finesFor('rina', 'history'));
+    assert.deepEqual(result.docs.map((item) => item.id), ['history_andi']);
+    await deny(getDocsFromServer(finesFor('rina', 'otherlab')));
+    await deny(getDocsFromServer(finesFor('aslab', 'history')));
   });
   for (const [field, value] of Object.entries({ name: 'Changed', email: 'changed@praktikum.test', role: 'asprak', createdAt: serverTimestamp(), extra: true })) {
-    it(`denies asprak user update changing ${field}`, async () => {
-      await deny(updateDoc(doc(client('rina'), 'users/andi'), { classId: 'SI-5A', [field]: value }));
+    it(`denies aslab user update changing ${field}`, async () => {
+      await deny(updateDoc(doc(client('aslab'), 'users/andi'), { classId: 'SI-5A', [field]: value }));
     });
   }
   for (const classId of ['missing', '', null, 123]) {
     it(`denies invalid destination class ${JSON.stringify(classId)}`, async () => {
-      await deny(updateDoc(doc(client('rina'), 'users/andi'), { classId }));
+      await deny(updateDoc(doc(client('aslab'), 'users/andi'), { classId }));
     });
   }
-  it('denies asprak classId update targeting asprak', async () => {
-    await deny(updateDoc(doc(client('rina'), 'users/rina'), { classId: 'SI-5A' }));
+  it('denies aslab classId update targeting asprak', async () => {
+    await deny(updateDoc(doc(client('aslab'), 'users/rina'), { classId: 'SI-5A' }));
   });
   it('denies praktikan self class/role changes', async () => {
     await deny(updateDoc(doc(client('andi'), 'users/andi'), { classId: 'SI-5A' }));
     await deny(updateDoc(doc(client('andi'), 'users/andi'), { role: 'asprak' }));
   });
-  for (const uid of ['andi', 'rina', 'forged-asprak']) {
+  for (const uid of ['andi', 'rina', 'aslab', 'forged-asprak']) {
     it(`denies client user create/delete by ${uid}`, async () => {
       const db = client(uid);
       await deny(setDoc(doc(db, 'users/new'), { name: 'New', role: 'asprak', classId: null }));

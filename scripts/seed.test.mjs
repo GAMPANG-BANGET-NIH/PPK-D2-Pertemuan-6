@@ -3,7 +3,13 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { assertEmulatorSeedEnv, buildDemoSeedData, seedMissing } from './seed.mjs';
+import {
+  assertEmulatorSeedEnv,
+  buildDemoSeedData,
+  LOCAL_DEMO_ROLE_PASSWORDS,
+  resolveDemoRolePasswords,
+  seedMissing,
+} from './seed.mjs';
 import { ensureDemoLocalEnv } from './setup-demo.mjs';
 
 test('assertEmulatorSeedEnv stops seed when emulator env is absent or non-local', () => {
@@ -53,12 +59,28 @@ test('rerun preserves existing records and creates no duplicates', async () => {
   assert.equal(docs.get('users/uid-1').role, 'aslab');
 });
 
-test('buildDemoSeedData includes aslab, asprak, praktikan, labs, and fine seed', () => {
-  const demo = buildDemoSeedData('DemoPass-123456');
+test('buildDemoSeedData includes aslab, asprak, praktikan, labs, and fine seed with role demo passwords', () => {
+  const rolePasswords = resolveDemoRolePasswords({});
+  assert.deepEqual(rolePasswords, {
+    praktikan: 'kampuspraktikan1',
+    asprak: 'kampusasprak1',
+    aslab: 'kampusaslab1',
+  });
+  for (const pwd of Object.values(LOCAL_DEMO_ROLE_PASSWORDS)) {
+    assert.ok(pwd.length >= 12);
+  }
+
+  const demo = buildDemoSeedData(rolePasswords);
   const roles = new Set(demo.accounts.map((a) => a.role));
   assert.deepEqual(roles, new Set(['aslab', 'asprak', 'praktikan']));
+  assert.equal(demo.accounts.find((a) => a.role === 'aslab')?.password, 'kampusaslab1');
+  assert.equal(demo.accounts.find((a) => a.role === 'asprak')?.password, 'kampusasprak1');
+  for (const acc of demo.accounts.filter((a) => a.role === 'praktikan')) {
+    assert.equal(acc.password, 'kampuspraktikan1');
+  }
   assert.ok(demo.laboratories.length >= 2);
   assert.ok(demo.fines.length >= 1);
+  assert.equal(demo.fines[0].labId, 'lab-2');
 });
 
 test('ensureDemoLocalEnv creates cryptographic local secrets without overwriting existing online keys', () => {
@@ -74,6 +96,10 @@ test('ensureDemoLocalEnv creates cryptographic local secrets without overwriting
     const clientEnv = readFileSync(join(dir, '.env.local'), 'utf8');
     assert.ok(clientEnv.includes('EXPO_PUBLIC_FIREBASE_PROJECT_ID=existing-online'));
     assert.ok(clientEnv.includes('EXPO_PUBLIC_USE_FIREBASE_EMULATOR=true'));
+    const demoEnv = readFileSync(join(dir, '.env.demo'), 'utf8');
+    assert.ok(demoEnv.includes('DEMO_PASSWORD_PRAKTIKAN=kampuspraktikan1'));
+    assert.ok(demoEnv.includes('DEMO_PASSWORD_ASPRAK=kampusasprak1'));
+    assert.ok(demoEnv.includes('DEMO_PASSWORD_ASLAB=kampusaslab1'));
     const fnEnv = readFileSync(join(dir, 'functions', '.env'), 'utf8');
     assert.match(fnEnv, /MOCK_GATEWAY_SECRET=[a-f0-9]{64}/);
     assert.match(fnEnv, /MOCK_WEBHOOK_SECRET=[a-f0-9]{64}/);

@@ -2,17 +2,27 @@ import crypto from 'node:crypto';
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { setGlobalOptions } from 'firebase-functions/v2';
-import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/firestore';
+import {
+  onDocumentCreated,
+  onDocumentUpdated,
+  onDocumentWritten,
+} from 'firebase-functions/v2/firestore';
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 
+import { recomputeFinesAggregate, recordTrustedAttendance, refreshLabFineDay } from './attendance';
 import {
   buildPushMessage,
   evaluateAttendanceLateness,
   isAllowedPaymentTransition,
-  isLocalSimulatorUrl,
-  mapMockGatewayStatus,
-  verifyMockWebhookSignature,
 } from './helpers';
+import {
+  buildWorkflowPushMessage,
+  hasScheduleChanged,
+  resolveTargetedClassRecipients,
+  sendTargetedGroupPush,
+  sendUserPush as sendTargetedUserPush,
+} from './notifications';
+import { isXenditTestCheckout, parseXenditSessionEvent, readXenditTestSession, requestXenditTestSession, verifyXenditCallbackToken } from './xendit';
 
 initializeApp();
 const db = getFirestore();
@@ -21,64 +31,6 @@ setGlobalOptions({ region: 'asia-southeast2' });
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function getPushApiEndpoint(): string {
-  const custom = process.env.MOCK_PUSH_ENDPOINT?.trim();
-  if (custom && process.env.FUNCTIONS_EMULATOR === 'true' && isLocalSimulatorUrl(custom)) {
-    return custom;
-  }
-  return 'https://exp.host/--/api/v2/push/send';
-}
-
-async function sendUserPush(
-  uid: string,
-  payload: { title: string; body: string; data: Record<string, string> },
-): Promise<void> {
-  try {
-    const tokenSnap = await db.collection('users').doc(uid).collection('pushTokens').get();
-    if (tokenSnap.empty) return;
-
-    const validDocs = tokenSnap.docs.filter((docSnap) => {
-      const token = docSnap.data().token;
-      return typeof token === 'string' && (token.startsWith('ExponentPushToken') || token.length > 20);
-    });
-    if (validDocs.length === 0) return;
-
-    const messages = validDocs.map((docSnap) => ({
-      to: docSnap.data().token as string,
-      sound: 'default',
-      title: payload.title,
-      body: payload.body,
-      data: { ...payload.data, targetUid: uid },
-    }));
-
-    const response = await fetch(getPushApiEndpoint(), {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Accept-encoding': 'gzip, deflate',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(messages),
-    });
-
-    if (!response.ok) return;
-    const body = (await response.json()) as {
-      data?: Array<{ status?: string; details?: { error?: string } }>;
-    };
-    if (Array.isArray(body.data)) {
-      await Promise.all(
-        body.data.map(async (ticket, index) => {
-          if (ticket?.status === 'error' && ticket.details?.error === 'DeviceNotRegistered') {
-            await validDocs[index].ref.delete().catch(() => undefined);
-          }
-        }),
-      );
-    }
-  } catch {
-    // Kegagalan push tidak boleh menggagalkan transaksi denda/pembayaran.
-  }
 }
 
 function resolveAttendedAtMs(attendedAt: unknown): number {
@@ -110,6 +62,14 @@ function toExpiresAtMs(value: unknown): number {
   return 0;
 }
 
+export const recordAttendance = onCall(async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) {
+    throw new HttpsError('unauthenticated', 'Autentikasi diperlukan.');
+  }
+  return await recordTrustedAttendance(db, uid, request.data);
+});
+
 export const onAttendanceCreated = onDocumentCreated(
   'sessions/{sessionId}/attendance/{uid}',
   async (event) => {
@@ -134,7 +94,12 @@ export const onAttendanceCreated = onDocumentCreated(
     const sessionStartTime = typeof sessionData.startTime === 'string' ? sessionData.startTime : null;
 
     let lateness: { onTime: boolean; lateMinutes: number };
-    if (sessionDate && sessionStartTime) {
+    if (typeof data.onTime === 'boolean' && typeof data.lateMinutes === 'number') {
+      lateness = {
+        onTime: data.onTime,
+        lateMinutes: data.onTime ? 0 : Math.max(1, Math.round(data.lateMinutes)),
+      };
+    } else if (sessionDate && sessionStartTime) {
       lateness = evaluateAttendanceLateness({
         attendedAtMs: resolveAttendedAtMs(data.attendedAt),
         sessionDate,
@@ -191,6 +156,7 @@ export const onAttendanceCreated = onDocumentCreated(
         uid,
         name: studentName,
         sessionId,
+        ...(labId ? { labId } : {}),
         sessionTitle,
         attendancePath: `sessions/${sessionId}/attendance/${uid}`,
         amount: lateFineAmount,
@@ -205,35 +171,150 @@ export const onAttendanceCreated = onDocumentCreated(
     });
 
     if (created) {
-      await sendUserPush(uid, buildPushMessage('fine.created', sessionTitle, lateFineAmount, fineId));
+      await recomputeFinesAggregate(db).catch(() => undefined);
+      await sendTargetedUserPush(
+        db,
+        uid,
+        buildPushMessage('fine.created', sessionTitle, lateFineAmount, fineId),
+        `fine_created_${fineId}`,
+      );
     }
   },
 );
+
+export const onFineWritten = onDocumentWritten('fines/{fineId}', async (event) => {
+  const before = event.data?.before.data();
+  const after = event.data?.after.data();
+  if (before && after && before.labId === after.labId && before.amount === after.amount &&
+    before.status === after.status && before.createdAt?.isEqual?.(after.createdAt)) return;
+  const buckets = new Map<string, { labId: string; date: Date }>();
+  for (const fine of [before, after]) {
+    if (typeof fine?.labId !== 'string' || !fine.labId || !(fine.createdAt instanceof Timestamp)) continue;
+    const date = fine.createdAt.toDate();
+    buckets.set(JSON.stringify([fine.labId, new Date(date.getTime() + 7 * 3600_000).toISOString().slice(0, 10)]), { labId: fine.labId, date });
+  }
+  await Promise.all([...buckets.values()].map(({ labId, date }) => refreshLabFineDay(db, labId, date)));
+});
+
+export const onSessionUpdated = onDocumentUpdated('sessions/{sessionId}', async (event) => {
+  const before = event.data?.before.data();
+  const after = event.data?.after.data();
+  if (!before || !after) return;
+
+  if (before.status === 'dibuka' || after.status !== 'dibuka') {
+    return;
+  }
+
+  const sessionId = event.params.sessionId;
+  const classId = typeof after.classId === 'string' ? after.classId : '';
+  const labId = typeof after.labId === 'string' ? after.labId : null;
+  const sessionTitle =
+    typeof after.title === 'string' && after.title.trim() ? after.title.trim() : 'Sesi Praktikum';
+
+  let labName: string | undefined;
+  if (labId) {
+    const labSnap = await db.collection('laboratories').doc(labId).get();
+    const rawName = labSnap.exists ? labSnap.data()?.name : undefined;
+    if (typeof rawName === 'string' && rawName.trim()) {
+      labName = rawName.trim();
+    }
+  }
+
+  const recipients = await resolveTargetedClassRecipients(db, classId, labId);
+  await sendTargetedGroupPush(
+    db,
+    recipients,
+    buildWorkflowPushMessage({
+      type: 'session_opened',
+      sessionId,
+      sessionTitle,
+      classId,
+      labName,
+    }),
+    `session_opened_${sessionId}`,
+  );
+});
+
+export const onScheduleUpdated = onDocumentUpdated('schedules/{scheduleId}', async (event) => {
+  const before = event.data?.before.data() as Record<string, unknown> | undefined;
+  const after = event.data?.after.data() as Record<string, unknown> | undefined;
+  if (!before || !after) return;
+
+  if (!hasScheduleChanged(before, after)) {
+    return;
+  }
+
+  const scheduleId = event.params.scheduleId;
+  const classId = typeof after.classId === 'string' ? after.classId : '';
+  const labId = typeof after.labId === 'string' ? after.labId : null;
+  const course =
+    typeof after.course === 'string' && after.course.trim() ? after.course.trim() : 'Praktikum';
+
+  const recipients = await resolveTargetedClassRecipients(db, classId, labId);
+  await sendTargetedGroupPush(
+    db,
+    recipients,
+    buildWorkflowPushMessage({
+      type: 'schedule_changed',
+      scheduleId,
+      course,
+      classId,
+    }),
+    `schedule_changed_${event.id}`,
+  );
+});
 
 export const onPermissionUpdated = onDocumentUpdated('permissions/{permissionId}', async (event) => {
   const before = event.data?.before.data();
   const after = event.data?.after.data();
   if (!before || !after) return;
-  if (before.status === 'disetujui' || after.status !== 'disetujui') return;
 
   const sessionId = typeof after.sessionId === 'string' ? after.sessionId : '';
   const uid = typeof after.uid === 'string' ? after.uid : '';
-  if (!sessionId || !uid) return;
+  const sessionTitle =
+    typeof after.sessionTitle === 'string' && after.sessionTitle.trim()
+      ? after.sessionTitle.trim()
+      : 'Sesi Praktikum';
 
-  const fineRef = db.collection('fines').doc(`${sessionId}_${uid}`);
-  await db.runTransaction(async (tx) => {
-    const fineSnap = await tx.get(fineRef);
-    if (!fineSnap.exists) return;
-    const fineData = fineSnap.data();
-    if (fineData?.status !== 'pending' && fineData?.status !== 'failed') return;
-    tx.update(fineRef, {
-      status: 'dibatalkan',
-      canceledReason: 'Izin disetujui oleh Asprak',
-      activeOrderId: null,
-      paymentLock: null,
-      updatedAt: FieldValue.serverTimestamp(),
+  if (before.status !== 'disetujui' && after.status === 'disetujui' && sessionId && uid) {
+    const fineRef = db.collection('fines').doc(`${sessionId}_${uid}`);
+    const canceled = await db.runTransaction(async (tx) => {
+      const fineSnap = await tx.get(fineRef);
+      if (!fineSnap.exists) return false;
+      const fineData = fineSnap.data();
+      if (fineData?.status !== 'pending' && fineData?.status !== 'failed') return false;
+      tx.update(fineRef, {
+        status: 'dibatalkan',
+        canceledReason: 'Izin disetujui oleh Asprak',
+        activeOrderId: null,
+        paymentLock: null,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      return true;
     });
-  });
+    if (canceled) {
+      await recomputeFinesAggregate(db).catch(() => undefined);
+    }
+  }
+
+  if (
+    before.status === 'menunggu' &&
+    (after.status === 'disetujui' || after.status === 'ditolak') &&
+    uid
+  ) {
+    const permissionId = event.params.permissionId;
+    await sendTargetedUserPush(
+      db,
+      uid,
+      buildWorkflowPushMessage({
+        type: 'permission_decided',
+        permissionId,
+        sessionTitle,
+        status: after.status,
+      }),
+      `permission_decided_${permissionId}_${after.status}`,
+    );
+  }
 });
 
 export const createPayment = onCall(async (request) => {
@@ -248,31 +329,18 @@ export const createPayment = onCall(async (request) => {
   }
 
   const isEmulator = process.env.FUNCTIONS_EMULATOR === 'true';
-  const simulatorEnabled = process.env.MOCK_PAYMENT_SIMULATOR_ENABLED === 'true';
-  const gatewayUrl = process.env.MOCK_GATEWAY_URL?.trim() ?? '';
-  const gatewayPublicUrl = process.env.MOCK_GATEWAY_PUBLIC_URL?.trim() || gatewayUrl;
-  const gatewaySecret = process.env.MOCK_GATEWAY_SECRET?.trim() ?? '';
-
-  if (!isEmulator || !simulatorEnabled || !isLocalSimulatorUrl(gatewayUrl) || !gatewaySecret) {
-    throw new HttpsError(
-      'failed-precondition',
-      'Mock Payment Gateway hanya aktif pada lingkungan emulator lokal dengan konfigurasi lengkap.',
-    );
+  const xenditKey = process.env.XENDIT_TEST_SECRET_KEY?.trim() ?? '';
+  if (!isEmulator || !/^xnd_development_\S+$/.test(xenditKey)) {
+    throw new HttpsError('failed-precondition', 'Konfigurasi Xendit Test Mode belum lengkap.', {
+      reason: 'xendit-test-mode-not-configured',
+    });
   }
 
   const fineRef = db.collection('fines').doc(fineId);
   let claimedOrderId: string | null = null;
-  let fineMeta: {
-    amount: number;
-    sessionId: string;
-    sessionTitle: string;
-    studentName: string;
-  } | null = null;
-  const ignoreOrderIds = new Set<string>();
+  let amount = 0;
 
   for (let attempt = 0; attempt < 15; attempt++) {
-    let candidateReuse: { orderId: string; token: string; redirectUrl: string } | null = null;
-
     const txResult = await db.runTransaction(async (tx) => {
       const fineSnap = await tx.get(fineRef);
       if (!fineSnap.exists) {
@@ -300,23 +368,15 @@ export const createPayment = onCall(async (request) => {
         const activeSnap = await tx.get(activeRef);
         if (activeSnap.exists) {
           const active = activeSnap.data() ?? {};
-          const activeExpiresMs = toExpiresAtMs(active.expiresAt);
-          const sessionLost = ignoreOrderIds.has(activeOrderId);
-          if (!sessionLost && active.status === 'pending' && activeExpiresMs > nowMs) {
-            if (typeof active.checkoutToken === 'string' && typeof active.redirectUrl === 'string') {
-              return {
-                kind: 'candidate_reuse' as const,
-                orderId: activeOrderId,
-                token: active.checkoutToken,
-                redirectUrl: active.redirectUrl,
-              };
+          if (active.status === 'pending') {
+            if (active.provider === 'xendit') {
+              if (typeof active.checkoutToken !== 'string' || typeof active.redirectUrl !== 'string' ||
+                  !isXenditTestCheckout(active.redirectUrl) || toExpiresAtMs(active.expiresAt) <= nowMs) {
+                throw new HttpsError('unavailable', 'Menunggu konfirmasi sesi dari Xendit.');
+              }
+              return { kind: 'reused_xendit' as const, token: active.checkoutToken, redirectUrl: active.redirectUrl };
             }
-          } else if (active.status === 'pending' && (sessionLost || activeExpiresMs <= nowMs)) {
-            tx.update(activeRef, {
-              status: 'failed',
-              failureReason: sessionLost ? 'gateway_session_lost' : 'expired',
-              updatedAt: FieldValue.serverTimestamp(),
-            });
+            tx.update(activeRef, { status: 'failed', failureReason: 'legacy_provider_retired', updatedAt: FieldValue.serverTimestamp() });
             clearedExpiredActive = true;
           }
         } else {
@@ -329,7 +389,7 @@ export const createPayment = onCall(async (request) => {
         return { kind: 'wait' as const };
       }
 
-      const orderId = `MOCK-${fineId}-${nowMs}-${crypto.randomBytes(3).toString('hex')}`.slice(0, 64);
+      const orderId = `XDT-${crypto.randomUUID()}`;
       tx.update(fineRef, {
         ...(clearedExpiredActive ? { activeOrderId: null } : {}),
         paymentLock: { orderId, untilMs: nowMs + 15_000 },
@@ -339,33 +399,11 @@ export const createPayment = onCall(async (request) => {
         kind: 'claimed' as const,
         orderId,
         amount,
-        sessionId: String(fine.sessionId ?? ''),
-        sessionTitle: String(fine.sessionTitle ?? 'Denda Keterlambatan'),
-        studentName: String(fine.name ?? 'Praktikan'),
       };
     });
 
-    if (txResult.kind === 'candidate_reuse') {
-      candidateReuse = {
-        orderId: txResult.orderId,
-        token: txResult.token,
-        redirectUrl: txResult.redirectUrl,
-      };
-      try {
-        const checkRes = await fetch(`${gatewayUrl}/api/transactions/${encodeURIComponent(candidateReuse.token)}`, {
-          headers: { 'X-Gateway-Secret': gatewaySecret },
-        });
-        if (checkRes.ok) {
-          const info = (await checkRes.json()) as { exists?: boolean; expired?: boolean; status?: string };
-          if (info.exists && !info.expired && info.status === 'pending') {
-            return { token: candidateReuse.token, redirectUrl: candidateReuse.redirectUrl };
-          }
-        }
-        ignoreOrderIds.add(candidateReuse.orderId);
-        continue;
-      } catch {
-        throw new HttpsError('unavailable', 'Mock Payment Gateway tidak dapat dijangkau.');
-      }
+    if (txResult.kind === 'reused_xendit') {
+      return { token: txResult.token, redirectUrl: txResult.redirectUrl };
     }
     if (txResult.kind === 'wait') {
       await sleep(150);
@@ -373,70 +411,16 @@ export const createPayment = onCall(async (request) => {
     }
 
     claimedOrderId = txResult.orderId;
-    fineMeta = {
-      amount: txResult.amount,
-      sessionId: txResult.sessionId,
-      sessionTitle: txResult.sessionTitle,
-      studentName: txResult.studentName,
-    };
+    amount = txResult.amount;
     break;
   }
 
-  if (!claimedOrderId || !fineMeta) {
+  if (!claimedOrderId) {
     throw new HttpsError('aborted', 'Permintaan pembayaran bersamaan sedang diproses. Coba sesaat lagi.');
   }
 
   try {
-    const sessionSnap = fineMeta.sessionId
-      ? await db.collection('sessions').doc(fineMeta.sessionId).get()
-      : null;
-    const sessionData = sessionSnap?.exists ? sessionSnap.data() ?? {} : {};
-
-    const projectId = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || 'demo-praktikum';
-    const region = process.env.FUNCTIONS_REGION || 'asia-southeast2';
-    const webhookBase = process.env.MOCK_WEBHOOK_BASE_URL?.trim() || 'http://127.0.0.1:5001';
-    const webhookUrl = `${webhookBase}/${projectId}/${region}/mockPaymentWebhook`;
-    const ttlSecondsRaw = Number(process.env.MOCK_CHECKOUT_TTL_SECONDS ?? 900);
-    const ttlSeconds = Number.isFinite(ttlSecondsRaw) && ttlSecondsRaw > 0 ? ttlSecondsRaw : 900;
-
-    const gatewayResponse = await fetch(`${gatewayUrl}/api/transactions`, {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        'X-Gateway-Secret': gatewaySecret,
-      },
-      body: JSON.stringify({
-        orderId: claimedOrderId,
-        fineId,
-        amount: fineMeta.amount,
-        sessionTitle: fineMeta.sessionTitle,
-        classId: typeof sessionData.classId === 'string' ? sessionData.classId : '',
-        sessionDate: typeof sessionData.date === 'string' ? sessionData.date : '',
-        sessionTime:
-          typeof sessionData.startTime === 'string' && typeof sessionData.endTime === 'string'
-            ? `${sessionData.startTime}–${sessionData.endTime}`
-            : '',
-        studentName: fineMeta.studentName,
-        ttlSeconds,
-        publicBaseUrl: gatewayPublicUrl,
-        webhookUrl,
-      }),
-    });
-
-    if (!gatewayResponse.ok) {
-      throw new HttpsError('unavailable', 'Gagal membuat transaksi ke Mock Payment Gateway.');
-    }
-
-    const gwData = (await gatewayResponse.json()) as {
-      token?: string;
-      checkoutUrl?: string;
-      expiresAt?: number;
-    };
-
-    if (!gwData.token || !gwData.checkoutUrl || typeof gwData.expiresAt !== 'number') {
-      throw new HttpsError('internal', 'Respon Mock Payment Gateway tidak lengkap.');
-    }
+    const gwData = await requestXenditTestSession(xenditKey, claimedOrderId, amount);
 
     const paymentRef = db.collection('payments').doc(claimedOrderId);
     const expiresTimestamp = Timestamp.fromMillis(gwData.expiresAt);
@@ -455,10 +439,11 @@ export const createPayment = onCall(async (request) => {
         fineId,
         uid,
         orderId: claimedOrderId,
-        amount: fineMeta.amount,
+        amount,
         status: 'pending',
         paymentType: null,
         transactionTime: null,
+        provider: 'xendit',
         checkoutToken: gwData.token,
         redirectUrl: gwData.checkoutUrl,
         expiresAt: expiresTimestamp,
@@ -490,54 +475,69 @@ export const createPayment = onCall(async (request) => {
     if (err instanceof HttpsError) {
       throw err;
     }
-    throw new HttpsError('unavailable', 'Gagal menghubungi Mock Payment Gateway.');
+    throw new HttpsError('unavailable', 'Gagal membuat sesi checkout Xendit Test Mode.');
   }
 });
 
-export const mockPaymentWebhook = onRequest(async (req, res) => {
+export const xenditPaymentWebhook = onRequest(async (req, res) => {
   if (req.method !== 'POST') {
     res.status(405).json({ ok: false, message: 'Method Not Allowed' });
     return;
   }
 
-  const webhookSecret = process.env.MOCK_WEBHOOK_SECRET?.trim() ?? '';
-  const rawBody =
-    req.rawBody && req.rawBody.length > 0
-      ? req.rawBody.toString('utf8')
-      : JSON.stringify(req.body ?? {});
-  const signatureHeader = req.get('x-mock-signature') ?? '';
-
-  if (
-    !verifyMockWebhookSignature({
-      rawPayload: rawBody,
-      signatureHeader,
-      secret: webhookSecret,
-    })
-  ) {
+  const authentic = process.env.FUNCTIONS_EMULATOR === 'true' &&
+    verifyXenditCallbackToken(process.env.XENDIT_WEBHOOK_TOKEN?.trim() ?? '', req.get('x-callback-token') ?? '');
+  if (!authentic) {
     res.status(403).json({ ok: false, message: 'Invalid signature' });
     return;
   }
 
-  const body = (req.body ?? {}) as Record<string, unknown>;
-  const eventId = typeof body.eventId === 'string' ? body.eventId.trim() : '';
-  const orderId = typeof body.orderId === 'string' ? body.orderId.trim() : '';
-  const grossAmountRaw =
-    typeof body.grossAmount === 'number'
-      ? body.grossAmount
-      : typeof body.grossAmount === 'string'
-        ? Number(body.grossAmount)
-        : NaN;
-  const transactionStatus =
-    typeof body.transactionStatus === 'string' ? body.transactionStatus : '';
-  const paymentType = typeof body.paymentType === 'string' ? body.paymentType : null;
-  const transactionTimeRaw =
-    typeof body.transactionTime === 'string' ? body.transactionTime : null;
-
-  const mapped = mapMockGatewayStatus(transactionStatus);
-  if (!orderId || !mapped || !Number.isFinite(grossAmountRaw) || grossAmountRaw <= 0) {
-    res.status(400).json({ ok: false, message: 'Payload webhook tidak valid.' });
+  const xenditEvent = parseXenditSessionEvent(req.body);
+  if (!xenditEvent) {
+    res.status(400).json({ ok: false, message: 'Payload Xendit tidak valid.' });
     return;
   }
+  const outcome = await applyXenditStatus(xenditEvent);
+  res.status(outcome.status).json(outcome.body);
+});
+
+export const checkPaymentStatus = onCall(async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Autentikasi diperlukan.');
+  const key = process.env.XENDIT_TEST_SECRET_KEY?.trim() ?? '';
+  if (process.env.FUNCTIONS_EMULATOR !== 'true' || !/^xnd_development_\S+$/.test(key)) {
+    throw new HttpsError('failed-precondition', 'Xendit Test Mode tidak tersedia.');
+  }
+  const fineId = request.data?.fineId;
+  if (typeof fineId !== 'string' || !/^[^/]{1,500}$/.test(fineId) || fineId === '.' || fineId === '..') {
+    throw new HttpsError('invalid-argument', 'ID tagihan tidak valid.');
+  }
+  const fineRef = db.collection('fines').doc(fineId);
+  const fine = (await fineRef.get()).data();
+  if (!fine || fine.uid !== uid) throw new HttpsError('permission-denied', 'Tagihan tidak dapat diakses.');
+  if (fine.status === 'paid' || fine.status === 'dibatalkan') return { status: fine.status };
+  const orderId = fine.activeOrderId;
+  if (typeof orderId !== 'string' || !/^XDT-[a-f0-9-]{36}$/.test(orderId)) return { status: 'no-session' };
+  const payment = (await db.collection('payments').doc(orderId).get()).data();
+  if (!payment || payment.fineId !== fineId || payment.uid !== uid || payment.provider !== 'xendit' ||
+      typeof payment.checkoutToken !== 'string' || !Number.isSafeInteger(payment.amount) || payment.amount <= 0) {
+    throw new HttpsError('failed-precondition', 'Sesi pembayaran tidak cocok.');
+  }
+  const event = await readXenditTestSession(key, payment.checkoutToken, orderId, payment.amount).catch(() => {
+    throw new HttpsError('unavailable', 'Status belum bisa diverifikasi dari Xendit. Coba lagi.');
+  });
+  if (!event) return { status: 'pending' };
+  const outcome = await applyXenditStatus(event);
+  if (outcome.status !== 200) throw new HttpsError('failed-precondition', 'Status pembayaran tidak cocok.');
+  return { status: (await fineRef.get()).get('status') };
+});
+
+async function applyXenditStatus(xenditEvent: NonNullable<ReturnType<typeof parseXenditSessionEvent>>) {
+  const { orderId, amount: grossAmountRaw, created: transactionTimeRaw, success } = xenditEvent;
+  const eventId = `${xenditEvent.sessionId}:${success ? 'completed' : 'expired'}`;
+  const mapped = success
+    ? { paymentStatus: 'success' as const, fineStatus: 'paid' }
+    : { paymentStatus: 'failed' as const, fineStatus: 'failed' };
 
   const paymentRef = db.collection('payments').doc(orderId);
   const parsedTxTime = transactionTimeRaw ? new Date(transactionTimeRaw) : null;
@@ -560,6 +560,9 @@ export const mockPaymentWebhook = onRequest(async (req, res) => {
     }
 
     const paymentData = paymentSnap.data() ?? {};
+    if (paymentData.provider !== 'xendit' || paymentData.checkoutToken !== xenditEvent.sessionId) {
+      return { status: 400, body: { ok: false, message: 'Sesi pembayaran tidak cocok.' } };
+    }
     const expectedAmount =
       typeof paymentData.amount === 'number' ? Math.round(paymentData.amount) : 0;
     if (Math.round(grossAmountRaw) !== expectedAmount) {
@@ -570,7 +573,7 @@ export const mockPaymentWebhook = onRequest(async (req, res) => {
       ? (paymentData.processedEventIds as unknown[])
       : [];
     if (eventId && processedEvents.includes(eventId)) {
-      return { status: 200, body: { ok: true, deduplicated: true } };
+      return { status: 200, body: { ok: true, deduplicated: true, status: paymentData.status } };
     }
 
     if (!isAllowedPaymentTransition(paymentData.status, mapped.paymentStatus)) {
@@ -584,7 +587,7 @@ export const mockPaymentWebhook = onRequest(async (req, res) => {
 
     tx.update(paymentRef, {
       status: mapped.paymentStatus,
-      paymentType,
+      paymentType: 'xendit',
       transactionTime: txTimestamp,
       ...(eventId ? { processedEventIds: FieldValue.arrayUnion(eventId) } : {}),
       updatedAt: FieldValue.serverTimestamp(),
@@ -593,7 +596,8 @@ export const mockPaymentWebhook = onRequest(async (req, res) => {
     const fineWasCanceled = fineData.status === 'dibatalkan';
     const fineAlreadyPaid = fineData.status === 'paid';
 
-    if (fineSnap?.exists && !fineWasCanceled && !fineAlreadyPaid) {
+    if (fineSnap?.exists && fineData.uid === paymentData.uid && Math.round(fineData.amount) === expectedAmount &&
+        fineData.activeOrderId === orderId && !fineWasCanceled && !fineAlreadyPaid) {
       tx.update(fineRef, {
         status: mapped.fineStatus,
         ...(mapped.fineStatus !== 'pending' && fineData.activeOrderId === orderId
@@ -618,6 +622,10 @@ export const mockPaymentWebhook = onRequest(async (req, res) => {
     return { status: 200, body: { ok: true, status: mapped.paymentStatus } };
   });
 
+  if (outcome.status === 200 && !('ignored' in outcome.body) && !('deduplicated' in outcome.body)) {
+    await recomputeFinesAggregate(db).catch(() => undefined);
+  }
+
   if (notifyTarget) {
     const target = notifyTarget as {
       uid: string;
@@ -626,12 +634,14 @@ export const mockPaymentWebhook = onRequest(async (req, res) => {
       event: 'payment.success' | 'payment.failed';
     };
     if (target.uid) {
-      await sendUserPush(
+      await sendTargetedUserPush(
+        db,
         target.uid,
         buildPushMessage(target.event, target.sessionTitle, target.amount, orderId),
-      );
+        `payment_${target.event}_${orderId}`,
+      ).catch(() => undefined);
     }
   }
 
-  res.status(outcome.status).json(outcome.body);
-});
+  return outcome;
+}

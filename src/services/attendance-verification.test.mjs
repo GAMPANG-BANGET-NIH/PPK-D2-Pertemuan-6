@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import ts from 'typescript';
 
-function loadAttendanceVerification() {
+function loadAttendanceVerification(callableImpl) {
   const source = readFileSync(new URL('./attendance-verification.ts', import.meta.url), 'utf8');
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: {
@@ -12,17 +12,32 @@ function loadAttendanceVerification() {
       esModuleInterop: true,
     },
   });
+  const errorsSource = readFileSync(new URL('../utils/errors.ts', import.meta.url), 'utf8');
+  const errorsCode = ts.transpileModule(errorsSource, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+      esModuleInterop: true,
+    },
+  }).outputText;
+  const errorsMod = { exports: {} };
+  new Function('exports', 'require', 'module', errorsCode)(errorsMod.exports, () => ({}), errorsMod);
+
   const mod = { exports: {} };
   const fn = new Function('exports', 'require', 'module', outputText);
   fn(mod.exports, (id) => {
     if (id === '../lib/firebase') {
-      return { db: {} };
+      return { functions: {} };
     }
-    if (id === 'firebase/firestore') {
+    if (id === '../utils/errors') {
+      return errorsMod.exports;
+    }
+    if (id === 'firebase/functions') {
       return {
-        doc: () => ({}),
-        runTransaction: async () => {},
-        serverTimestamp: () => new Date(),
+        httpsCallable: (_fns, name) => {
+          assert.equal(name, 'recordAttendance');
+          return callableImpl ?? (async () => ({ data: { success: true, distanceMeters: 12, message: 'OK' } }));
+        },
       };
     }
     throw new Error(`Unexpected require: ${id}`);
@@ -89,4 +104,42 @@ test('validateGeolocation rejects when GPS accuracy is too low', () => {
   assert.equal(result.valid, false);
   assert.equal(result.reason, 'accuracy_too_low');
   assert.match(result.message, /terlalu rendah/i);
+});
+
+test('verifyAndRecordAttendance calls backend recordAttendance callable and rejects invalid role/class', async () => {
+  const captured = [];
+  const { verifyAndRecordAttendance } = loadAttendanceVerification(async (payload) => {
+    captured.push(payload);
+    return {
+      data: {
+        success: true,
+        distanceMeters: 24,
+        message: 'Presensi berbasis lokasi berhasil dicatat.',
+        onTime: true,
+        lateMinutes: 0,
+      },
+    };
+  });
+
+  await assert.rejects(
+    () =>
+      verifyAndRecordAttendance(
+        { uid: 'u1', name: 'Rina', email: 'r@t.test', role: 'asprak', classId: null },
+        's1',
+        { latitude: -7.05, longitude: 110.44, accuracy: 10 },
+      ),
+    /Hanya praktikan/i,
+  );
+
+  const res = await verifyAndRecordAttendance(
+    { uid: 'u2', name: 'Andi', email: 'a@t.test', role: 'praktikan', classId: 'SI-5B' },
+    ' s2 ',
+    { latitude: -7.052, longitude: 110.4402, accuracy: 12 },
+  );
+
+  assert.equal(res.success, true);
+  assert.equal(res.distanceMeters, 24);
+  assert.deepEqual(captured, [
+    { sessionId: 's2', latitude: -7.052, longitude: 110.4402, accuracy: 12 },
+  ]);
 });

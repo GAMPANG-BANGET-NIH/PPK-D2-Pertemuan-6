@@ -16,17 +16,22 @@ function transpileTs(url) {
 
 function loadAttendanceVerification() {
   const code = transpileTs(new URL('./attendance-verification.ts', import.meta.url));
+  const errorsCode = transpileTs(new URL('../utils/errors.ts', import.meta.url));
+  const errorsMod = { exports: {} };
+  new Function('exports', 'require', 'module', errorsCode)(errorsMod.exports, () => ({}), errorsMod);
+
   const mod = { exports: {} };
   const fn = new Function('exports', 'require', 'module', code);
   fn(
     mod.exports,
     (id) => {
-      if (id === '../lib/firebase') return { db: {} };
-      if (id === 'firebase/firestore') {
+      if (id === '../lib/firebase') return { functions: {} };
+      if (id === '../utils/errors') return errorsMod.exports;
+      if (id === 'firebase/functions') {
         return {
-          doc: () => ({}),
-          runTransaction: async () => {},
-          serverTimestamp: () => new Date(),
+          httpsCallable: () => async () => ({
+            data: { success: true, distanceMeters: 0, message: 'OK' },
+          }),
         };
       }
       throw new Error(`Unexpected require in attendance-verification: ${id}`);

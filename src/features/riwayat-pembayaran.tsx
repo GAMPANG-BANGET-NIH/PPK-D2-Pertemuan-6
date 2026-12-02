@@ -73,7 +73,7 @@ export default function RiwayatPembayaranScreen({ user }: { user: AppUser | null
         <View style={styles.headerCard}>
           <Text style={styles.title}>Riwayat Pembayaran Denda</Text>
           <Text style={styles.subtitle}>
-            Data tersimpan permanen di Firestore dan diperbarui realtime dari webhook Mock Payment Gateway.
+            Riwayat tersimpan di Firestore dan diperbarui setelah backend memverifikasi webhook Xendit Test Mode.
           </Text>
           <Pressable
             style={styles.secondaryBtn}

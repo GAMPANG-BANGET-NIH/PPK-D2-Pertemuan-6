@@ -6,6 +6,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '..');
 
+export const DEFAULT_DEMO_ROLE_PASSWORDS = {
+  praktikan: 'kampuspraktikan1',
+  asprak: 'kampusasprak1',
+  aslab: 'kampusaslab1',
+};
+
 function upsertEnvKeys(filePath, entries, commentHeader) {
   let current = existsSync(filePath) ? readFileSync(filePath, 'utf8') : commentHeader;
   let changed = !existsSync(filePath);
@@ -25,7 +31,6 @@ function upsertEnvKeys(filePath, entries, commentHeader) {
 export function ensureDemoLocalEnv(rootDir = REPO_ROOT) {
   const gwSecret = crypto.randomBytes(32).toString('hex');
   const whSecret = crypto.randomBytes(32).toString('hex');
-  const demoPass = `DemoPrak-${crypto.randomBytes(12).toString('base64url')}`;
 
   const functionsEnvPath = resolve(rootDir, 'functions', '.env');
   const demoEnvPath = resolve(rootDir, '.env.demo');
@@ -48,7 +53,9 @@ export function ensureDemoLocalEnv(rootDir = REPO_ROOT) {
     demoEnvPath,
     [
       ['DEMO_FIREBASE_PROJECT_ID', 'demo-praktikum'],
-      ['DEMO_SEED_PASSWORD', demoPass],
+      ['DEMO_PASSWORD_PRAKTIKAN', DEFAULT_DEMO_ROLE_PASSWORDS.praktikan],
+      ['DEMO_PASSWORD_ASPRAK', DEFAULT_DEMO_ROLE_PASSWORDS.asprak],
+      ['DEMO_PASSWORD_ASLAB', DEFAULT_DEMO_ROLE_PASSWORDS.aslab],
       ['MOCK_GATEWAY_PORT', '4100'],
       ['MOCK_GATEWAY_HOST', '127.0.0.1'],
     ],

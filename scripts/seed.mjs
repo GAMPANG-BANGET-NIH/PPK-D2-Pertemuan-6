@@ -27,6 +27,12 @@ function loadEnvIfPresent(filePath) {
   }
 }
 
+export const LOCAL_DEMO_ROLE_PASSWORDS = {
+  praktikan: 'kampuspraktikan1',
+  asprak: 'kampusasprak1',
+  aslab: 'kampusaslab1',
+};
+
 export function isLocalEmulatorHost(hostPort) {
   if (typeof hostPort !== 'string' || !hostPort.trim()) return false;
   const host = hostPort.trim().split(':')[0].toLowerCase();
@@ -48,7 +54,34 @@ export function assertEmulatorSeedEnv(env = process.env) {
   }
 }
 
-export function buildDemoSeedData(password) {
+export function resolveDemoRolePasswords(env = process.env) {
+  const fallback = env.DEMO_SEED_PASSWORD;
+  const resolveRole = (roleKey, defaultVal) => {
+    const val = env[roleKey] || fallback || defaultVal;
+    if (typeof val !== 'string' || val.length < 12) {
+      throw new Error(`Password demo untuk ${roleKey} wajib minimal 12 karakter.`);
+    }
+    return val;
+  };
+  return {
+    praktikan: resolveRole('DEMO_PASSWORD_PRAKTIKAN', LOCAL_DEMO_ROLE_PASSWORDS.praktikan),
+    asprak: resolveRole('DEMO_PASSWORD_ASPRAK', LOCAL_DEMO_ROLE_PASSWORDS.asprak),
+    aslab: resolveRole('DEMO_PASSWORD_ASLAB', LOCAL_DEMO_ROLE_PASSWORDS.aslab),
+  };
+}
+
+export function buildDemoSeedData(passwordInput) {
+  const rolePasswords =
+    typeof passwordInput === 'string'
+      ? { praktikan: passwordInput, asprak: passwordInput, aslab: passwordInput }
+      : passwordInput && typeof passwordInput === 'object'
+        ? {
+            praktikan: passwordInput.praktikan || LOCAL_DEMO_ROLE_PASSWORDS.praktikan,
+            asprak: passwordInput.asprak || LOCAL_DEMO_ROLE_PASSWORDS.asprak,
+            aslab: passwordInput.aslab || LOCAL_DEMO_ROLE_PASSWORDS.aslab,
+          }
+        : LOCAL_DEMO_ROLE_PASSWORDS;
+
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
   const nowJakarta = new Date(Date.now() + 7 * 3600_000);
   const pad = (n) => String(n).padStart(2, '0');
@@ -59,12 +92,12 @@ export function buildDemoSeedData(password) {
 
   return {
     accounts: [
-      { email: 'aslab@praktikum.test', name: 'Aslab Koordinator', role: 'aslab', classId: null, password },
-      { email: 'rina@praktikum.test', name: 'Asisten Rina', role: 'asprak', classId: null, password },
-      { email: 'andi@praktikum.test', name: 'Andi', role: 'praktikan', classId: 'SI-5B', password },
-      { email: 'budi@praktikum.test', name: 'Budi', role: 'praktikan', classId: 'SI-5A', password },
-      { email: 'citra@praktikum.test', name: 'Citra', role: 'praktikan', classId: 'SI-5A', password },
-      { email: 'dina@praktikum.test', name: 'Dina', role: 'praktikan', classId: 'SI-5B', password },
+      { email: 'aslab@praktikum.test', name: 'Aslab Koordinator', role: 'aslab', classId: null, aslabCourses: ['Basis Data'], password: rolePasswords.aslab },
+      { email: 'rina@praktikum.test', name: 'Asisten Rina', role: 'asprak', classId: null, password: rolePasswords.asprak },
+      { email: 'andi@praktikum.test', name: 'Andi', role: 'praktikan', classId: 'SI-5B', password: rolePasswords.praktikan },
+      { email: 'budi@praktikum.test', name: 'Budi', role: 'praktikan', classId: 'SI-5A', password: rolePasswords.praktikan },
+      { email: 'citra@praktikum.test', name: 'Citra', role: 'praktikan', classId: 'SI-5A', password: rolePasswords.praktikan },
+      { email: 'dina@praktikum.test', name: 'Dina', role: 'praktikan', classId: 'SI-5B', password: rolePasswords.praktikan },
     ],
     classes: [
       { id: 'SI-5A', name: 'SI-5A' },
@@ -193,6 +226,7 @@ export function buildDemoSeedData(password) {
         id: 's4-demo-tagihan',
         email: 'andi@praktikum.test',
         sessionId: 's4-demo-tagihan',
+        labId: 'lab-2',
         sessionTitle: 'Basis Data — Sesi Demo Keterlambatan',
         amount: 20000,
         status: 'pending',
@@ -215,6 +249,7 @@ export async function seedMissing(data, store) {
       email: account.email,
       role: account.role,
       classId: account.classId,
+      ...(account.role === 'aslab' && Array.isArray(account.aslabCourses) ? { aslabCourses: account.aslabCourses } : {}),
     });
   }
 
@@ -257,7 +292,8 @@ export async function seedMissing(data, store) {
     }
   }
 
-  for (const fine of data.fines ?? []) {
+  const seededFines = data.fines ?? [];
+  for (const fine of seededFines) {
     const uid = fine.uid ?? uidByEmail.get(fine.email);
     const acc = accountByEmail.get(fine.email);
     if (!uid) continue;
@@ -266,6 +302,7 @@ export async function seedMissing(data, store) {
       uid,
       name: acc?.name ?? 'Praktikan',
       classId: acc?.classId ?? 'SI-5B',
+      ...(fine.labId ? { labId: fine.labId } : {}),
       attendedAt: new Date('2026-11-28T08:15:00+07:00'),
       verificationMethod: 'geolocation',
       distanceMeters: 12,
@@ -276,13 +313,57 @@ export async function seedMissing(data, store) {
       uid,
       name: acc?.name ?? 'Praktikan',
       sessionId: fine.sessionId,
+      ...(fine.labId ? { labId: fine.labId } : {}),
       sessionTitle: fine.sessionTitle,
       attendancePath: `sessions/${fine.sessionId}/attendance/${uid}`,
       amount: fine.amount,
+      createdAt: new Date(),
       status: fine.status,
       canceledReason: fine.canceledReason ?? null,
       activeOrderId: null,
       paymentLock: null,
+    });
+  }
+
+  if (seededFines.length > 0) {
+    let totalAmount = 0;
+    let paidAmount = 0;
+    let pendingAmount = 0;
+    let failedAmount = 0;
+    let canceledAmount = 0;
+    let paidCount = 0;
+    let pendingCount = 0;
+    let failedCount = 0;
+    let canceledCount = 0;
+    for (const fine of seededFines) {
+      const amt = Number(fine.amount) || 0;
+      if (fine.status !== 'dibatalkan') totalAmount += amt;
+      if (fine.status === 'paid') {
+        paidAmount += amt;
+        paidCount += 1;
+      } else if (fine.status === 'failed') {
+        failedAmount += amt;
+        failedCount += 1;
+        pendingAmount += amt;
+      } else if (fine.status === 'dibatalkan') {
+        canceledAmount += amt;
+        canceledCount += 1;
+      } else {
+        pendingAmount += amt;
+        pendingCount += 1;
+      }
+    }
+    await store.createIfMissing('aggregates/fines', {
+      totalAmount,
+      paidAmount,
+      pendingAmount,
+      failedAmount,
+      canceledAmount,
+      totalCount: seededFines.length,
+      paidCount,
+      pendingCount,
+      failedCount,
+      canceledCount,
     });
   }
 }
@@ -305,16 +386,17 @@ async function main() {
 
   const projectId =
     process.env.FIREBASE_PROJECT_ID || process.env.DEMO_FIREBASE_PROJECT_ID || 'demo-praktikum';
+  const isVerifiedLocalEmulator =
+    !allowOnline &&
+    isLocalEmulatorHost(process.env.FIRESTORE_EMULATOR_HOST) &&
+    isLocalEmulatorHost(process.env.FIREBASE_AUTH_EMULATOR_HOST);
 
   let data;
   if (process.env.SEED_DATA_FILE) {
     data = JSON.parse(await readFile(process.env.SEED_DATA_FILE, 'utf8'));
   } else {
-    const demoPassword = process.env.DEMO_SEED_PASSWORD;
-    if (!demoPassword || demoPassword.length < 12) {
-      throw new Error('DEMO_SEED_PASSWORD belum diset di .env.demo.');
-    }
-    data = buildDemoSeedData(demoPassword);
+    const rolePasswords = resolveDemoRolePasswords(process.env);
+    data = buildDemoSeedData(rolePasswords);
   }
 
   for (const key of ['accounts', 'classes', 'schedules', 'sessions']) {
@@ -362,7 +444,11 @@ async function main() {
   await seedMissing(data, {
     async ensureAccount(account) {
       try {
-        return (await auth.getUserByEmail(account.email)).uid;
+        const existing = await auth.getUserByEmail(account.email);
+        if (isVerifiedLocalEmulator && !process.env.SEED_DATA_FILE) {
+          await auth.updateUser(existing.uid, { password: account.password });
+        }
+        return existing.uid;
       } catch (error) {
         if (error.code !== 'auth/user-not-found') throw error;
         return (
@@ -381,12 +467,17 @@ async function main() {
       }
       const ref = db.doc(path);
       await db.runTransaction(async (transaction) => {
-        if (!(await transaction.get(ref)).exists) {
+        const existing = await transaction.get(ref);
+        if (!existing.exists) {
           transaction.create(ref, {
             ...normalized,
             createdAt: FieldValue.serverTimestamp(),
             updatedAt: FieldValue.serverTimestamp(),
           });
+        } else if (isVerifiedLocalEmulator && !process.env.SEED_DATA_FILE &&
+          path.startsWith('users/') && existing.get('role') === 'aslab' &&
+          existing.get('aslabCourses') === undefined && Array.isArray(normalized.aslabCourses)) {
+          transaction.update(ref, { aslabCourses: normalized.aslabCourses });
         }
       });
     },

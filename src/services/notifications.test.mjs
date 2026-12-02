@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import ts from 'typescript';
 
-function loadNotificationsService() {
+function loadNotificationsService(extra = {}) {
+  const calls = { channels: [], sets: [], deletes: [] };
   const source = readFileSync(new URL('./notifications.ts', import.meta.url), 'utf8');
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: {
@@ -18,13 +19,18 @@ function loadNotificationsService() {
     if (id === 'expo-notifications') {
       return {
         PermissionStatus: { GRANTED: 'granted', DENIED: 'denied', UNDETERMINED: 'undetermined' },
+        AndroidImportance: { MAX: 5 },
+        setNotificationChannelAsync: async (...args) => {
+          calls.channels.push(args);
+        },
         getPermissionsAsync: async () => ({ status: 'granted', canAskAgain: true }),
         requestPermissionsAsync: async () => ({ status: 'granted', canAskAgain: true }),
         getExpoPushTokenAsync: async () => ({ data: 'ExponentPushToken[mock]' }),
+        ...extra.notifications,
       };
     }
     if (id === 'expo-device') {
-      return { isDevice: true };
+      return { isDevice: extra.isDevice ?? true };
     }
     if (id === 'expo-constants') {
       return { expoConfig: { extra: { eas: { projectId: 'mock-project-id' } } } };
@@ -37,19 +43,24 @@ function loadNotificationsService() {
     }
     if (id === 'firebase/firestore') {
       return {
-        doc: () => ({}),
-        setDoc: async () => {},
-        deleteDoc: async () => {},
-        serverTimestamp: () => new Date(),
+        doc: (_db, ...segments) => ({ path: segments.join('/') }),
+        setDoc: async (ref, data) => {
+          calls.sets.push({ path: ref.path, data });
+        },
+        deleteDoc: async (ref) => {
+          calls.deletes.push(ref.path);
+        },
+        serverTimestamp: () => 'SERVER_TS',
       };
     }
     throw new Error(`Unexpected require: ${id}`);
   }, mod);
 
-  return mod.exports;
+  return { mod: mod.exports, calls };
 }
 
-const { formatTargetedNotification } = loadNotificationsService();
+const { mod: defaultMod } = loadNotificationsService();
+const { formatTargetedNotification } = defaultMod;
 
 test('formatTargetedNotification formats session_opened notification correctly', () => {
   const payload = formatTargetedNotification({
@@ -132,4 +143,20 @@ test('formatTargetedNotification formats fine.created, payment.success, and paym
   });
   assert.equal(failedPayload.title, 'Pembayaran Denda Gagal');
   assert.equal(failedPayload.data?.orderId, 'ORD-2');
+});
+
+test('Android notification channel is configured before getPushToken and token registration/logout works per UID', async () => {
+  const { mod, calls } = loadNotificationsService({ isDevice: true });
+  const token = await mod.getPushToken();
+  assert.equal(token, 'ExponentPushToken[mock]');
+  assert.equal(calls.channels.length, 1);
+  assert.equal(calls.channels[0][0], 'default');
+
+  await mod.registerPushToken('uid-andi', token, 'dev-1', 'android');
+  assert.equal(calls.sets.length, 1);
+  assert.equal(calls.sets[0].path, 'users/uid-andi/pushTokens/dev-1');
+  assert.equal(calls.sets[0].data.token, token);
+
+  await mod.unregisterPushToken('uid-andi', 'dev-1');
+  assert.deepEqual(calls.deletes, ['users/uid-andi/pushTokens/dev-1']);
 });

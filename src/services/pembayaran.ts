@@ -22,6 +22,11 @@ export type CreatePaymentResult = {
   redirectUrl: string;
 };
 
+export async function checkPaymentStatus(fineId: string) {
+  const check = httpsCallable<{ fineId: string }, { status: FineStatus | 'no-session' }>(functions, 'checkPaymentStatus');
+  return (await check({ fineId })).data.status;
+}
+
 export function resolveCheckoutUrl(redirectUrl: string): string {
   if (!isFirebaseEmulatorEnabled()) return redirectUrl;
   try {

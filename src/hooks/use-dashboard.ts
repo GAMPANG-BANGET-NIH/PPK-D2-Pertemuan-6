@@ -532,9 +532,8 @@ export type DashboardSources = {
 
   fines?: (
     labId: string,
-    onData: (
-      data: readonly DashboardFineInput[],
-    ) => void,
+    filter: DashboardFilter,
+    onData: (data: DashboardFineSummary) => void,
     onError: (error: unknown) => void,
   ) => () => void;
 };
@@ -549,7 +548,7 @@ export function createDashboardSubscription(
     type LabListener = {
       sessions: SessionLabInfo[] | null;
       members: readonly string[] | null;
-      fines: readonly DashboardFineInput[] | null;
+      fines: DashboardFineSummary | null;
       stops: (() => void)[];
     };
 
@@ -595,7 +594,7 @@ export function createDashboardSubscription(
       }
 
       const sessions: SessionLabInfo[] = [];
-      const fines: DashboardFineInput[] = [];
+      const fineSummary = sources.fines ? { totalAmount: 0, paidAmount: 0, pendingAmount: 0, totalCount: 0 } : null;
 
       const memberUidsByLab = new Map<
         string,
@@ -625,34 +624,15 @@ export function createDashboardSubscription(
           listener.members,
         );
 
-        const labSessionIds = new Set(
-          labSessions.map((session) => session.id),
-        );
-
-        if (listener.fines !== null) {
-          fines.push(
-            ...listener.fines.filter(
-              (fine) =>
-                labSessionIds.has(fine.sessionId),
-            ),
-          );
+        if (fineSummary && listener.fines) {
+          fineSummary.totalAmount += listener.fines.totalAmount;
+          fineSummary.paidAmount += listener.fines.paidAmount;
+          fineSummary.pendingAmount += listener.fines.pendingAmount;
+          fineSummary.totalCount += listener.fines.totalCount;
         }
       }
 
-      const allowedSessionIds = new Set(
-        sessions.map((session) => session.id),
-      );
-
       const now = new Date();
-
-      const fineSummary = sources.fines
-        ? buildDashboardFineSummary(
-            fines,
-            allowedSessionIds,
-            filter,
-            now,
-          )
-        : null;
 
       onData(
         buildDashboardStats({
@@ -764,6 +744,7 @@ export function createDashboardSubscription(
             register(
               sources.fines(
                 lab.id,
+                filter,
                 (data) => {
                   if (!isCurrent()) return;
 

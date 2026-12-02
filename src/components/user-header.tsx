@@ -21,7 +21,7 @@ const HERO_AVATAR_RING = {
   backgroundColor: '#3D4883',
   alignItems: 'center',
   justifyContent: 'center',
-};
+} as const;
 const ON_HERO = {
   textSoft: 'rgba(255,255,255,0.75)',
   surface: 'rgba(255,255,255,0.16)',
