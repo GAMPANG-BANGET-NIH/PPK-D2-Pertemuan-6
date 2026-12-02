@@ -26,6 +26,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  getDocsFromServer,
   limit,
   onSnapshot,
   query,
@@ -691,6 +692,24 @@ export function subscribeAslabLaboratorium(
   );
 }
 
+/** Memeriksa nama unik dalam mata kuliah yang dapat diakses Aslab. */
+async function assertAslabLabNameUnique(
+  name: string,
+  mataKuliah: string,
+  exceptId?: string,
+): Promise<void> {
+  const snap = await getDocsFromServer(
+    query(collection(db, 'laboratories'), where('mataKuliah', '==', mataKuliah.trim())),
+  );
+  const target = name.trim().toLocaleLowerCase('id');
+  const clash = snap.docs.some(
+    (d) => d.id !== exceptId && str(d.data().name, d.id).trim().toLocaleLowerCase('id') === target,
+  );
+  if (clash) {
+    fail(`Laboratorium dengan nama "${name.trim()}" sudah ada.`);
+  }
+}
+
 /**
  * Membuat laboratorium baru untuk Sprint 4.
  */
@@ -706,7 +725,7 @@ export async function createAslabLaboratorium(
   const name = input.name.trim();
   const mataKuliah = input.mataKuliah.trim();
 
-  await assertLabNameUnique(name);
+  await assertAslabLabNameUnique(name, mataKuliah);
 
   const labRef = doc(collection(db, 'laboratories'));
 
@@ -757,7 +776,7 @@ export async function updateAslabLaboratorium(
 
   const name = input.name.trim();
 
-  await assertLabNameUnique(name, labId);
+  await assertAslabLabNameUnique(name, input.mataKuliah.trim(), labId);
 
   const hasCompleteLocation =
     input.latitude !== null &&
