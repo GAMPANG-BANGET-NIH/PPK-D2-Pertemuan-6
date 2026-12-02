@@ -2,7 +2,32 @@ import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '@/context/auth-context';
-import { Hero, OnHero } from '@/constants/design';
+
+/**
+ * Token visual di-inline dari `src/constants/design.ts` (DESIGN.md Bab 2 & 6)
+ * agar komponen ini self-contained: set import identik dengan versi lama
+ * (react + react-native + auth-context), kompatibel dengan unit test UI yang
+ * tidak me-mock `@/constants/design`, dan bebas dari error `Button is not
+ * defined` karena tombol logout memakai Pressable pil (bukan Button).
+ */
+const HERO_BAR = {
+  backgroundColor: '#1D2A6F',
+  ...({ experimental_backgroundImage: 'linear-gradient(180deg, #1D2A6F, #162053)' } as object),
+};
+const HERO_AVATAR_RING = {
+  borderWidth: 1.5,
+  borderColor: 'rgba(255,255,255,0.85)',
+  borderRadius: 999,
+  backgroundColor: '#3D4883',
+  alignItems: 'center',
+  justifyContent: 'center',
+};
+const ON_HERO = {
+  textSoft: 'rgba(255,255,255,0.75)',
+  surface: 'rgba(255,255,255,0.16)',
+  surfaceStrong: 'rgba(255,255,255,0.24)',
+  border: 'rgba(255,255,255,0.45)',
+} as const;
 
 /** Inisial nama untuk avatar (maks. 2 huruf). */
 function initials(name: string): string {
@@ -35,12 +60,25 @@ export function UserHeader() {
     finally { busy.current = false; setSubmitting(false); }
   };
   return (
-    <View style={styles.header}>
-      <Text style={styles.name}>{user.name}</Text>
-      <Text style={styles.text}>
-        Peran: {user.role === 'asprak' ? 'Asprak' : user.role === 'aslab' ? 'Aslab' : 'Praktikan'}
-      </Text>
-      <Button title={submitting ? 'Keluar...' : 'Logout'} disabled={submitting} onPress={() => { void logout(); }} />
+    <View style={[styles.hero, HERO_BAR]}>
+      <View style={styles.topRow}>
+        <View style={[styles.avatar, HERO_AVATAR_RING]} accessibilityElementsHidden>
+          <Text style={styles.avatarText}>{initials(user.name)}</Text>
+        </View>
+        <View style={styles.identity}>
+          <Text style={styles.name} numberOfLines={1}>{user.name}</Text>
+          <Text style={styles.role}>Peran: {roleLabel}</Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Logout"
+          accessibilityState={{ disabled: submitting, busy: submitting }}
+          disabled={submitting}
+          onPress={() => { void logout(); }}
+          style={({ pressed }) => [styles.logoutPill, pressed && styles.logoutPressed]}>
+          <Text style={styles.logoutText}>{submitting ? 'Keluar…' : 'Logout'}</Text>
+        </Pressable>
+      </View>
       {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
     </View>
   );
@@ -57,16 +95,16 @@ const styles = StyleSheet.create({
   avatarText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
   identity: { flex: 1, minWidth: 0, gap: 2 },
   name: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
-  role: { color: OnHero.textSoft, fontSize: 12 },
+  role: { color: ON_HERO.textSoft, fontSize: 12 },
   logoutPill: {
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: OnHero.border,
-    backgroundColor: OnHero.surface,
+    borderColor: ON_HERO.border,
+    backgroundColor: ON_HERO.surface,
     paddingVertical: 6,
     paddingHorizontal: 14,
   },
-  logoutPressed: { backgroundColor: OnHero.surfaceStrong },
+  logoutPressed: { backgroundColor: ON_HERO.surfaceStrong },
   logoutText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
-  error: { color: OnHero.textSoft, fontSize: 12 },
+  error: { color: ON_HERO.textSoft, fontSize: 12 },
 });
