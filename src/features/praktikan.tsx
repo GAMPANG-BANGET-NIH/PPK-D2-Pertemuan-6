@@ -784,7 +784,9 @@ const styles = StyleSheet.create({
     marginTop: 22,
     marginBottom: 10,
   },
-  sessionCard: {
+  quickSecondary: {
+    flexGrow: 1,
+    flexBasis: 145,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#DCE3EC',
@@ -801,7 +803,7 @@ const styles = StyleSheet.create({
   sessionTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#1D2A6F',
   },
   sessionInfo: {
     fontSize: 13,

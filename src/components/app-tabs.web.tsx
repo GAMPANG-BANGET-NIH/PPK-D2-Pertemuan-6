@@ -7,14 +7,17 @@ import {
   TabListProps,
 } from 'expo-router/ui';
 import { SymbolView } from 'expo-symbols';
-import { Pressable, useColorScheme, View, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ExternalLink } from './external-link';
-import { ThemedText } from './themed-text';
-import { ThemedView } from './themed-view';
 
-import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Derived, Palette, Shape } from '@/constants/design';
+import { MaxContentWidth, Spacing } from '@/constants/theme';
 
+/**
+ * Bottom navigation web (DESIGN.md Bab 7.5): bar pil putih ber-border
+ * navyTint, item aktif orange di atas pil orangeTint, nonaktif inkDisabled.
+ */
 export default function AppTabs() {
   return (
     <Tabs>
@@ -22,10 +25,10 @@ export default function AppTabs() {
       <TabList asChild>
         <CustomTabList>
           <TabTrigger name="home" href="/" asChild>
-            <TabButton>Home</TabButton>
+            <TabButton>Beranda</TabButton>
           </TabTrigger>
           <TabTrigger name="explore" href="/explore" asChild>
-            <TabButton>Explore</TabButton>
+            <TabButton>Jelajah</TabButton>
           </TabTrigger>
         </CustomTabList>
       </TabList>
@@ -36,41 +39,36 @@ export default function AppTabs() {
 export function TabButton({ children, isFocused, ...props }: TabTriggerSlotProps) {
   return (
     <Pressable {...props} style={({ pressed }) => pressed && styles.pressed}>
-      <ThemedView
-        type={isFocused ? 'backgroundSelected' : 'backgroundElement'}
-        style={styles.tabButtonView}>
-        <ThemedText type="small" themeColor={isFocused ? 'text' : 'textSecondary'}>
+      <View style={[styles.tabButtonView, isFocused && styles.tabFocused]}>
+        <Text
+          accessibilityRole="tab"
+          style={[styles.tabText, isFocused && styles.tabTextFocused]}>
           {children}
-        </ThemedText>
-      </ThemedView>
+        </Text>
+      </View>
     </Pressable>
   );
 }
 
 export function CustomTabList(props: TabListProps) {
-  const scheme = useColorScheme();
-  const colors = Colors[scheme === 'unspecified' ? 'light' : scheme];
-
   return (
     <View {...props} style={styles.tabListContainer}>
-      <ThemedView type="backgroundElement" style={styles.innerContainer}>
-        <ThemedText type="smallBold" style={styles.brandText}>
-          Expo Starter
-        </ThemedText>
+      <View style={styles.innerContainer}>
+        <Text style={styles.brandText}>Presensi Kampus</Text>
 
         {props.children}
 
         <ExternalLink href="https://docs.expo.dev" asChild>
           <Pressable style={styles.externalPressable}>
-            <ThemedText type="link">Docs</ThemedText>
+            <Text style={styles.linkText}>Docs</Text>
             <SymbolView
-              tintColor={colors.text}
+              tintColor={Palette.orange}
               name={{ ios: 'arrow.up.right.square', web: 'link' }}
               size={12}
             />
           </Pressable>
         </ExternalLink>
-      </ThemedView>
+      </View>
     </View>
   );
 }
@@ -86,8 +84,11 @@ const styles = StyleSheet.create({
   },
   innerContainer: {
     paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.five,
-    borderRadius: Spacing.five,
+    paddingHorizontal: Spacing.four,
+    borderRadius: 999,
+    backgroundColor: Palette.white,
+    borderWidth: 1,
+    borderColor: Derived.navyTint,
     flexDirection: 'row',
     alignItems: 'center',
     flexGrow: 1,
@@ -96,14 +97,31 @@ const styles = StyleSheet.create({
   },
   brandText: {
     marginRight: 'auto',
+    color: Palette.navy,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '700',
   },
   pressed: {
     opacity: 0.7,
   },
   tabButtonView: {
-    paddingVertical: Spacing.one,
+    paddingVertical: Spacing.one + 2,
     paddingHorizontal: Spacing.three,
-    borderRadius: Spacing.three,
+    borderRadius: 999,
+  },
+  tabFocused: {
+    backgroundColor: Derived.orangeTint,
+  },
+  tabText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '600',
+    color: Derived.inkDisabled,
+  },
+  tabTextFocused: {
+    color: Palette.orange,
+    fontWeight: '700',
   },
   externalPressable: {
     flexDirection: 'row',
@@ -111,5 +129,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.one,
     marginLeft: Spacing.three,
+    backgroundColor: Derived.orangeTint,
+    borderRadius: 999,
+    paddingHorizontal: Spacing.two + 2,
+    paddingVertical: Spacing.one + 2,
+    borderWidth: Shape.borderWidth,
+    borderColor: Derived.orangeBorder,
+  },
+  linkText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '600',
+    color: Palette.orange,
   },
 });

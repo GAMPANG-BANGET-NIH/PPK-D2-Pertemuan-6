@@ -1,14 +1,30 @@
 import { useRef, useState } from 'react';
-import { Button, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '@/context/auth-context';
+import { Hero, OnHero } from '@/constants/design';
 
+/** Inisial nama untuk avatar (maks. 2 huruf). */
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).slice(0, 2);
+  const text = parts.map((p) => p.charAt(0).toUpperCase()).join('');
+  return text || '?';
+}
+
+/**
+ * Hero header aplikasi (DESIGN.md Bab 6): bar navy bergradient dengan
+ * avatar ber-ring putih, nama, peran, dan tombol logout pil outline putih.
+ * Dipakai berdiri sendiri oleh banyak layar; pada `Screen` (asisten-ui)
+ * sheet putih menumpuk bagian bawahnya dengan radius atas 24.
+ */
 export function UserHeader() {
   const { user, signOut } = useAuth();
   const busy = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!user) return null;
+  const roleLabel =
+    user.role === 'asprak' ? 'Asprak' : user.role === 'aslab' ? 'Aslab' : 'Praktikan';
   const logout = async () => {
     if (busy.current) return;
     busy.current = true;
@@ -30,8 +46,27 @@ export function UserHeader() {
   );
 }
 const styles = StyleSheet.create({
-  header: { gap: 8, padding: 16, backgroundColor: '#ffffff' },
-  name: { fontSize: 18, fontWeight: '600', color: '#111827' },
-  text: { color: '#111827' },
-  error: { color: '#a01818' },
+  hero: {
+    paddingBottom: 36,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    gap: 8,
+  },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  avatar: { width: 40, height: 40 },
+  avatarText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  identity: { flex: 1, minWidth: 0, gap: 2 },
+  name: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
+  role: { color: OnHero.textSoft, fontSize: 12 },
+  logoutPill: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: OnHero.border,
+    backgroundColor: OnHero.surface,
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+  },
+  logoutPressed: { backgroundColor: OnHero.surfaceStrong },
+  logoutText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
+  error: { color: OnHero.textSoft, fontSize: 12 },
 });

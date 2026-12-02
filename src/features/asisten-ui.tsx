@@ -17,6 +17,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { UserHeader } from '@/components/user-header';
+import { Derived, Hero, Palette, StatusColors } from '@/constants/design';
 import type { SessionStatus } from '@/types';
 
 /* ------------------------------------------------------------------ */
@@ -89,17 +90,19 @@ export function Screen({
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
       <UserHeader />
-      <ScrollView
-        contentContainerStyle={styles.container}
-        keyboardShouldPersistTaps="handled">
-        <View style={styles.titleBlock}>
-          <Text accessibilityRole="header" style={styles.title}>
-            {title}
-          </Text>
-          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-        </View>
-        {children}
-      </ScrollView>
+      <View style={[styles.sheet, Hero.sheet]}>
+        <ScrollView
+          contentContainerStyle={styles.container}
+          keyboardShouldPersistTaps="handled">
+          <View style={styles.titleBlock}>
+            <Text accessibilityRole="header" style={styles.title}>
+              {title}
+            </Text>
+            {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+          </View>
+          {children}
+        </ScrollView>
+      </View>
     </SafeAreaView>
   );
 }
@@ -162,7 +165,7 @@ export function Button({
         inactive && styles.buttonDisabled,
       ]}>
       {loading ? (
-        <ActivityIndicator color={variant === 'secondary' ? '#1B1F24' : '#FFFFFF'} />
+        <ActivityIndicator color={variant === 'secondary' ? '#1D2A6F' : '#FFFFFF'} />
       ) : (
         <Text
           style={[
@@ -257,7 +260,7 @@ export function Field({
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor="#6B7280"
+        placeholderTextColor="#6A72A0"
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType={keyboardType}
@@ -402,30 +405,33 @@ export function ConfirmModal({
 /* ------------------------------------------------------------------ */
 
 const badgeStyles = StyleSheet.create({
-  belum_dibuka: { backgroundColor: '#F1F3F5', borderColor: '#5C6670' },
-  dibuka: { backgroundColor: '#E6F4EA', borderColor: '#1E6B3A' },
-  ditutup: { backgroundColor: '#FDECEA', borderColor: '#9B2C2C' },
+  belum_dibuka: { backgroundColor: StatusColors.belumHadir.bg, borderColor: StatusColors.belumHadir.border },
+  dibuka: { backgroundColor: StatusColors.hadir.bg, borderColor: StatusColors.hadir.border },
+  ditutup: { backgroundColor: StatusColors.alpa.bg, borderColor: Derived.borderTint },
 });
 
 export const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F7F8FA' },
+  // Latar navy di belakang hero — strip status bar ikut navy (DESIGN.md 6.1).
+  screen: { flex: 1, backgroundColor: Palette.navy },
+  /** Sheet putih menumpuk hero; radius atas di Hero.sheet (24dp). */
+  sheet: { flex: 1, marginTop: -28 },
   container: { padding: 16, paddingBottom: 32, gap: 16 },
   titleBlock: { gap: 4 },
-  title: { fontSize: 24, fontWeight: '700', color: '#1B1F24' },
-  subtitle: { fontSize: 14, color: '#4A5159' },
+  title: { fontSize: 24, lineHeight: 30, fontWeight: '600', color: Palette.navy },
+  subtitle: { fontSize: 14, color: Derived.inkSecondary },
   section: { gap: 8 },
-  sectionTitle: { fontSize: 17, fontWeight: '600', color: '#1B1F24' },
+  sectionTitle: { fontSize: 16, lineHeight: 22, fontWeight: '600', color: Palette.navy },
   card: {
     padding: 16,
-    borderRadius: 12,
-    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    backgroundColor: Palette.white,
     borderWidth: 1,
-    borderColor: '#D5DAE0',
+    borderColor: Derived.navyTint,
     gap: 8,
   },
-  cardTitle: { fontSize: 17, fontWeight: '700', color: '#1B1F24' },
-  line: { fontSize: 15, color: '#2B3037' },
-  meta: { fontSize: 14, color: '#4A5159' },
+  cardTitle: { fontSize: 16, lineHeight: 22, fontWeight: '600', color: Palette.navy },
+  line: { fontSize: 14, lineHeight: 20, color: Palette.navy },
+  meta: { fontSize: 13, lineHeight: 18, color: Derived.inkSecondary },
   row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   rowBetween: {
     flexDirection: 'row',
@@ -436,106 +442,108 @@ export const styles = StyleSheet.create({
   },
   button: {
     minHeight: 48,
-    borderRadius: 8,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingVertical: 12,
     borderWidth: 1,
     borderColor: 'transparent',
   },
-  buttonPrimary: { backgroundColor: '#1F4FD8' },
-  buttonSecondary: { backgroundColor: '#FFFFFF', borderColor: '#5C6670' },
-  buttonDanger: { backgroundColor: '#B42318' },
-  buttonDisabled: { backgroundColor: '#E3E6EA', borderColor: '#E3E6EA' },
-  buttonText: { fontSize: 16, fontWeight: '700', color: '#FFFFFF', textAlign: 'center' },
-  buttonTextSecondary: { color: '#1B1F24' },
-  buttonTextDisabled: { color: '#4A5159' },
+  buttonPrimary: { backgroundColor: Palette.orange, ...({ experimental_backgroundImage: `linear-gradient(135deg, ${Palette.orange}, ${Derived.orangeDark})` } as object) },
+  buttonSecondary: { backgroundColor: Derived.navyTint, borderColor: 'transparent' },
+  buttonDanger: { backgroundColor: Palette.navy, ...({ experimental_backgroundImage: `linear-gradient(135deg, ${Palette.navy}, ${Derived.navyDark})` } as object) },
+  buttonDisabled: { backgroundColor: Derived.navyTint, borderColor: 'transparent' },
+  buttonText: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: Palette.white, textAlign: 'center' },
+  buttonTextSecondary: { color: Palette.navy },
+  buttonTextDisabled: { color: Derived.inkDisabled },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     minHeight: 44,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     paddingVertical: 8,
-    borderRadius: 8,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#B8BFC7',
-    backgroundColor: '#FFFFFF',
+    borderColor: Derived.borderTint,
+    backgroundColor: Palette.white,
     justifyContent: 'center',
   },
-  chipSelected: { borderWidth: 2, borderColor: '#1F4FD8', backgroundColor: '#E8EEFF' },
-  chipText: { fontSize: 15, fontWeight: '600', color: '#1B1F24' },
-  chipTextSelected: { color: '#12308C' },
+  chipSelected: { borderWidth: 2, borderColor: Palette.orange, backgroundColor: Derived.orangeTint },
+  chipText: { fontSize: 14, lineHeight: 18, fontWeight: '600', color: Palette.navy },
+  chipTextSelected: { color: Palette.navy },
   badge: {
     alignSelf: 'flex-start',
     borderWidth: 1,
     borderRadius: 999,
-    paddingVertical: 3,
-    paddingHorizontal: 10,
+    paddingVertical: 4,
+    paddingHorizontal: 12,
   },
-  badgeText: { fontSize: 13, fontWeight: '600', color: '#1B1F24' },
-  tag: { backgroundColor: '#F1F3F5', borderColor: '#5C6670' },
-  field: { gap: 4 },
-  fieldLabel: { fontSize: 14, fontWeight: '600', color: '#1B1F24' },
+  badgeText: { fontSize: 12, lineHeight: 16, fontWeight: '700', color: Palette.navy },
+  tag: { backgroundColor: Derived.skyTint, borderColor: Derived.skyBorder },
+  field: { gap: 6 },
+  fieldLabel: { fontSize: 13, lineHeight: 18, fontWeight: '600', color: Palette.navy },
   input: {
     minHeight: 48,
     borderWidth: 1,
-    borderColor: '#B8BFC7',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    fontSize: 16,
-    color: '#1B1F24',
-    backgroundColor: '#FFFFFF',
+    borderColor: 'transparent',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    fontSize: 15,
+    color: Palette.navy,
+    backgroundColor: Derived.navyTint,
   },
-  inputDisabled: { backgroundColor: '#E3E6EA' },
-  hint: { fontSize: 13, color: '#4A5159' },
+  inputDisabled: { backgroundColor: Derived.borderTint },
+  hint: { fontSize: 12, lineHeight: 16, color: Derived.inkSecondary },
   formError: {
-    fontSize: 14,
-    color: '#8A1C14',
-    backgroundColor: '#FDECEA',
-    padding: 10,
-    borderRadius: 8,
+    fontSize: 13,
+    lineHeight: 18,
+    color: Palette.navy,
+    backgroundColor: Derived.navyTint,
+    padding: 12,
+    borderRadius: 12,
   },
   notice: {
-    fontSize: 14,
-    color: '#12308C',
-    backgroundColor: '#E8EEFF',
-    padding: 10,
-    borderRadius: 8,
+    fontSize: 13,
+    lineHeight: 18,
+    color: Palette.navy,
+    backgroundColor: Derived.orangeTint,
+    padding: 12,
+    borderRadius: 12,
   },
   stateBox: {
     padding: 16,
-    borderRadius: 8,
-    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    backgroundColor: Palette.white,
     borderWidth: 1,
-    borderColor: '#D5DAE0',
+    borderColor: Derived.navyTint,
     alignItems: 'center',
     gap: 8,
   },
-  errorBox: { borderColor: '#9B2C2C', backgroundColor: '#FDECEA' },
-  errorTitle: { fontSize: 15, fontWeight: '700', color: '#8A1C14' },
-  stateText: { fontSize: 14, color: '#2B3037', textAlign: 'center' },
+  errorBox: { borderColor: Derived.borderTint, backgroundColor: Derived.navyTint },
+  errorTitle: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: Palette.navy },
+  stateText: { fontSize: 13, lineHeight: 18, color: Derived.inkSecondary, textAlign: 'center' },
   empty: {
-    padding: 12,
-    borderRadius: 8,
+    padding: 16,
+    borderRadius: 16,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: '#B8BFC7',
-    backgroundColor: '#FFFFFF',
+    borderColor: Derived.inkDisabled,
+    backgroundColor: Palette.white,
   },
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(22,32,83,0.55)',
     justifyContent: 'center',
     padding: 16,
   },
   modalCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    backgroundColor: Palette.white,
+    borderRadius: 16,
     padding: 16,
     gap: 12,
   },
-  modalTitle: { fontSize: 18, fontWeight: '700', color: '#1B1F24' },
-  modalMessage: { fontSize: 15, color: '#2B3037' },
+  modalTitle: { fontSize: 18, lineHeight: 24, fontWeight: '700', color: Palette.navy },
+  modalMessage: { fontSize: 14, lineHeight: 20, color: Derived.inkSecondary },
   modalActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   modalAction: { flexGrow: 1, flexBasis: 130 },
 });

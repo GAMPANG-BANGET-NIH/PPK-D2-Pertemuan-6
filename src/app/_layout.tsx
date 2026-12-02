@@ -10,6 +10,33 @@ import { useNotifications } from '@/hooks/use-notifications';
 
 void SplashScreen.preventAutoHideAsync();
 
+/** Tema navigasi sesuai DESIGN.md: navy sebagai brand, orange sebagai aksen. */
+const AppLightTheme = {
+  ...DefaultTheme,
+  colors: {
+    ...DefaultTheme.colors,
+    primary: '#1D2A6F',
+    background: '#F6F7FB',
+    card: '#FFFFFF',
+    text: '#1D2A6F',
+    border: '#DDE0EE',
+    notification: '#FF4F20',
+  },
+};
+
+const AppDarkTheme = {
+  ...DarkTheme,
+  colors: {
+    ...DarkTheme.colors,
+    primary: '#FF4F20',
+    background: '#101432',
+    card: '#1D2447',
+    text: '#F6F7FB',
+    border: '#27305C',
+    notification: '#FF4F20',
+  },
+};
+
 function AuthenticatedNavigator() {
   const { user, loading } = useAuth();
   useNotifications(user);
@@ -61,7 +88,7 @@ export default function RootLayout() {
   const colorScheme = useColorScheme();
   return (
     <SafeAreaProvider>
-      <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+      <ThemeProvider value={colorScheme === 'dark' ? AppDarkTheme : AppLightTheme}>
         <AuthProvider><AuthenticatedNavigator /></AuthProvider>
       </ThemeProvider>
     </SafeAreaProvider>
