@@ -1,15 +1,16 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAslabLaboratories, type AslabLaboratoriesSubscription } from '../hooks/use-aslab';
 import { LaboratorySelector } from './aslab-lab';
 
 import {
-    Modal,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -19,22 +20,23 @@ import { useAuth } from '../context/auth-context';
 import { useNetwork } from '../hooks/use-network';
 
 import {
-    INSERT_HEADERS,
-    parseAndValidateInsertText,
-    toLaboratoryInput,
-    toMemberInput,
-    validateParsedRow,
-    type InsertKind,
-    type ParsedRow,
+  INSERT_HEADERS,
+  parseAndValidateInsertText,
+  pickCsvFile,
+  toLaboratoryInput,
+  toMemberInput,
+  validateParsedRow,
+  type InsertKind,
+  type ParsedRow,
 } from '../services/bulk-insert';
 import {
-    bulkCreateLaboratories,
+  bulkCreateLaboratories,
 } from '../services/laboratorium';
 
 import {
-    bulkAddMembers,
+  bulkAddMembers,
 } from '../services/aslab';
-import { buildTemplate } from '../utils/template';
+import { buildTemplate, downloadTemplate } from '../utils/template';
 type ReviewStatus =
   | 'pending'
   | 'accepted'
@@ -139,6 +141,23 @@ const [commitResult, setCommitResult] =
   useState<CommitResult | null>(null);
 
 const savingRef = useRef(false);
+
+const [fileBusy, setFileBusy] = useState(false);
+const [fileName, setFileName] = useState<string | null>(null);
+const [fileError, setFileError] = useState<string | null>(null);
+
+const fileBusyRef = useRef(false);
+const fileOperationRef = useRef(0);
+const mountedRef = useRef(true);
+
+useEffect(() => {
+  mountedRef.current = true;
+
+  return () => {
+    mountedRef.current = false;
+    fileOperationRef.current += 1;
+  };
+}, []);
 const [confirmation, setConfirmation] = useState<{
   kind: InsertKind;
   rows: ReviewRow[];
@@ -163,7 +182,7 @@ if (destinationLabId !== null && effectiveDestinationId === null) {
 }
 const template = buildTemplate(kind);
 const isLocked =
-  saving || commitResult !== null;
+  saving || fileBusy || commitResult !== null;
 const acceptedRows = rows.filter(
   (row) =>
     row.accepted &&
@@ -179,6 +198,7 @@ const canCommit =
   authorized &&
   isOnline &&
   !saving &&
+  !fileBusy &&
   commitResult === null &&
   editingRow === null &&
   acceptedRows.length > 0 &&
@@ -194,7 +214,7 @@ const confirmationValid = confirmation !== null &&
   confirmation.destinationName === destination?.name;
 
 function openConfirmation() {
-  if (!canCommit || savingRef.current) return;
+  if (!canCommit || savingRef.current || fileBusyRef.current) return;
   setCommitError(null);
   setConfirmation({
     kind,
@@ -210,7 +230,7 @@ function closeConfirmation() {
 }
 
 function changeKind(nextKind: InsertKind) {
-  if (savingRef.current || commitResult !== null) {
+  if (savingRef.current || fileBusyRef.current || commitResult !== null) {
   return;
 }
     if (nextKind === kind) return;
@@ -219,14 +239,115 @@ function changeKind(nextKind: InsertKind) {
   setDestinationLabId(null);
   setCommitError(null);
   setCsvText('');
+    setFileName(null);
+    setFileError(null);
   setRows([]);
   setEditingRow(null);
   setParseError(null);
 }
 
 
+async function handleDownloadTemplate() {
+  if (
+    !authorized ||
+    savingRef.current ||
+    fileBusyRef.current ||
+    commitResult !== null ||
+    confirmation !== null
+  ) return;
+
+  fileBusyRef.current = true;
+  setFileBusy(true);
+  setFileError(null);
+
+  const operation = ++fileOperationRef.current;
+
+  try {
+    await downloadTemplate(kind);
+  } catch (error) {
+    if (
+      mountedRef.current &&
+      operation === fileOperationRef.current
+    ) {
+      setFileError(
+        error instanceof Error
+          ? error.message
+          : 'Gagal mengunduh template CSV.',
+      );
+    }
+  } finally {
+    if (
+      mountedRef.current &&
+      operation === fileOperationRef.current
+    ) {
+      fileBusyRef.current = false;
+      setFileBusy(false);
+    }
+  }
+}
+
+async function handlePickCsv() {
+  if (
+    !authorized ||
+    savingRef.current ||
+    fileBusyRef.current ||
+    commitResult !== null ||
+    confirmation !== null ||
+    rows.length > 0
+  ) return;
+
+  fileBusyRef.current = true;
+  setFileBusy(true);
+  setFileError(null);
+
+  const operation = ++fileOperationRef.current;
+
+  try {
+    const selected = await pickCsvFile();
+
+    if (
+      !mountedRef.current ||
+      operation !== fileOperationRef.current ||
+      !selected
+    ) return;
+
+    setCsvText(selected.content);
+    setFileName(selected.name);
+    setRows([]);
+    setEditingRow(null);
+    setParseError(null);
+    setCommitError(null);
+    setConfirmation(null);
+  } catch (error) {
+    if (
+      mountedRef.current &&
+      operation === fileOperationRef.current
+    ) {
+      setFileError(
+        error instanceof Error
+          ? error.message
+          : 'Gagal membaca file CSV.',
+      );
+    }
+  } finally {
+    if (
+      mountedRef.current &&
+      operation === fileOperationRef.current
+    ) {
+      fileBusyRef.current = false;
+      setFileBusy(false);
+    }
+  }
+}
+
+function cancelFileOperation() {
+  fileOperationRef.current += 1;
+  fileBusyRef.current = false;
+  setFileBusy(false);
+}
+
 function handleParse() {
-  if (savingRef.current || commitResult !== null) {
+  if (savingRef.current || fileBusyRef.current || commitResult !== null) {
     return;
   }
 
@@ -257,7 +378,7 @@ function handleParse() {
 }
 
 function acceptRow(rowNumber: number) {
-  if (savingRef.current || commitResult !== null) {
+  if (savingRef.current || fileBusyRef.current || commitResult !== null) {
     return;
   }
 
@@ -290,7 +411,7 @@ function acceptRow(rowNumber: number) {
 }
 
 function denyRow(rowNumber: number) {
-  if (savingRef.current || commitResult !== null) {
+  if (savingRef.current || fileBusyRef.current || commitResult !== null) {
     return;
   }
 
@@ -312,7 +433,7 @@ function updateRowValue(
   field: string,
   value: string,
 ) {
-  if (savingRef.current || commitResult !== null) {
+  if (savingRef.current || fileBusyRef.current || commitResult !== null) {
     return;
   }
 
@@ -350,7 +471,7 @@ function updateRowValue(
 
 
 async function handleCommit() {
-  if (!canCommit || !confirmationValid || savingRef.current) {
+  if (!canCommit || !confirmationValid || savingRef.current || fileBusyRef.current) {
     return;
   }
 
@@ -421,6 +542,8 @@ async function handleCommit() {
   function startNewBatch() {
     if (savingRef.current || !commitResult) return;
     setCsvText('');
+    setFileName(null);
+    setFileError(null);
     setRows([]);
     setEditingRow(null);
     setParseError(null);
@@ -552,7 +675,7 @@ async function handleCommit() {
                 activeOnly
                 disabled={isLocked}
                 onSelect={(id) => {
-                  if (savingRef.current || commitResult !== null) return;
+                  if (savingRef.current || fileBusyRef.current || commitResult !== null) return;
                   if (!laboratoryList.data.some(lab => lab.id === id && lab.active)) return;
                   setDestinationLabId(id);
                   setCommitError(null);
@@ -576,6 +699,24 @@ async function handleCommit() {
     {template.fileName}
   </Text>
 
+  <Pressable
+    accessibilityRole="button"
+    accessibilityState={{
+      disabled: isLocked,
+      busy: fileBusy,
+    }}
+    disabled={isLocked}
+    onPress={handleDownloadTemplate}
+    style={[
+      styles.primaryButton,
+      isLocked && styles.disabled,
+    ]}
+  >
+    <Text style={styles.primaryButtonText}>
+      Download Template CSV
+    </Text>
+  </Pressable>
+
   <View style={styles.templateBox}>
     <Text
       selectable
@@ -589,11 +730,13 @@ async function handleCommit() {
     accessibilityRole="button"
     disabled={isLocked}
 onPress={() => {
-  if (savingRef.current || commitResult !== null) {
+  if (savingRef.current || fileBusyRef.current || commitResult !== null) {
     return;
   }
 
   setCsvText(template.content);
+    setFileName(null);
+    setFileError(null);
       setRows([]);
 setEditingRow(null);
 setParseError(null);
@@ -610,8 +753,73 @@ setParseError(null);
   </Text>
 
   <Text style={styles.description}>
-    Tempelkan isi CSV sesuai format template.
+    Pilih file CSV atau tempelkan isi CSV sesuai format template.
   </Text>
+
+  <Pressable
+    accessibilityRole="button"
+    accessibilityState={{
+      disabled: isLocked || rows.length > 0,
+      busy: fileBusy,
+    }}
+    disabled={isLocked || rows.length > 0}
+    onPress={handlePickCsv}
+    style={[
+      styles.secondaryButton,
+      (isLocked || rows.length > 0) && styles.disabled,
+    ]}
+  >
+    <Text style={styles.secondaryButtonText}>
+      Pilih File CSV
+    </Text>
+  </Pressable>
+
+  <Text style={styles.description}>
+    Format .csv - maksimal 2 MB.
+  </Text>
+
+  {fileName && (
+    <Text style={styles.acceptText}>
+      File: {fileName}
+    </Text>
+  )}
+
+  {rows.length > 0 && (
+    <Text style={styles.description}>
+      Kosongkan input CSV sebelum memilih file baru.
+      Perubahan input akan menghapus hasil review.
+    </Text>
+  )}
+
+  {fileBusy && (
+    <Text
+      accessibilityLiveRegion="polite"
+      style={styles.description}
+    >
+      Memproses file...
+    </Text>
+  )}
+
+  {fileBusy && Platform.OS === 'web' && (
+    <Pressable
+      accessibilityRole="button"
+      onPress={cancelFileOperation}
+      style={styles.secondaryButton}
+    >
+      <Text style={styles.secondaryButtonText}>
+        Batalkan Operasi File
+      </Text>
+    </Pressable>
+  )}
+
+  {fileError && (
+    <Text
+      accessibilityRole="alert"
+      style={styles.errorText}
+    >
+      {fileError}
+    </Text>
+  )}
 
   <TextInput
     accessibilityLabel="Input data CSV"
@@ -623,11 +831,13 @@ setParseError(null);
     placeholder="Tempelkan isi CSV di sini..."
     value={csvText}
     onChangeText={(text) => {
-  if (savingRef.current || commitResult !== null) {
+  if (savingRef.current || fileBusyRef.current || commitResult !== null) {
     return;
   }
 
   setCsvText(text);
+    setFileName(null);
+    setFileError(null);
       setRows([]);
 setEditingRow(null);
 setParseError(null);
