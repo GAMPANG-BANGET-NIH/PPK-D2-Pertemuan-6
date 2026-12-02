@@ -1,10 +1,9 @@
-
 import { useEffect, useMemo, useState } from 'react';
 import { getErrorMessage } from '../utils/errors';
 
 import type {
-    AslabLaboratorium,
-    SessionLabInfo,
+  AslabLaboratorium,
+  SessionLabInfo,
 } from '../services/laboratorium';
 
 export type DashboardFilter =
@@ -26,6 +25,96 @@ export type DashboardFineSummary = {
   pendingAmount: number;
   totalCount: number;
 };
+
+export type DashboardFineInput = {
+  id: string;
+  sessionId: string;
+  amount: number;
+  status: 'pending' | 'paid' | 'failed' | 'dibatalkan';
+  createdAt: Date | null;
+};
+
+export function buildDashboardFineSummary(
+  fines: readonly DashboardFineInput[],
+  allowedSessionIds: ReadonlySet<string>,
+  filter: DashboardFilter,
+  now: Date = new Date(),
+): DashboardFineSummary {
+  const { startDate, endDate } =
+    getDashboardDateRange(filter, now);
+
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+
+  const summary: DashboardFineSummary = {
+    totalAmount: 0,
+    paidAmount: 0,
+    pendingAmount: 0,
+    totalCount: 0,
+  };
+
+  const seenIds = new Set<string>();
+
+  for (const fine of fines) {
+    if (
+      !fine.id ||
+      seenIds.has(fine.id) ||
+      !allowedSessionIds.has(fine.sessionId) ||
+      !fine.createdAt ||
+      !Number.isFinite(fine.createdAt.getTime()) ||
+      !Number.isSafeInteger(fine.amount) ||
+      fine.amount < 0 ||
+      fine.status === 'dibatalkan'
+    ) {
+      continue;
+    }
+
+    const parts = formatter.formatToParts(fine.createdAt);
+
+    const year = parts.find(
+      (part) => part.type === 'year',
+    )?.value;
+
+    const month = parts.find(
+      (part) => part.type === 'month',
+    )?.value;
+
+    const day = parts.find(
+      (part) => part.type === 'day',
+    )?.value;
+
+    const date = `${year}-${month}-${day}`;
+
+    if (date < startDate || date > endDate) {
+      continue;
+    }
+
+    if (
+      fine.status !== 'paid' &&
+      fine.status !== 'pending' &&
+      fine.status !== 'failed'
+    ) {
+      continue;
+    }
+
+    seenIds.add(fine.id);
+
+    summary.totalAmount += fine.amount;
+    summary.totalCount += 1;
+
+    if (fine.status === 'paid') {
+      summary.paidAmount += fine.amount;
+    } else {
+      summary.pendingAmount += fine.amount;
+    }
+  }
+
+  return summary;
+}
 
 export type DashboardStats = {
   totalLaboratories: number;
@@ -260,6 +349,7 @@ export function useDashboardFilter() {
     filters: DASHBOARD_FILTERS,
   };
 }
+
 export type DashboardSubscription = (
   filter: DashboardFilter,
   onData: (stats: DashboardStats) => void,
@@ -306,7 +396,7 @@ export function useDashboard(
     source: DashboardSubscription;
     filter: DashboardFilter;
     state: DashboardQueryState;
-    } | null>(null);
+  } | null>(null);
 
   const [subscriptionIdentity, setSubscriptionIdentity] =
     useState({
@@ -417,6 +507,7 @@ export function useDashboard(
       state.data.totalLaboratories === 0,
   };
 }
+
 export type DashboardDataSource<T> = (
   onData: (data: T) => void,
   onError: (error: unknown) => void,
@@ -438,6 +529,14 @@ export type DashboardSources = {
     onData: (uids: readonly string[]) => void,
     onError: (error: unknown) => void,
   ) => () => void;
+
+  fines?: (
+    labId: string,
+    onData: (
+      data: readonly DashboardFineInput[],
+    ) => void,
+    onError: (error: unknown) => void,
+  ) => () => void;
 };
 
 export function createDashboardSubscription(
@@ -450,6 +549,7 @@ export function createDashboardSubscription(
     type LabListener = {
       sessions: SessionLabInfo[] | null;
       members: readonly string[] | null;
+      fines: readonly DashboardFineInput[] | null;
       stops: (() => void)[];
     };
 
@@ -486,11 +586,16 @@ export function createDashboardSubscription(
     };
 
     const emit = () => {
-      if (!active || reconciling || laboratories === null) {
+      if (
+        !active ||
+        reconciling ||
+        laboratories === null
+      ) {
         return;
       }
 
       const sessions: SessionLabInfo[] = [];
+      const fines: DashboardFineInput[] = [];
 
       const memberUidsByLab = new Map<
         string,
@@ -503,22 +608,51 @@ export function createDashboardSubscription(
         if (
           !listener ||
           listener.sessions === null ||
-          listener.members === null
+          listener.members === null ||
+          (sources.fines && listener.fines === null)
         ) {
           return;
         }
 
-        sessions.push(
-          ...listener.sessions.filter(
-            (session) => session.labId === lab.id,
-          ),
+        const labSessions = listener.sessions.filter(
+          (session) => session.labId === lab.id,
         );
+
+        sessions.push(...labSessions);
 
         memberUidsByLab.set(
           lab.id,
           listener.members,
         );
+
+        const labSessionIds = new Set(
+          labSessions.map((session) => session.id),
+        );
+
+        if (listener.fines !== null) {
+          fines.push(
+            ...listener.fines.filter(
+              (fine) =>
+                labSessionIds.has(fine.sessionId),
+            ),
+          );
+        }
       }
+
+      const allowedSessionIds = new Set(
+        sessions.map((session) => session.id),
+      );
+
+      const now = new Date();
+
+      const fineSummary = sources.fines
+        ? buildDashboardFineSummary(
+            fines,
+            allowedSessionIds,
+            filter,
+            now,
+          )
+        : null;
 
       onData(
         buildDashboardStats({
@@ -526,7 +660,8 @@ export function createDashboardSubscription(
           sessions,
           memberUidsByLab,
           filter,
-          fines: null,
+          fines: fineSummary,
+          now,
         }),
       );
     };
@@ -549,7 +684,7 @@ export function createDashboardSubscription(
           laboratories.map((lab) => lab.id),
         );
 
-                const scopeChanged =
+        const scopeChanged =
           listeners.size !== allowedIds.size ||
           Array.from(listeners.keys()).some(
             (labId) => !allowedIds.has(labId),
@@ -573,6 +708,7 @@ export function createDashboardSubscription(
           const listener: LabListener = {
             sessions: null,
             members: null,
+            fines: null,
             stops: [],
           };
 
@@ -621,6 +757,23 @@ export function createDashboardSubscription(
               handleError,
             ),
           );
+
+          if (!isCurrent()) continue;
+
+          if (sources.fines) {
+            register(
+              sources.fines(
+                lab.id,
+                (data) => {
+                  if (!isCurrent()) return;
+
+                  listener.fines = data;
+                  emit();
+                },
+                handleError,
+              ),
+            );
+          }
         }
       } catch (error) {
         fail(error);
