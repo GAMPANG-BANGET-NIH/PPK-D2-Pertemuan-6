@@ -28,6 +28,12 @@ function screen() {
     if (name === 'react/jsx-runtime') { const element = (type, props, key) => React.createElement(type, { ...props, key }); return { jsx: element, jsxs: element }; }
     if (name === 'react-native') return Object.fromEntries(['ActivityIndicator', 'Button', 'Modal', 'ScrollView', 'StyleSheet', 'Text', 'View'].map(key => [key, key === 'StyleSheet' ? { create: value => value } : key]));
     if (name === 'react-native-safe-area-context') return { SafeAreaView: 'SafeAreaView' };
+    if (name === '../components/role-screen') return { RoleScreen: 'RoleScreen' };
+    if (name === '../components/presensi-ui') return {
+      Action: 'Action', FieldRow: ({label,value}) => `${label}: ${value}`, sheet:{}, UI:{},
+      SurfaceCard: ({title,subtitle,pillLabel,onPress}) => React.createElement('Card',{title,onPress},title,subtitle,pillLabel),
+      Chips: ({items,onChange}) => items.map(item => React.createElement('Filter',{key:item.key,title:item.label,onPress:()=>onChange(item.key)},item.label)),
+    };
     if (name === '@/components/user-header') return { UserHeader: 'UserHeader' };
     if (name === '@/context/auth-context') return { useAuth: () => ({ user, loading: false }) };
     if (name === '@/hooks/use-network') return { useNetwork: () => ({ isOnline: online }) };
@@ -58,25 +64,27 @@ test('review shows loading, empty, full record and AI-null human actions', () =>
   ui.emit([]); ui.render();
   assert.match(ui.text(), /Belum ada|Tidak ada/);
   ui.emit([ui.request]); ui.render();
-  for (const text of ['Andi', 'SI-5A', 'PPB', ui.request.reason, 'Klasifikasi tidak tersedia', 'Menunggu']) assert.ok(ui.text().includes(text), text);
-  assert.equal(ui.button('Setujui').props.disabled, false);
-  assert.equal(ui.button('Tolak').props.disabled, false);
+  ui.button('Andi · PPB').props.onPress(); ui.render();
+  for (const text of ['Andi', 'SI-5A', 'PPB', ui.request.reason, 'Klasifikasi tidak tersedia']) assert.ok(ui.text().includes(text), text);
+  assert.equal(ui.button('Setujui izin').props.disabled, false);
+  assert.equal(ui.button('Tolak izin').props.disabled, false);
   assert.equal(ui.cleanup(), true);
 });
 
 test('confirmation cancel writes nothing and double confirm writes once', async () => {
   const ui = screen(); ui.render(); ui.emit([ui.request]); ui.render();
-  ui.button('Setujui').props.onPress(); ui.render();
+  ui.button('Andi · PPB').props.onPress(); ui.render();
+  ui.button('Setujui izin').props.onPress(); ui.render();
   ui.button('Batal').props.onPress(); ui.render();
   assert.equal(ui.writes(), 0);
-  ui.button('Tolak').props.onPress(); ui.render();
+  ui.button('Tolak izin').props.onPress(); ui.render();
   const confirm = ui.button('Ya, tolak').props.onPress;
   const first = confirm(); const second = confirm(); ui.render();
   assert.equal(ui.writes(), 1);
   assert.equal(ui.button('Ya, tolak').props.disabled, true);
   ui.finish(); await Promise.all([first, second]); ui.render();
-  assert.equal(ui.button('Setujui'), undefined);
-  assert.equal(ui.button('Tolak'), undefined);
+  assert.equal(ui.button('Setujui izin'), undefined);
+  assert.equal(ui.button('Tolak izin'), undefined);
 });
 
 test('listener failure shows retry and each filter renders only matching records', () => {
@@ -101,7 +109,8 @@ test('listener failure shows retry and each filter renders only matching records
 test('realtime final decision and offline change prevent stale confirmation writes', async () => {
   for (const mode of ['final', 'offline']) {
     const ui = screen(); ui.render(); ui.emit([ui.request]); ui.render();
-    ui.button('Setujui').props.onPress(); ui.render();
+  ui.button('Andi · PPB').props.onPress(); ui.render();
+    ui.button('Setujui izin').props.onPress(); ui.render();
     if (mode === 'final') ui.emit([{ ...ui.request, status: 'ditolak' }]);
     else ui.offline();
     ui.render();
@@ -114,10 +123,11 @@ test('realtime final decision and offline change prevent stale confirmation writ
 
 test('failed transaction keeps pending record and permits explicit retry', async () => {
   const ui = screen(); ui.render(); ui.emit([ui.request]); ui.render();
-  ui.button('Setujui').props.onPress(); ui.render();
+  ui.button('Andi · PPB').props.onPress(); ui.render();
+  ui.button('Setujui izin').props.onPress(); ui.render();
   const first = ui.button('Ya, setujui').props.onPress();
   ui.reject(); await first; ui.render();
   assert.match(ui.text(), /Gagal/);
   assert.equal(ui.button('Ya, setujui').props.disabled, false);
-  assert.equal(ui.button('Setujui').props.disabled, false);
+  assert.equal(ui.button('Setujui izin').props.disabled, false);
 });

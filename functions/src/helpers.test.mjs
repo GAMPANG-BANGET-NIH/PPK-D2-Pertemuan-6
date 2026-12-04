@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import crypto from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import ts from 'typescript';
@@ -15,22 +14,21 @@ function loadHelpers() {
   });
   const mod = { exports: {} };
   const fn = new Function('exports', 'require', 'module', outputText);
-  fn(mod.exports, (id) => {
-    if (id === 'node:crypto') return crypto;
-    throw new Error(`Unexpected require: ${id}`);
-  }, mod);
+  fn(mod.exports, id => { throw new Error(`Unexpected require: ${id}`); }, mod);
   return mod.exports;
 }
 
 const {
   evaluateAttendanceLateness,
-  signMockWebhookPayload,
-  verifyMockWebhookSignature,
-  mapMockGatewayStatus,
-  isAllowedPaymentTransition,
   isLocalSimulatorUrl,
   buildPushMessage,
 } = loadHelpers();
+
+test('isLocalSimulatorUrl permits only loopback/emulator hosts for the push collector', () => {
+  assert.equal(isLocalSimulatorUrl('http://127.0.0.1:5050/push'), true);
+  assert.equal(isLocalSimulatorUrl('http://localhost:5050/push'), true);
+  assert.equal(isLocalSimulatorUrl('https://example.com'), false);
+});
 
 test('evaluateAttendanceLateness handles on-time, exact grace boundary, and late 1 minute', () => {
   const baseDate = '2026-11-29';
@@ -67,37 +65,6 @@ test('evaluateAttendanceLateness handles on-time, exact grace boundary, and late
     }),
     { onTime: false, lateMinutes: 11 },
   );
-});
-
-test('verifyMockWebhookSignature accepts valid HMAC-SHA256 signature and rejects tampered or missing signature', () => {
-  const secret = 'test-webhook-secret-hex';
-  const rawPayload = JSON.stringify({ orderId: 'MOCK-1', grossAmount: 15000, transactionStatus: 'success' });
-  const signatureHeader = signMockWebhookPayload(rawPayload, secret);
-
-  assert.equal(verifyMockWebhookSignature({ rawPayload, signatureHeader, secret }), true);
-  assert.equal(verifyMockWebhookSignature({ rawPayload: rawPayload.replace('15000', '1000'), signatureHeader, secret }), false);
-  assert.equal(verifyMockWebhookSignature({ rawPayload, signatureHeader: '', secret }), false);
-  assert.equal(verifyMockWebhookSignature({ rawPayload, signatureHeader: 'sha256=deadbeef', secret }), false);
-});
-
-test('mapMockGatewayStatus and isAllowedPaymentTransition protect final statuses', () => {
-  assert.deepEqual(mapMockGatewayStatus('success'), { paymentStatus: 'success', fineStatus: 'paid' });
-  assert.deepEqual(mapMockGatewayStatus('failed'), { paymentStatus: 'failed', fineStatus: 'failed' });
-  assert.deepEqual(mapMockGatewayStatus('pending'), { paymentStatus: 'pending', fineStatus: 'pending' });
-  assert.equal(mapMockGatewayStatus('unknown'), null);
-
-  assert.equal(isAllowedPaymentTransition('pending', 'success'), true);
-  assert.equal(isAllowedPaymentTransition('pending', 'failed'), true);
-  assert.equal(isAllowedPaymentTransition('pending', 'pending'), false);
-  assert.equal(isAllowedPaymentTransition('success', 'failed'), false);
-  assert.equal(isAllowedPaymentTransition('success', 'pending'), false);
-  assert.equal(isAllowedPaymentTransition('failed', 'pending'), false);
-});
-
-test('isLocalSimulatorUrl permits only loopback/emulator hosts', () => {
-  assert.equal(isLocalSimulatorUrl('http://127.0.0.1:4100'), true);
-  assert.equal(isLocalSimulatorUrl('http://localhost:4100'), true);
-  assert.equal(isLocalSimulatorUrl('https://example.com'), false);
 });
 
 test('buildPushMessage formats fine and payment notifications', () => {

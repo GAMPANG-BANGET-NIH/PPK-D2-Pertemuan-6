@@ -1,29 +1,10 @@
-/**
- * Pengelolaan Sesi Praktikum oleh Asprak — Sprint 4, SRS-10 & SRS-11 (Moses).
- *
- * Cakupan wewenang Asprak pada Sprint 4:
- * - Melihat daftar laboratorium/kelas, jadwal mingguan, dan sesi praktikum yang
- *   menjadi tanggung jawabnya secara realtime dari Firestore.
- * - Membuka sesi saat praktikum dimulai dan menutup sesi setelah selesai melalui
- *   modal konfirmasi (`belum_dibuka -> dibuka -> ditutup`, satu arah & atomik).
- * - Memantau rekap kehadiran praktikan realtime (Hadir tepat waktu, Terlambat,
- *   Izin/excused, Belum hadir) sesuai `gracePeriodMinutes` laboratorium.
- * - TIDAK memiliki fitur konfigurasi laboratorium maupun distribusi/pemindahan
- *   anggota praktikan/asprak (wewenang tersebut berada pada peran `aslab`).
- */
-import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-
+import { useLocalSearchParams, usePathname, useRouter } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { subscribeAllPermissions } from '../services/izin-review';
+import { ActivityIndicator, Text } from 'react-native';
+import { RoleScreen } from '../components/role-screen';
+import { Action, Chips, FieldRow, HomeHeroHeader, QuickActionsRow, SurfaceCard, UI, sheet } from '../components/presensi-ui';
+import { campusDate, longDate } from '../components/month-calendar';
 import { UserHeader } from '../components/user-header';
 import { useAuth } from '../context/auth-context';
 import { useAsprakWorkspace, useSessionTransition } from '../hooks/use-sesi';
@@ -32,7 +13,7 @@ import type { AsprakSessionItem } from '../services/sesi';
 import type { AppUser, SessionStatus } from '../types';
 import { RekapKehadiranContent } from './rekap-kehadiran';
 
-type WorkspaceTab = 'sesi' | 'jadwal' | 'rekap';
+type WorkspaceTab = 'sesi' | 'kelas' | 'jadwal' | 'rekap';
 type SessionStatusFilter = 'semua' | SessionStatus;
 
 type PendingTransition = {
@@ -46,33 +27,7 @@ const NEXT_TRANSITION: Record<SessionStatus, 'dibuka' | 'ditutup' | null> = {
   ditutup: null,
 };
 
-const STATUS_STYLE: Record<
-  SessionStatus,
-  { symbol: string; label: string; bg: string; fg: string; accent: string }
-> = {
-  belum_dibuka: {
-    symbol: '○',
-    label: 'Belum dibuka',
-    bg: '#F1F5F9',
-    fg: '#334155',
-    accent: '#64748B',
-  },
-  dibuka: {
-    symbol: '●',
-    label: 'Dibuka',
-    bg: '#ECFDF5',
-    fg: '#0F766E',
-    accent: '#0F766E',
-  },
-  ditutup: {
-    symbol: '■',
-    label: 'Ditutup',
-    bg: '#FEF2F2',
-    fg: '#B91C1C',
-    accent: '#B91C1C',
-  },
-};
-
+const labels = { belum_dibuka: 'Belum dibuka', dibuka: 'Dibuka', ditutup: 'Ditutup' };
 const DAY_NAMES = [
   'Senin',
   'Selasa',
@@ -108,6 +63,27 @@ export type AsprakSesiScreenProps = {
   initialTab?: WorkspaceTab;
 };
 
+function PendingLeaveCard({ sessions, onPress }: { sessions: AsprakSessionItem[]; onPress: () => void }) {
+  const [pending, setPending] = useState<{ sessionId: string; classId: string }[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let current = true;
+    const stop = subscribeAllPermissions(rows => {
+      if (!current) return;
+      setPending(rows.filter(row => row.status === 'menunggu').map(({ sessionId, classId }) => ({ sessionId, classId })));
+      setFailed(false);
+    }, () => { if (current) setFailed(true); });
+    return () => { current = false; stop(); };
+  }, []);
+  const allowed = new Map(sessions.map(s => [s.id, s.classId]));
+  const rows = pending?.filter(row => allowed.get(row.sessionId) === row.classId);
+  const classes = [...new Set(rows?.map(row => row.classId))];
+  const subtitle = failed ? 'Ringkasan belum tersedia · buka Review Izin' : !rows ? 'Memuat pengajuan…' : rows.length
+    ? `${rows.length} pengajuan pada ${classes.length === 1 ? `kelas ${classes[0]}` : `${classes.length} kelas`}`
+    : 'Tidak ada pengajuan menunggu pada sesi penugasan.';
+  return <SurfaceCard title="Izin menunggu review" subtitle={subtitle} icon="doc" onPress={onPress} />;
+}
+
 export default function AsprakSesiScreen(props: AsprakSesiScreenProps = {}) {
   const { user: authUser } = useAuth();
   const user = props.user !== undefined ? props.user : authUser;
@@ -119,13 +95,17 @@ export default function AsprakSesiScreen(props: AsprakSesiScreenProps = {}) {
 
   const paramSessionId = props.initialSessionId ?? firstParam(params.sessionId);
   const rawTab = props.initialTab ?? firstParam(params.tab);
-  const defaultTab: WorkspaceTab =
-    rawTab === 'jadwal' || rawTab === 'rekap' ? rawTab : 'sesi';
-
-  const workspace = useAsprakWorkspace(user);
+  const pathname = usePathname();
+  const home = pathname !== '/asprak-sesi' && !rawTab && !paramSessionId;
+  const profile = rawTab === 'profil';
+  const activeTab: WorkspaceTab = rawTab === 'jadwal' || rawTab === 'kelas' || rawTab === 'rekap' ? rawTab : 'sesi';
+  const snapshot = useAsprakWorkspace(user);
+  // Fallback Sprint sebelumnya bukan penugasan dan tidak memberi hak mengelola sesi.
+  const workspace = snapshot.scopeMode === 'assigned_labs' ? snapshot : {
+    ...snapshot, classes: [], schedules: [], sessions: [], labs: [], responsibleLabs: [],
+  };
   const transition = useSessionTransition();
 
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>(defaultTab);
   const [selectedLabFilter, setSelectedLabFilter] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<SessionStatusFilter>('semua');
   const [manualSessionId, setManualSessionId] = useState<string | null>(
@@ -195,9 +175,12 @@ export default function AsprakSesiScreen(props: AsprakSesiScreenProps = {}) {
     if (!pending) return;
     const { session, target } = pending;
 
-    if (pendingLiveSession && pendingLiveSession.status !== session.status) {
+    if (!pendingLiveSession || !transition.isOnline || transition.busy) {
+      setModalError('Sesi tidak tersedia atau perangkat offline.'); return;
+    }
+    if (pendingLiveSession.status !== session.status) {
       setModalError(
-        `Status sesi telah berubah menjadi "${STATUS_STYLE[pendingLiveSession.status].label}". Tutup dialog ini dan periksa status terbaru.`,
+        `Status sesi telah berubah menjadi "${labels[pendingLiveSession.status]}". Tutup dialog ini dan periksa status terbaru.`,
       );
       return;
     }
@@ -222,1103 +205,68 @@ export default function AsprakSesiScreen(props: AsprakSesiScreenProps = {}) {
     );
   }
 
-  function openInlineRecap(sessionId: string) {
-    setManualSessionId(sessionId);
-    setActiveTab('rekap');
+  const detail = !!paramSessionId && activeTab === 'sesi';
+  const session = paramSessionId ? workspace.sessions.find(s => s.id === paramSessionId) : selectedSession;
+  const lab = session?.labId ? labMap.get(session.labId) : null;
+  function openTab(tab: WorkspaceTab, sessionId?: string) {
+    const params = { tab, ...(sessionId && { sessionId }) };
+    router.push({ pathname:'/asprak-sesi', params });
   }
-
-  /* Guard peran pengguna */
-  if (!user) {
-    return (
-      <SafeAreaView style={styles.screen} edges={['bottom']}>
-        <View style={styles.guardBox}>
-          <Text style={styles.emptyTitle}>Belum login</Text>
-          <Text style={styles.emptyBody}>
-            Silakan login menggunakan akun Asprak untuk mengelola pelaksanaan sesi praktikum.
-          </Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  if (user.role !== 'asprak') {
-    return (
-      <SafeAreaView style={styles.screen} edges={['bottom']}>
-        <UserHeader />
-        <View style={styles.guardBox}>
-          <Text style={styles.emptyTitle}>Halaman khusus Asprak</Text>
-          <Text style={styles.emptyBody}>
-            Pengelolaan buka/tutup sesi praktikum hanya tersedia bagi peran Asprak. Konfigurasi
-            laboratorium dan distribusi anggota dikelola oleh Aslab.
-          </Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  const selectedLab = selectedSession?.labId ? labMap.get(selectedSession.labId) ?? null : null;
-  const selectedStatusMeta = selectedSession ? STATUS_STYLE[selectedSession.status] : null;
-  const nextStatusForSelected = selectedSession
-    ? NEXT_TRANSITION[selectedSession.status]
-    : null;
-
-  return (
-    <SafeAreaView style={styles.screen} edges={['bottom']}>
-      <UserHeader />
-      <ScrollView
-        contentContainerStyle={styles.container}
-        keyboardShouldPersistTaps="handled"
-      >
-        {/* Kepala Halaman & Akses Review Izin */}
-        <View style={styles.heroHeader}>
-          <View style={styles.heroTextCol}>
-            <Text style={styles.pageTitle}>Pelaksanaan Sesi Praktikum</Text>
-            <Text style={styles.pageSubtitle}>
-              Kelola pembukaan sesi, penutupan sesi, dan pantau rekap keterlambatan pada
-              laboratorium tanggung jawab Anda.
-            </Text>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            style={styles.reviewIzinButton}
-            onPress={() => router.push('/asisten-izin' as Href)}
-          >
-            <Text style={styles.reviewIzinButtonText}>Periksa pengajuan izin</Text>
-          </Pressable>
-        </View>
-
-        {/* Info Cakupan Tanggung Jawab Asprak */}
-        <View style={styles.scopeBar}>
-          <Text style={styles.scopeBarText}>
-            Cakupan:{' '}
-            {workspace.responsibleLabs.length > 0
-              ? `${workspace.responsibleLabs.length} laboratorium (${workspace.responsibleLabs
-                  .map((l) => l.name)
-                  .join(', ')})`
-              : workspace.scopeMode === 'unassigned'
-                ? 'Belum ditempatkan ke laboratorium oleh Aslab'
-                : 'Sesi praktikum tanggung jawab Anda'}{' '}
-            · {openCount} sesi aktif dibuka
-          </Text>
-        </View>
-
-        {!transition.isOnline && (
-          <View style={styles.offlineCard} accessibilityRole="alert">
-            <Text style={styles.offlineTitle}>✕ Perangkat sedang offline</Text>
-            <Text style={styles.offlineBody}>
-              Perubahan status buka/tutup sesi dinonaktifkan sementara hingga koneksi internet
-              pulih.
-            </Text>
-          </View>
-        )}
-
-        {feedbackBanner && (
-          <View style={styles.feedbackCard} accessibilityLiveRegion="polite">
-            <Text style={styles.feedbackText}>{feedbackBanner}</Text>
-          </View>
-        )}
-
-        {/* Navigasi Segmen Ruang Kerja Asprak */}
-        <View style={styles.tabBar} accessibilityRole="tablist">
-          {(
-            [
-              { key: 'sesi', label: `Sesi (${workspace.sessions.length})` },
-              { key: 'jadwal', label: `Jadwal & Kelas (${workspace.schedules.length})` },
-              { key: 'rekap', label: 'Pantau Kehadiran' },
-            ] as { key: WorkspaceTab; label: string }[]
-          ).map((tab) => {
-            const active = activeTab === tab.key;
-            return (
-              <Pressable
-                key={tab.key}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-                style={[styles.tabItem, active && styles.tabItemActive]}
-                onPress={() => setActiveTab(tab.key)}
-              >
-                <Text style={[styles.tabItemText, active && styles.tabItemTextActive]}>
-                  {tab.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        {/* Keadaan Loading / Error Utama */}
-        {workspace.loading ? (
-          <View style={styles.loadingCard}>
-            <ActivityIndicator size="small" color="#1D4ED8" />
-            <Text style={styles.loadingText}>
-              Memuat kelas, jadwal, dan sesi tanggung jawab Anda...
-            </Text>
-          </View>
-        ) : workspace.error ? (
-          <View style={styles.errorCard} accessibilityRole="alert">
-            <Text style={styles.errorTitle}>Gagal memuat data pelaksanaan praktikum</Text>
-            <Text style={styles.errorBody}>{workspace.error}</Text>
-            <Pressable
-              accessibilityRole="button"
-              style={styles.outlineButton}
-              onPress={workspace.retry}
-            >
-              <Text style={styles.outlineButtonText}>Muat ulang data</Text>
-            </Pressable>
-          </View>
-        ) : activeTab === 'rekap' ? (
-          <RekapKehadiranContent
-            sessionId={selectedSession?.id ?? null}
-            classLabel={
-              selectedSession ? resolveClassName(selectedSession.classId) : undefined
-            }
-            onBackToSessions={() => setActiveTab('sesi')}
-          />
-        ) : activeTab === 'jadwal' ? (
-          <View style={styles.sectionStack}>
-            {/* Daftar Kelas & Laboratorium Tanggung Jawab (Read-Only, Tanpa Aksi Konfigurasi) */}
-            <Text style={styles.sectionHeading}>
-              Laboratorium & kelas tanggung jawab ({workspace.responsibleLabs.length})
-            </Text>
-            {workspace.responsibleLabs.length === 0 ? (
-              <View style={styles.emptyCard}>
-                <Text style={styles.emptyTitle}>Belum ada penugasan laboratorium</Text>
-                <Text style={styles.emptyBody}>
-                  Hubungi Aslab mata kuliah apabila akun Anda belum dimasukkan ke distribusi
-                  laboratorium.
-                </Text>
-              </View>
-            ) : (
-              workspace.responsibleLabs.map((lab) => (
-                <View key={lab.id} style={styles.labInfoCard}>
-                  <View style={styles.cardTopRow}>
-                    <Text style={styles.cardTitle}>{lab.name}</Text>
-                    <Text
-                      style={[
-                        styles.labStateTag,
-                        { color: lab.active ? '#0F766E' : '#B91C1C' },
-                      ]}
-                    >
-                      {lab.active ? '● Lab aktif' : '■ Lab nonaktif'}
-                    </Text>
-                  </View>
-                  {lab.mataKuliah ? (
-                    <Text style={styles.metaLine}>Mata kuliah: {lab.mataKuliah}</Text>
-                  ) : null}
-                  <Text style={styles.metaLine}>
-                    Radius GPS: {lab.radiusMeters !== null ? `${lab.radiusMeters} m` : 'Belum diatur'} ·
-                    Toleransi terlambat:{' '}
-                    {lab.gracePeriodMinutes !== null
-                      ? `${lab.gracePeriodMinutes} menit`
-                      : '0 menit (default)'}
-                  </Text>
-                  <Text style={styles.metaLine}>
-                    Nominal denda terlambat:{' '}
-                    {lab.lateFineAmount !== null
-                      ? formatRupiah(lab.lateFineAmount)
-                      : 'Belum diatur Aslab'}
-                  </Text>
-                </View>
-              ))
-            )}
-
-            <Text style={styles.sectionHeading}>
-              Kelas terdaftar ({workspace.classes.length})
-            </Text>
-            {workspace.classes.length === 0 ? (
-              <View style={styles.emptyCard}>
-                <Text style={styles.emptyBody}>
-                  Belum ada kelas yang terkait dengan jadwal atau sesi tanggung jawab Anda.
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.chipWrap}>
-                {workspace.classes.map((cls) => (
-                  <View key={cls.id} style={styles.staticClassPill}>
-                    <Text style={styles.staticClassPillText}>{cls.name}</Text>
-                  </View>
-                ))}
-              </View>
-            )}
-
-            {/* Daftar Jadwal Praktikum Mingguan */}
-            <Text style={styles.sectionHeading}>
-              Jadwal mingguan praktikum ({workspace.schedules.length})
-            </Text>
-            {workspace.schedules.length === 0 ? (
-              <View style={styles.emptyCard}>
-                <Text style={styles.emptyTitle}>Belum ada jadwal praktikum</Text>
-                <Text style={styles.emptyBody}>
-                  Jadwal praktikum pada laboratorium tanggung jawab Anda akan tampil otomatis di
-                  sini.
-                </Text>
-              </View>
-            ) : (
-              workspace.schedules.map((sch) => {
-                const schLab = sch.labId ? labMap.get(sch.labId) ?? null : null;
-                return (
-                  <View key={sch.id} style={styles.scheduleCard}>
-                    <Text style={styles.cardTitle}>{sch.course}</Text>
-                    <Text style={styles.metaLine}>
-                      {formatDay(sch.dayOfWeek)} · {sch.startTime}–{sch.endTime} · Kelas{' '}
-                      {resolveClassName(sch.classId)}
-                    </Text>
-                    <Text style={styles.metaLine}>
-                      Ruang: {sch.room || '-'}
-                      {schLab ? ` · Lab: ${schLab.name}` : ''}
-                    </Text>
-                  </View>
-                );
-              })
-            )}
-          </View>
-        ) : (
-          <View style={styles.sectionStack}>
-            {/* Konsol Sesi Terpilih (Elemen Fokus Utama Operasi Sesi) */}
-            {selectedSession && selectedStatusMeta ? (
-              <View
-                style={[
-                  styles.consoleSlip,
-                  { borderLeftColor: selectedStatusMeta.accent },
-                ]}
-              >
-                <View style={styles.cardTopRow}>
-                  <Text style={styles.consoleEyebrow}>Sesi terpilih</Text>
-                  <View
-                    style={[
-                      styles.statusBadge,
-                      { backgroundColor: selectedStatusMeta.bg },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.statusBadgeText,
-                        { color: selectedStatusMeta.fg },
-                      ]}
-                    >
-                      {selectedStatusMeta.symbol} {selectedStatusMeta.label}
-                    </Text>
-                  </View>
-                </View>
-
-                <Text style={styles.consoleTitle}>{selectedSession.title}</Text>
-                <Text style={styles.consoleMeta}>
-                  Kelas {resolveClassName(selectedSession.classId)} · {selectedSession.date} ·{' '}
-                  {selectedSession.startTime}–{selectedSession.endTime}
-                </Text>
-                <Text style={styles.consoleMeta}>
-                  Laboratorium:{' '}
-                  {selectedLab
-                    ? `${selectedLab.name} (toleransi ${
-                        selectedLab.gracePeriodMinutes ?? 0
-                      } menit)`
-                    : selectedSession.labId ?? 'Belum ditautkan'}
-                </Text>
-
-                {selectedSession.openedAt ? (
-                  <Text style={styles.timestampMeta}>
-                    Dibuka pukul {formatClock(selectedSession.openedAt)}
-                    {selectedSession.closedAt
-                      ? ` · Ditutup pukul ${formatClock(selectedSession.closedAt)}`
-                      : ''}
-                  </Text>
-                ) : null}
-
-                <View style={styles.consoleActions}>
-                  {nextStatusForSelected ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityState={{
-                        disabled: transition.busy || !transition.isOnline,
-                      }}
-                      disabled={transition.busy || !transition.isOnline}
-                      style={[
-                        styles.primaryControlBtn,
-                        nextStatusForSelected === 'ditutup' && styles.closeControlBtn,
-                        (transition.busy || !transition.isOnline) && styles.disabledBtn,
-                      ]}
-                      onPress={() => requestSessionTransition(selectedSession)}
-                    >
-                      <Text style={styles.primaryControlBtnText}>
-                        {nextStatusForSelected === 'dibuka'
-                          ? 'Buka sesi praktikum'
-                          : 'Tutup sesi praktikum'}
-                      </Text>
-                    </Pressable>
-                  ) : (
-                    <View style={styles.closedSealBox}>
-                      <Text style={styles.closedSealText}>
-                        ■ Sesi ini telah ditutup permanen dan tidak dapat dibuka kembali.
-                      </Text>
-                    </View>
-                  )}
-
-                  <View style={styles.secondaryActionRow}>
-                    <Pressable
-                      accessibilityRole="button"
-                      style={styles.outlineActionBtn}
-                      onPress={() => openInlineRecap(selectedSession.id)}
-                    >
-                      <Text style={styles.outlineActionBtnText}>Pantau kehadiran</Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      style={styles.outlineActionBtn}
-                      onPress={() =>
-                        router.push({
-                          pathname: '/rekap',
-                          params: { sessionId: selectedSession.id },
-                        } as Href)
-                      }
-                    >
-                      <Text style={styles.outlineActionBtnText}>Buka layar rekap penuh</Text>
-                    </Pressable>
-                  </View>
-                </View>
-              </View>
-            ) : null}
-
-            {/* Filter Laboratorium & Status Sesi */}
-            {workspace.responsibleLabs.length > 1 && (
-              <View style={styles.filterGroup}>
-                <Text style={styles.filterLabel}>Filter laboratorium</Text>
-                <View style={styles.chipWrap}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: selectedLabFilter === null }}
-                    style={[
-                      styles.chip,
-                      selectedLabFilter === null && styles.chipActive,
-                    ]}
-                    onPress={() => setSelectedLabFilter(null)}
-                  >
-                    <Text
-                      style={[
-                        styles.chipText,
-                        selectedLabFilter === null && styles.chipTextActive,
-                      ]}
-                    >
-                      Semua lab
-                    </Text>
-                  </Pressable>
-                  {workspace.responsibleLabs.map((lab) => {
-                    const selected = selectedLabFilter === lab.id;
-                    return (
-                      <Pressable
-                        key={lab.id}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected }}
-                        style={[styles.chip, selected && styles.chipActive]}
-                        onPress={() => setSelectedLabFilter(lab.id)}
-                      >
-                        <Text style={[styles.chipText, selected && styles.chipTextActive]}>
-                          {lab.name}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-            )}
-
-            <View style={styles.filterGroup}>
-              <Text style={styles.filterLabel}>Status sesi</Text>
-              <View style={styles.chipWrap}>
-                {(
-                  [
-                    { value: 'semua', label: 'Semua' },
-                    { value: 'dibuka', label: '● Dibuka' },
-                    { value: 'belum_dibuka', label: '○ Belum dibuka' },
-                    { value: 'ditutup', label: '■ Ditutup' },
-                  ] as { value: SessionStatusFilter; label: string }[]
-                ).map((item) => {
-                  const active = statusFilter === item.value;
-                  return (
-                    <Pressable
-                      key={item.value}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                      style={[styles.chip, active && styles.chipActive]}
-                      onPress={() => setStatusFilter(item.value)}
-                    >
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                        {item.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            {/* Daftar Sesi Praktikum */}
-            <Text style={styles.sectionHeading}>
-              Daftar sesi tanggung jawab Anda ({filteredSessions.length})
-            </Text>
-
-            {workspace.sessions.length === 0 ? (
-              <View style={styles.emptyCard}>
-                <Text style={styles.emptyTitle}>
-                  {workspace.scopeMode === 'unassigned'
-                    ? 'Anda belum ditugaskan pada laboratorium'
-                    : 'Belum ada sesi praktikum'}
-                </Text>
-                <Text style={styles.emptyBody}>
-                  {workspace.scopeMode === 'unassigned'
-                    ? 'Minta Aslab menambahkan akun Anda ke laboratorium mata kuliah terkait agar sesi praktikum tampil di halaman ini.'
-                    : 'Belum ada sesi praktikum yang dijadwalkan pada laboratorium tanggung jawab Anda.'}
-                </Text>
-              </View>
-            ) : filteredSessions.length === 0 ? (
-              <View style={styles.emptyCard}>
-                <Text style={styles.emptyTitle}>Tidak ada sesi pada filter ini</Text>
-                <Text style={styles.emptyBody}>
-                  Ubah pilihan laboratorium atau status sesi untuk menampilkan sesi lainnya.
-                </Text>
-              </View>
-            ) : (
-              filteredSessions.map((item) => {
-                const isSelected = selectedSession?.id === item.id;
-                const st = STATUS_STYLE[item.status];
-                const lab = item.labId ? labMap.get(item.labId) ?? null : null;
-
-                return (
-                  <Pressable
-                    key={item.id}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isSelected }}
-                    style={[
-                      styles.sessionItemCard,
-                      isSelected && styles.sessionItemCardSelected,
-                    ]}
-                    onPress={() => {
-                      setManualSessionId(item.id);
-                      setFeedbackBanner(null);
-                    }}
-                  >
-                    <View style={styles.cardTopRow}>
-                      <Text style={styles.cardTitle}>{item.title}</Text>
-                      <View style={[styles.statusBadge, { backgroundColor: st.bg }]}>
-                        <Text style={[styles.statusBadgeText, { color: st.fg }]}>
-                          {st.symbol} {st.label}
-                        </Text>
-                      </View>
-                    </View>
-
-                    <Text style={styles.metaLine}>
-                      Kelas {resolveClassName(item.classId)} · {item.date} · {item.startTime}–
-                      {item.endTime}
-                    </Text>
-                    <Text style={styles.metaLine}>
-                      Lab: {lab ? lab.name : item.labId ?? 'Belum ditautkan'}
-                      {lab?.gracePeriodMinutes !== null && lab?.gracePeriodMinutes !== undefined
-                        ? ` · Toleransi ${lab.gracePeriodMinutes} mnt`
-                        : ''}
-                    </Text>
-
-                    <View style={styles.itemQuickRow}>
-                      {NEXT_TRANSITION[item.status] ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          disabled={transition.busy || !transition.isOnline}
-                          style={[
-                            styles.inlineActionBtn,
-                            item.status === 'dibuka' && styles.inlineCloseBtn,
-                            (transition.busy || !transition.isOnline) && styles.disabledBtn,
-                          ]}
-                          onPress={() => requestSessionTransition(item)}
-                        >
-                          <Text style={styles.inlineActionBtnText}>
-                            {item.status === 'belum_dibuka' ? 'Buka sesi' : 'Tutup sesi'}
-                          </Text>
-                        </Pressable>
-                      ) : null}
-
-                      <Pressable
-                        accessibilityRole="button"
-                        style={styles.inlineSecondaryBtn}
-                        onPress={() => openInlineRecap(item.id)}
-                      >
-                        <Text style={styles.inlineSecondaryBtnText}>Pantau kehadiran</Text>
-                      </Pressable>
-                    </View>
-                  </Pressable>
-                );
-              })
-            )}
-          </View>
-        )}
-      </ScrollView>
-
-      {/* Modal Konfirmasi Buka / Tutup Sesi */}
-      <Modal
-        visible={pending !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={cancelTransitionModal}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalSheet}>
-            <Text style={styles.modalTitle}>
-              {pending?.target === 'dibuka'
-                ? 'Konfirmasi buka sesi praktikum'
-                : 'Konfirmasi tutup sesi praktikum'}
-            </Text>
-
-            {pending && (
-              <Text style={styles.modalMessage}>
-                {pending.target === 'dibuka'
-                  ? `Sesi "${pending.session.title}" untuk kelas ${resolveClassName(
-                      pending.session.classId,
-                    )} akan dibuka sekarang. Praktikan dapat melakukan presensi GPS dan menerima notifikasi pembukaan sesi.`
-                  : `Sesi "${pending.session.title}" untuk kelas ${resolveClassName(
-                      pending.session.classId,
-                    )} akan ditutup. Sesi yang sudah ditutup tidak dapat dibuka kembali.`}
-              </Text>
-            )}
-
-            {(modalError ||
-              (pending &&
-                pendingLiveSession &&
-                pendingLiveSession.status !== pending.session.status)) && (
-              <View style={styles.modalErrorBox} accessibilityRole="alert">
-                <Text style={styles.modalErrorText}>
-                  {modalError ??
-                    `Status sesi di server sudah berubah menjadi "${
-                      pendingLiveSession ? STATUS_STYLE[pendingLiveSession.status].label : '-'
-                    }".`}
-                </Text>
-              </View>
-            )}
-
-            <View style={styles.modalBtnRow}>
-              <Pressable
-                accessibilityRole="button"
-                disabled={transition.busy}
-                style={[styles.modalCancelBtn, transition.busy && styles.disabledBtn]}
-                onPress={cancelTransitionModal}
-              >
-                <Text style={styles.modalCancelText}>Batal</Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                disabled={
-                  transition.busy ||
-                  Boolean(
-                    pending &&
-                      pendingLiveSession &&
-                      pendingLiveSession.status !== pending.session.status,
-                  )
-                }
-                style={[
-                  styles.modalConfirmBtn,
-                  pending?.target === 'ditutup' && styles.closeControlBtn,
-                  (transition.busy ||
-                    Boolean(
-                      pending &&
-                        pendingLiveSession &&
-                        pendingLiveSession.status !== pending.session.status,
-                    )) &&
-                    styles.disabledBtn,
-                ]}
-                onPress={() => {
-                  void confirmSessionTransition();
-                }}
-              >
-                <Text style={styles.modalConfirmText}>
-                  {transition.busy
-                    ? 'Memproses...'
-                    : pending?.target === 'dibuka'
-                      ? 'Ya, buka sesi'
-                      : 'Ya, tutup sesi'}
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
-    </SafeAreaView>
-  );
+  if (!user || user.role !== 'asprak') return <Text style={sheet.note}>Halaman khusus Asprak.</Text>;
+  const today = campusDate();
+  const next = workspace.sessions.filter(s => s.date >= today && s.status !== 'ditutup').sort((a,b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime))[0];
+  const row = next ?? selectedSession;
+  const title = pending ? 'Konfirmasi sesi' : profile ? 'Profil' : home ? 'Beranda' : detail ? 'Detail sesi' : activeTab === 'rekap' ? 'Rekap sesi' : 'Sesi';
+  const recap = () => session ? router.push({pathname:'/rekap',params:{sessionId:session.id}}) : openTab('sesi');
+  return <RoleScreen role="asprak" title={title} active={home ? 'home' : profile ? 'profil' : 'sesi'} back={pending ? cancelTransitionModal : detail || activeTab === 'rekap' ? true : undefined}>
+    {profile ? <UserHeader profile detail={workspace.responsibleLabs.map(l => l.name).join(', ')} /> : <>
+      {home && <><HomeHeroHeader ctaLabel="Lihat sesi" onPressCta={() => openTab('sesi')} />
+        <QuickActionsRow items={[
+          {key:'sesi',label:'Sesi',icon:'calendar',onPress:() => openTab('sesi')},
+          {key:'izin',label:'Review Izin',icon:'doc',onPress:() => router.push('/asisten-izin')},
+          {key:'rekap',label:'Rekap',icon:'chart',onPress:recap},
+          {key:'profil',label:'Profil',icon:'user',onPress:() => router.push('/asisten?tab=profil')},
+        ]} /></>}
+      {!transition.isOnline && <Text style={sheet.alert}>Perangkat offline. Perubahan status sesi dinonaktifkan.</Text>}
+      {!!feedbackBanner && <Text accessibilityLiveRegion="polite" style={sheet.note}>{feedbackBanner}</Text>}
+      {workspace.loading ? <ActivityIndicator color={UI.primary} /> : workspace.error ? <><Text accessibilityRole="alert" style={sheet.alert}>{workspace.error}</Text><Action title="Muat ulang data" onPress={workspace.retry} /></> : home ? <>
+        <SurfaceCard title={row?.date === today ? 'Sesi hari ini' : 'Jadwal sesi'} subtitle={row ? `${row.title} · ${longDate(row.date)} · ${row.startTime}–${row.endTime}` : 'Belum ada sesi dalam penugasan.'} icon="calendar" onPress={() => openTab('sesi',row?.id)} />
+        <PendingLeaveCard key={user.uid} sessions={workspace.sessions} onPress={() => router.push('/asisten-izin')} />
+        <SurfaceCard title="Pantau rekap sesi" subtitle={`${openCount} sesi dibuka · ${workspace.responsibleLabs.length} laboratorium penugasan`} icon="chart" onPress={recap} />
+      </> : !workspace.responsibleLabs.length ? <Text style={sheet.note}>Belum ada penugasan laboratorium. Hubungi Aslab.</Text> : pending ? <>
+        <SurfaceCard icon="calendar" title={pending.target === 'dibuka' ? 'Buka sesi praktikum?' : 'Tutup sesi praktikum?'} subtitle={`${pending.session.title} · ${resolveClassName(pending.session.classId)} · ${longDate(pending.session.date)} · ${pending.session.startTime}`} pillLabel={labels[pendingLiveSession?.status ?? pending.session.status]} />
+        {pending.target === 'ditutup' && <Text style={sheet.note}>Sesi yang ditutup tidak dapat dibuka ulang.</Text>}
+        {!!modalError && <Text accessibilityRole="alert" style={sheet.alert}>{modalError}</Text>}
+        <Action title={pending.target === 'dibuka' ? 'Ya, buka sesi' : 'Ya, tutup sesi'} busy={transition.busy} disabled={!transition.isOnline || pendingLiveSession?.status !== pending.session.status} onPress={confirmSessionTransition} />
+        <Action title="Batal" secondary disabled={transition.busy} onPress={cancelTransitionModal} />
+      </> : activeTab === 'rekap' ? <RekapKehadiranContent sessionId={session?.id ?? null} classLabel={session ? resolveClassName(session.classId) : undefined} onBackToSessions={() => openTab('sesi')} /> : detail ? (session ? <>
+        <FieldRow label="Kelas" value={`${session.title} · ${resolveClassName(session.classId)}`} />
+        <SurfaceCard icon="calendar" title={[longDate(session.date), lab?.name ?? session.labId].filter(Boolean).join(' · ')}
+          subtitle={[`${session.startTime}–${session.endTime}`, lab?.gracePeriodMinutes != null && `Toleransi ${lab.gracePeriodMinutes} menit`].filter(Boolean).join(' · ')}
+          pillLabel={labels[session.status]} pillTone={session.status === 'dibuka' ? 'success' : 'neutral'} />
+        <Action title="Lihat rekap" onPress={recap} />
+        {NEXT_TRANSITION[session.status] && <Action title={session.status === 'dibuka' ? 'Tutup sesi' : 'Buka sesi'} secondary disabled={!transition.isOnline || transition.busy} onPress={() => requestSessionTransition(session)} />}
+        <Text style={sheet.note}>Sesi yang ditutup tidak dapat dibuka ulang.</Text>
+        {session.openedAt && <Text style={sheet.note}>Dibuka {formatClock(session.openedAt)}{session.closedAt && ` · Ditutup ${formatClock(session.closedAt)}`}</Text>}
+      </> : <Text style={sheet.note}>Sesi tidak ditemukan dalam penugasan Anda.</Text>) : <>
+        <Chips value={activeTab} items={[{key:'kelas',label:'Kelas'},{key:'jadwal',label:'Jadwal'},{key:'sesi',label:'Sesi'}]} onChange={key => router.setParams({tab:key, sessionId:''})} />
+        {activeTab === 'kelas' ? <>
+          {workspace.responsibleLabs.map(l => <SurfaceCard icon="lab" key={l.id} title={l.name} subtitle={[l.mataKuliah,l.radiusMeters != null && `Radius ${l.radiusMeters} m`,l.gracePeriodMinutes != null && `Toleransi ${l.gracePeriodMinutes} menit`,l.lateFineAmount != null && formatRupiah(l.lateFineAmount)].filter(Boolean).join(' · ')} pillLabel={l.active ? 'Aktif' : 'Nonaktif'} pillTone={l.active?'success':'neutral'} />)}
+          {workspace.classes.map(c => <SurfaceCard key={c.id} title={c.name} icon="user" />)}
+          <Action title="Kelola kelas" secondary onPress={() => router.push({ pathname: '/kelola', params: { tab: 'kelas' } })} />
+        </> : activeTab === 'jadwal' ? <>
+          <Action title="Kelola jadwal" secondary onPress={() => router.push({ pathname: '/kelola', params: { tab: 'jadwal' } })} />
+          {!workspace.schedules.length && <Text style={sheet.note}>Belum ada jadwal praktikum.</Text>}
+          {workspace.schedules.map(s => <SurfaceCard icon="calendar" key={s.id} title={s.course} subtitle={[formatDay(s.dayOfWeek),`${s.startTime}–${s.endTime}`,resolveClassName(s.classId),s.room,s.labId && labMap.get(s.labId)?.name].filter(Boolean).join(' · ')} />)}
+        </> : <>
+          <Action title="Kelola sesi" secondary onPress={() => router.push({ pathname: '/kelola', params: { tab: 'sesi' } })} />
+          <Text style={sheet.label}>Filter laboratorium</Text>
+          <Chips value={selectedLabFilter ?? ''} items={[{key:'',label:'Semua lab'},...workspace.responsibleLabs.map(l => ({key:l.id,label:l.name}))]} onChange={id => setSelectedLabFilter(id || null)} />
+          <Chips value={statusFilter} items={(['semua','dibuka','belum_dibuka','ditutup'] as const).map(key => ({key,label:key === 'semua'?'Semua':labels[key]}))} onChange={setStatusFilter} />
+          {filteredSessions.map(s => <SurfaceCard key={s.id} icon="calendar" title={`${s.title} · ${resolveClassName(s.classId)}`} subtitle={`${longDate(s.date)} · ${s.startTime}–${s.endTime}`} pillLabel={labels[s.status]} pillTone={s.status === 'dibuka'?'success':'neutral'} onPress={() => openTab('sesi',s.id)} />)}
+          {!filteredSessions.length && <Text style={sheet.note}>Tidak ada sesi pada filter ini.</Text>}
+        </>}
+      </>}
+    </>}
+  </RoleScreen>;
 }
-
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: '#F6F8FB',
-  },
-  container: {
-    padding: 16,
-    paddingBottom: 44,
-    gap: 12,
-  },
-  guardBox: {
-    padding: 20,
-    gap: 8,
-  },
-  heroHeader: {
-    gap: 10,
-  },
-  heroTextCol: {
-    gap: 4,
-  },
-  pageTitle: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  pageSubtitle: {
-    fontSize: 13,
-    color: '#475569',
-    lineHeight: 19,
-  },
-  reviewIzinButton: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#1D4ED8',
-    backgroundColor: '#FFFFFF',
-  },
-  reviewIzinButtonText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#1D4ED8',
-  },
-  scopeBar: {
-    backgroundColor: '#EFF6FF',
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  scopeBarText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#1E3A8A',
-    lineHeight: 18,
-  },
-  offlineCard: {
-    backgroundColor: '#FEF2F2',
-    borderWidth: 1,
-    borderColor: '#FECACA',
-    borderRadius: 10,
-    padding: 12,
-    gap: 4,
-  },
-  offlineTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#B91C1C',
-  },
-  offlineBody: {
-    fontSize: 12,
-    color: '#991B1B',
-    lineHeight: 18,
-  },
-  feedbackCard: {
-    backgroundColor: '#ECFDF5',
-    borderWidth: 1,
-    borderColor: '#99F6E4',
-    borderRadius: 10,
-    padding: 12,
-  },
-  feedbackText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#0F766E',
-    lineHeight: 18,
-  },
-  tabBar: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    backgroundColor: '#E2E8F0',
-    borderRadius: 10,
-    padding: 4,
-    gap: 4,
-  },
-  tabItem: {
-    flexGrow: 1,
-    flexBasis: 96,
-    paddingVertical: 9,
-    paddingHorizontal: 8,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  tabItemActive: {
-    backgroundColor: '#FFFFFF',
-  },
-  tabItemText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#475569',
-    textAlign: 'center',
-  },
-  tabItemTextActive: {
-    color: '#0F172A',
-    fontWeight: '700',
-  },
-  sectionStack: {
-    gap: 12,
-  },
-  consoleSlip: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#DCE3EC',
-    borderLeftWidth: 4,
-    borderRadius: 12,
-    padding: 15,
-    gap: 6,
-  },
-  consoleEyebrow: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#64748B',
-  },
-  consoleTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  consoleMeta: {
-    fontSize: 13,
-    color: '#334155',
-    lineHeight: 19,
-  },
-  timestampMeta: {
-    fontSize: 12,
-    color: '#64748B',
-  },
-  consoleActions: {
-    marginTop: 8,
-    gap: 8,
-  },
-  primaryControlBtn: {
-    backgroundColor: '#1D4ED8',
-    borderRadius: 10,
-    paddingVertical: 13,
-    paddingHorizontal: 16,
-    alignItems: 'center',
-  },
-  closeControlBtn: {
-    backgroundColor: '#B91C1C',
-  },
-  disabledBtn: {
-    opacity: 0.55,
-  },
-  primaryControlBtnText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  closedSealBox: {
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 8,
-    padding: 10,
-  },
-  closedSealText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#475569',
-  },
-  secondaryActionRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  outlineActionBtn: {
-    flexGrow: 1,
-    flexBasis: 140,
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    backgroundColor: '#F8FAFC',
-    borderRadius: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    alignItems: 'center',
-  },
-  outlineActionBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#1D4ED8',
-  },
-  filterGroup: {
-    gap: 6,
-  },
-  filterLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#475569',
-  },
-  chipWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  chip: {
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    backgroundColor: '#FFFFFF',
-  },
-  chipActive: {
-    backgroundColor: '#1D4ED8',
-    borderColor: '#1D4ED8',
-  },
-  chipText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#334155',
-  },
-  chipTextActive: {
-    color: '#FFFFFF',
-  },
-  sectionHeading: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginTop: 4,
-  },
-  sessionItemCard: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#DCE3EC',
-    borderRadius: 12,
-    padding: 14,
-    gap: 5,
-  },
-  sessionItemCardSelected: {
-    borderColor: '#1D4ED8',
-    borderWidth: 2,
-    backgroundColor: '#F8FAFF',
-  },
-  cardTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  cardTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#0F172A',
-    flexShrink: 1,
-  },
-  metaLine: {
-    fontSize: 13,
-    color: '#475569',
-    lineHeight: 18,
-  },
-  statusBadge: {
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  statusBadgeText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  itemQuickRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 6,
-  },
-  inlineActionBtn: {
-    backgroundColor: '#1D4ED8',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  inlineCloseBtn: {
-    backgroundColor: '#B91C1C',
-  },
-  inlineActionBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-  inlineSecondaryBtn: {
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  inlineSecondaryBtnText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#1D4ED8',
-  },
-  labInfoCard: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#DCE3EC',
-    borderRadius: 12,
-    padding: 14,
-    gap: 4,
-  },
-  labStateTag: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  staticClassPill: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-  },
-  staticClassPillText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#0F172A',
-  },
-  scheduleCard: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#DCE3EC',
-    borderRadius: 12,
-    padding: 14,
-    gap: 4,
-  },
-  loadingCard: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#DCE3EC',
-    borderRadius: 12,
-    padding: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  loadingText: {
-    fontSize: 13,
-    color: '#334155',
-    flexShrink: 1,
-  },
-  errorCard: {
-    backgroundColor: '#FEF2F2',
-    borderWidth: 1,
-    borderColor: '#FECACA',
-    borderRadius: 12,
-    padding: 14,
-    gap: 8,
-    alignItems: 'flex-start',
-  },
-  errorTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#B91C1C',
-  },
-  errorBody: {
-    fontSize: 13,
-    color: '#991B1B',
-    lineHeight: 18,
-  },
-  emptyCard: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#DCE3EC',
-    borderRadius: 12,
-    padding: 16,
-    gap: 6,
-  },
-  emptyTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  emptyBody: {
-    fontSize: 13,
-    color: '#475569',
-    lineHeight: 19,
-  },
-  outlineButton: {
-    borderWidth: 1,
-    borderColor: '#1D4ED8',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: '#FFFFFF',
-  },
-  outlineButtonText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#1D4ED8',
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  modalSheet: {
-    width: '100%',
-    maxWidth: 380,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 18,
-    gap: 12,
-  },
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  modalMessage: {
-    fontSize: 13,
-    color: '#334155',
-    lineHeight: 20,
-  },
-  modalErrorBox: {
-    backgroundColor: '#FEF2F2',
-    borderWidth: 1,
-    borderColor: '#FECACA',
-    borderRadius: 8,
-    padding: 10,
-  },
-  modalErrorText: {
-    fontSize: 12,
-    color: '#B91C1C',
-    lineHeight: 18,
-  },
-  modalBtnRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 4,
-  },
-  modalCancelBtn: {
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  modalCancelText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#334155',
-  },
-  modalConfirmBtn: {
-    backgroundColor: '#1D4ED8',
-    borderRadius: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  modalConfirmText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-});

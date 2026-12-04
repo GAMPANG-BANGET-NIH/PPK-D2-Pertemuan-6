@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Button, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { UserHeader } from '@/components/user-header';
 import { useAuth } from '@/context/auth-context';
 import { useNetwork } from '@/hooks/use-network';
 import { aiReviewText, filterPermissions, PermissionReviewError } from '@/lib/izin-review-policy';
@@ -33,7 +32,8 @@ function ReviewPermissions({ user }: { user: AppUser }) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [feedback, setFeedback] = useState('');
-  const [filter, setFilter] = useState<ReviewFilter>('semua');
+  const [filter, setFilter] = useState<ReviewFilter>('menunggu');
+  const [detailId,setDetailId] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -96,76 +96,40 @@ function ReviewPermissions({ user }: { user: AppUser }) {
   const selected = rows.find(row => row.id === confirmation?.id);
   const canConfirm = !!selected && selected.status === 'menunggu' && isOnline && !submitting;
 
-  return (
-    <SafeAreaView style={styles.page}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <UserHeader />
-        <Text accessibilityRole="header" style={styles.title}>Review izin</Text>
-        <View style={styles.filters}>
-          {(Object.keys(labels) as ReviewFilter[]).map(status => (
-            <View key={status} style={styles.filter}>
-              <Button title={labels[status]} accessibilityLabel={`Filter ${labels[status]}${filter === status ? ', dipilih' : ''}`}
-                onPress={() => setFilter(status)} disabled={filter === status} />
-            </View>
-          ))}
-        </View>
-        <Text>Filter: {labels[filter]}</Text>
-        <Text>Model sentimen EDOM: info pendukung, bukan penentu keputusan.</Text>
-        {!isOnline && <Text accessibilityLiveRegion="polite">Offline: menampilkan data terakhir. Keputusan tidak dapat disimpan.</Text>}
-        {!!feedback && <Text accessibilityLiveRegion="polite">{feedback}</Text>}
-        {loading ? <View style={styles.block}><ActivityIndicator /><Text>Memuat izin...</Text></View>
-          : loadError ? <View style={styles.block}><Text accessibilityRole="alert">{loadError}</Text><Button title="Coba lagi" onPress={() => { setLoading(true); setLoadError(''); setRetry(value => value + 1); }} /></View>
-          : visible.length === 0 ? <Text>Belum ada pengajuan izin untuk filter {labels[filter]}.</Text>
-          : visible.map(row => (
-            <View key={row.id} style={styles.record}>
-              <Text style={styles.name}>{row.name}</Text>
-              <Text>Kelas: {row.classId}</Text>
-              <Text>Sesi: {row.sessionTitle} ({row.sessionId})</Text>
-              <Text selectable>Alasan: {row.reason}</Text>
-              <Text>{aiReviewText(row.aiResult)}</Text>
-              <Text>Model: {row.aiResult.model}{row.aiResult.experimental ? ' (eksperimental)' : ''}</Text>
-              <Text>Status: {labels[row.status]}</Text>
-              <Text>Diajukan: {time(row.createdAt)}</Text>
-              {row.status === 'menunggu' ? <View style={styles.block}>
-                <Button title="Setujui" accessibilityLabel={`Setujui izin ${row.name}, ${row.sessionTitle}`}
-                  disabled={submitting || !isOnline} onPress={() => requestDecision(row, 'disetujui')} />
-                <Button title="Tolak" accessibilityLabel={`Tolak izin ${row.name}, ${row.sessionTitle}`}
-                  disabled={submitting || !isOnline} onPress={() => requestDecision(row, 'ditolak')} />
-              </View> : <View style={styles.block}>
-                <Text>Keputusan terkunci.</Text>
-                <Text>Diputuskan oleh: {row.decidedBy ?? 'Belum tersedia'}</Text>
-                <Text>Waktu keputusan: {time(row.decidedAt)}</Text>
-              </View>}
-            </View>
-          ))}
-      </ScrollView>
-      <Modal visible={confirmation !== null} onRequestClose={cancel} animationType="slide">
-        <SafeAreaView style={styles.page}>
-          <ScrollView contentContainerStyle={styles.content}>
-            <Text accessibilityRole="header" style={styles.title}>Konfirmasi keputusan</Text>
-            <Text>{confirmation?.decision === 'disetujui' ? 'Setujui' : 'Tolak'} izin {selected?.name ?? ''} untuk {selected?.sessionTitle ?? ''}?</Text>
-            <Text>Keputusan final tidak dapat diubah.</Text>
-            {selected && <Text selectable>Alasan: {selected.reason}</Text>}
-            {selected?.status !== 'menunggu' && <Text>Izin sudah diputuskan atau tidak lagi tersedia.</Text>}
-            {!isOnline && <Text>Anda sedang offline. Hubungkan internet untuk menyimpan.</Text>}
-            {!!feedback && <Text accessibilityLiveRegion="polite">{feedback}</Text>}
-            {submitting && <View style={styles.block}><ActivityIndicator /><Text>Menyimpan keputusan...</Text></View>}
-            <Button title={confirmation?.decision === 'disetujui' ? 'Ya, setujui' : 'Ya, tolak'} disabled={!canConfirm} onPress={confirm} />
-            <Button title="Batal" disabled={submitting} onPress={cancel} />
-          </ScrollView>
-        </SafeAreaView>
-      </Modal>
-    </SafeAreaView>
-  );
+  const row = rows.find(item => item.id === detailId);
+  // Keep the route import free of native/router/asset initialization before AuthProvider mounts.
+  const { RoleScreen } = require('../components/role-screen') as typeof import('../components/role-screen');
+  const { Action, Chips, SurfaceCard, FieldRow, sheet, UI } = require('../components/presensi-ui') as typeof import('../components/presensi-ui');
+  return <RoleScreen role="asprak" title={row ? 'Detail pengajuan' : 'Review Izin'} active="izin" back={row ? () => setDetailId(null) : undefined}>
+    {!isOnline && <Text style={sheet.note}>Offline: keputusan tidak dapat disimpan.</Text>}
+    {!!feedback && <Text accessibilityLiveRegion="polite" style={sheet.note}>{feedback}</Text>}
+    {loading ? <><ActivityIndicator color={UI.primary} /><Text style={sheet.note}>Memuat izin...</Text></> : loadError ? <>
+      <Text accessibilityRole="alert" style={sheet.alert}>{loadError}</Text><Action title="Coba lagi" onPress={() => { setLoading(true); setLoadError(''); setRetry(value => value + 1); }} />
+    </> : row ? <>
+      <FieldRow label="Pengajuan" value={`${row.name} · ${row.sessionTitle}`} />
+      <SurfaceCard icon="doc" title="Alasan praktikan" subtitle={row.reason} />
+      <SurfaceCard icon="chart" title="Saran AI lokal" subtitle={`${aiReviewText(row.aiResult)} · ${row.aiResult.model}${row.aiResult.experimental ? ' (eksperimental)' : ''}. Saran bukan keputusan akhir.`} />
+      {row.status === 'menunggu' ? <>
+        <Action title="Setujui izin" disabled={submitting || !isOnline} onPress={() => requestDecision(row,'disetujui')} />
+        <Action title="Tolak izin" secondary disabled={submitting || !isOnline} onPress={() => requestDecision(row,'ditolak')} />
+      </> : <SurfaceCard title="Keputusan terkunci" subtitle={`${row.decidedBy ?? 'Belum tersedia'} · ${time(row.decidedAt)}`} pillLabel={labels[row.status]} pillTone={row.status==='disetujui'?'success':'danger'} />}
+      <Text style={sheet.note}>Kelas {row.classId} · {row.sessionId} · Diajukan {time(row.createdAt)}</Text>
+    </> : <>
+      <Chips value={filter} onChange={setFilter} items={(['menunggu','disetujui','ditolak','semua'] as const).map(key => ({key,label:labels[key]}))} />
+      {!visible.length && <Text style={sheet.note}>Belum ada pengajuan izin untuk filter {labels[filter]}.</Text>}
+      {visible.map(item => <SurfaceCard key={item.id} icon="doc" title={`${item.name} · ${item.sessionTitle}`} subtitle={`${time(item.createdAt)} · ${item.classId}`} pillLabel={labels[item.status]} pillTone={item.status==='menunggu'?'warning':item.status==='disetujui'?'success':'danger'} onPress={() => setDetailId(item.id)} />)}
+    </>}
+    <Modal visible={confirmation !== null} transparent animationType="fade" onRequestClose={cancel}>
+      <View style={styles.overlay}><View style={sheet.panel}>
+        <Text accessibilityRole="header" style={sheet.heading}>Konfirmasi keputusan</Text>
+        <Text style={sheet.note}>{confirmation?.decision === 'disetujui' ? 'Setujui' : 'Tolak'} izin {selected?.name ?? ''} untuk {selected?.sessionTitle ?? ''}? Keputusan final tidak dapat diubah.</Text>
+        {selected && <Text selectable style={sheet.note}>{selected.reason}</Text>}
+        {!canConfirm && !submitting && <Text style={sheet.alert}>Kondisi pengajuan berubah atau perangkat offline.</Text>}
+        {!!feedback && <Text accessibilityLiveRegion="polite" style={sheet.note}>{feedback}</Text>}
+        <Action title={confirmation?.decision === 'disetujui' ? 'Ya, setujui' : 'Ya, tolak'} disabled={!canConfirm} busy={submitting} onPress={confirm} />
+        <Action title="Batal" secondary disabled={submitting} onPress={cancel} />
+      </View></View>
+    </Modal>
+  </RoleScreen>;
 }
-
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#fff' },
-  content: { padding: 16, gap: 16 },
-  title: { fontSize: 24, fontWeight: '700', color: '#1D2A6F' },
-  name: { fontSize: 18, fontWeight: '600' },
-  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  filter: { width: '47%', minHeight: 44, justifyContent: 'center' },
-  block: { gap: 8 },
-  record: { paddingVertical: 16, borderTopWidth: 1, borderTopColor: '#DDE0EE', gap: 8 },
-});
+const styles = StyleSheet.create({page:{flex:1,padding:16},overlay:{flex:1,padding:20,justifyContent:'center',backgroundColor:'rgba(18,36,65,0.45)'}});

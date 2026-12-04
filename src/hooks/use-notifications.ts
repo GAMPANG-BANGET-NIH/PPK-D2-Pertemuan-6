@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
 import { AppUser } from '../types';
 import { getDeviceId } from '../lib/notifications';
 import {
@@ -65,6 +66,17 @@ export function useNotifications(user: AppUser | null) {
       })();
     }
 
+    const tokenSub = user && Platform.OS !== 'web' ? Notifications.addPushTokenListener(async (rotated) => {
+      try {
+        const permission = await Notifications.getPermissionsAsync();
+        if (!isMounted || !permission.granted) return;
+        const [token, id] = await Promise.all([getPushToken(rotated), getDeviceId()]);
+        if (!isMounted || !token) return;
+        await registerPushToken(user.uid, token, id);
+        if (isMounted) setPushToken(token);
+      } catch { console.warn('Gagal memperbarui token notifikasi.'); }
+    }) : null;
+
     const notifSub = Notifications.addNotificationReceivedListener((notification) => {
       setLastNotification(notification);
     });
@@ -75,6 +87,7 @@ export function useNotifications(user: AppUser | null) {
 
     return () => {
       isMounted = false;
+      tokenSub?.remove();
       notifSub.remove();
       respSub.remove();
     };

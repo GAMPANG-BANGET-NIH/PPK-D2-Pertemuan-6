@@ -64,7 +64,6 @@ function runCommand(cmd, args, env) {
 
 async function main() {
   ensureDemoLocalEnv(REPO_ROOT);
-  loadEnvIfPresent(resolve(REPO_ROOT, 'functions', '.env'));
   loadEnvIfPresent(resolve(REPO_ROOT, '.env.demo'));
 
   const projectId = process.env.DEMO_FIREBASE_PROJECT_ID || 'demo-praktikum';
@@ -80,13 +79,7 @@ async function main() {
   console.log('1/4 Membangun Cloud Functions...');
   await runCommand('npm', ['--prefix', 'functions', 'run', 'build'], process.env);
 
-  const useMock = process.env.PAYMENT_PROVIDER === 'mock';
-  console.log(useMock ? '2/4 Menyalakan Mock Payment Gateway (127.0.0.1:4100)...' : '2/4 Pembayaran memakai Xendit Test Mode.');
-  const gateway = useMock ? spawn('node', ['mock-gateway/server.mjs'], {
-    cwd: REPO_ROOT,
-    env: process.env,
-    stdio: 'inherit',
-  }) : null;
+  console.log('2/4 Pembayaran: Midtrans Snap Sandbox (tanpa gateway lokal).');
 
   console.log(`3/4 Menyalakan Firebase Emulator Suite (${projectId}) dengan persistensi .emulator-data...`);
   const emulatorEnv = resolveJava21Env(process.env);
@@ -134,17 +127,13 @@ async function main() {
     shuttingDown = true;
     console.log('\nMenyimpan data emulator dan mematikan service demo...');
     if (!emulators.killed) emulators.kill('SIGINT');
-    if (gateway && !gateway.killed) gateway.kill('SIGTERM');
   };
 
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
 
   try {
-    await Promise.all([
-      ...(useMock ? [waitForPort('127.0.0.1', 4100, 30_000)] : []),
-      readyPromise,
-    ]);
+    await readyPromise;
     await Promise.all([
       waitForPort('127.0.0.1', 9099, 30_000),
       waitForPort('127.0.0.1', 8080, 30_000),
@@ -163,8 +152,7 @@ async function main() {
     console.log('- Auth Emulator     : http://127.0.0.1:9099');
     console.log('- Firestore Emulator: http://127.0.0.1:8080');
     console.log('- Functions Emulator: http://127.0.0.1:5001');
-    if (useMock) console.log('- Mock Gateway      : http://127.0.0.1:4100');
-    else console.log('- Payment Gateway   : Xendit Test Mode (lihat scripts/README.md)');
+    console.log('- Pembayaran        : Midtrans Snap Sandbox (lihat scripts/README.md)');
     console.log('- Emulator UI       : http://127.0.0.1:4000');
     console.log('Jalankan Expo di terminal lain: npx expo start -c');
     console.log('Tekan Ctrl+C untuk berhenti dan mengekspor data ke .emulator-data.\n');
@@ -175,7 +163,6 @@ async function main() {
   }
 
   emulators.on('exit', (code) => {
-    if (gateway && !gateway.killed) gateway.kill('SIGTERM');
     process.exit(code ?? 0);
   });
 }

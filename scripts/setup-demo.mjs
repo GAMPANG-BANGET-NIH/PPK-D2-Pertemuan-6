@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -29,25 +28,8 @@ function upsertEnvKeys(filePath, entries, commentHeader) {
 }
 
 export function ensureDemoLocalEnv(rootDir = REPO_ROOT) {
-  const gwSecret = crypto.randomBytes(32).toString('hex');
-  const whSecret = crypto.randomBytes(32).toString('hex');
-
-  const functionsEnvPath = resolve(rootDir, 'functions', '.env');
   const demoEnvPath = resolve(rootDir, '.env.demo');
   const clientEnvPath = resolve(rootDir, '.env.local');
-
-  const createdFunctions = upsertEnvKeys(
-    functionsEnvPath,
-    [
-      ['MOCK_GATEWAY_URL', 'http://127.0.0.1:4100'],
-      ['MOCK_GATEWAY_PUBLIC_URL', 'http://127.0.0.1:4100'],
-      ['MOCK_GATEWAY_SECRET', gwSecret],
-      ['MOCK_WEBHOOK_SECRET', whSecret],
-      ['MOCK_PAYMENT_SIMULATOR_ENABLED', 'true'],
-      ['MOCK_CHECKOUT_TTL_SECONDS', '900'],
-    ],
-    '# Local emulator secrets (auto-generated, gitignored)\n',
-  );
 
   const createdDemo = upsertEnvKeys(
     demoEnvPath,
@@ -56,8 +38,6 @@ export function ensureDemoLocalEnv(rootDir = REPO_ROOT) {
       ['DEMO_PASSWORD_PRAKTIKAN', DEFAULT_DEMO_ROLE_PASSWORDS.praktikan],
       ['DEMO_PASSWORD_ASPRAK', DEFAULT_DEMO_ROLE_PASSWORDS.asprak],
       ['DEMO_PASSWORD_ASLAB', DEFAULT_DEMO_ROLE_PASSWORDS.aslab],
-      ['MOCK_GATEWAY_PORT', '4100'],
-      ['MOCK_GATEWAY_HOST', '127.0.0.1'],
     ],
     '# Local demo runner config (auto-generated, gitignored)\n',
   );
@@ -73,10 +53,10 @@ export function ensureDemoLocalEnv(rootDir = REPO_ROOT) {
     '# Local Expo Firebase Emulator config (auto-generated, gitignored)\n',
   );
 
-  return { createdFunctions, createdDemo, createdClient };
+  return { createdDemo, createdClient };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   ensureDemoLocalEnv(REPO_ROOT);
-  console.log('Konfigurasi demo lokal siap (.env.local, .env.demo, functions/.env; secret tidak dicetak).');
+  console.log('Konfigurasi demo lokal siap (.env.local, .env.demo); konfigurasi pembayaran terpisah (scripts/README.md).');
 }

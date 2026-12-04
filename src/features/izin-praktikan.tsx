@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import {
-    ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
-} from 'react-native';
+import { ActivityIndicator, Text, TextInput, View } from 'react-native';
+import { Action, FieldRow, StatusPill, SurfaceCard, UI, sheet } from '../components/presensi-ui';
+import { RoleScreen } from '../components/role-screen';
+import { longDate } from '../components/month-calendar';
 import { useIzin } from '../hooks/use-izin';
 import type { AppUser, Session } from '../types';
 
 type Props = { user: AppUser | null; session: Session | null };
-const BLUE = '#FF4F20';
 const statusText = { menunggu: 'Menunggu', disetujui: 'Disetujui', ditolak: 'Ditolak' };
 
 export default function IzinPraktikan({ user, session }: Props) {
@@ -33,61 +33,21 @@ export default function IzinPraktikan({ user, session }: Props) {
     if (await requestPermission(reason)) setReason('');
   }
 
-  return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-      <Text style={styles.title}>Pengajuan Izin</Text>
-      <Text style={styles.subtitle}>Ajukan izin dan pantau keputusan asprak secara realtime.</Text>
-      <View style={styles.card}>
-        <Text style={styles.label}>Sesi Praktikum</Text>
-        <Text style={styles.sessionName}>{session?.title ?? 'Belum ada sesi dipilih'}</Text>
-        {!user && <Text style={styles.info}>Silakan login sebagai praktikan.</Text>}
-        {session?.status === 'ditutup' && <Text style={styles.error}>Sesi sudah ditutup.</Text>}
-        <Text style={styles.label}>Alasan Izin</Text>
-        <TextInput style={styles.input} multiline maxLength={300}
-          placeholder="Tuliskan alasan izin..." placeholderTextColor="#A5AAC5"
-          value={reason} onChangeText={setReason} editable={!submitting && !permission}
-          textAlignVertical="top" />
-        <Text style={styles.counter}>{length}/300 karakter (minimal 10)</Text>
-        {loading && <ActivityIndicator color={BLUE} />}
-        {error && <Text style={styles.error}>{error}</Text>}
-        {permission && <Text style={styles.info}>Status sesi ini: {statusText[permission.status]}</Text>}
-        <Pressable style={[styles.button, !canSubmit && styles.disabledButton]}
-          disabled={!canSubmit} onPress={handleSubmit}>
-          <Text style={styles.buttonText}>{submitting ? 'Mengirim...' : permission ? 'Izin Sudah Diajukan' : 'Ajukan Izin'}</Text>
-        </Pressable>
-      </View>
-
-      <Text style={styles.sectionTitle}>Riwayat Pengajuan Izin</Text>
-      {!loading && permissions.length === 0 && <Text style={styles.info}>Belum ada riwayat pengajuan izin.</Text>}
-      {permissions.map((item) => (
-        <View key={item.id} style={styles.card}>
-          <Text style={styles.sessionName}>{item.sessionTitle}</Text>
-          <Text style={styles.detail}>Alasan: {item.reason}</Text>
-          <Text style={styles.detail}>Status: {statusText[item.status]}</Text>
-          <Text style={styles.detail}>Sentimen AI: {item.aiResult?.status === 'predicted' && item.aiResult.label != null
-            ? `${item.aiResult.label} (info pendukung)` : 'Klasifikasi tidak tersedia'}</Text>
-          <Text style={styles.detail}>Diajukan: {item.createdAt ? item.createdAt.toLocaleString('id-ID') : 'Menunggu sinkronisasi'}</Text>
-        </View>
-      ))}
-    </ScrollView>
-  );
+  return <RoleScreen role="praktikan" title="Ajukan izin" active="jadwal" back>
+    <FieldRow label="Sesi" value={session ? `${session.title} · ${longDate(session.date)} · ${session.startTime}` : 'Belum ada sesi dipilih'} />
+    <View style={sheet.panel}><Text style={sheet.label}>Alasan izin</Text>
+      <TextInput accessibilityLabel="Alasan izin" multiline maxLength={300} placeholder="Tulis alasan ketidakhadiran" placeholderTextColor={UI.inkMuted}
+        style={{minHeight:64,color:UI.ink,fontSize:15,textAlignVertical:'top'}} value={reason} onChangeText={setReason} editable={!submitting && !permission} />
+      <Text style={sheet.note}>{length}/300 karakter · minimal 10</Text>
+    </View>
+    {!user && <Text style={sheet.note}>Silakan login sebagai praktikan.</Text>}
+    {session?.status === 'ditutup' && <Text style={sheet.alert}>Sesi sudah ditutup.</Text>}
+    {loading && <ActivityIndicator color={UI.primary} />}
+    {!!error && <Text accessibilityRole="alert" style={sheet.alert}>{error}</Text>}
+    {permission && <View style={{alignSelf:'flex-start'}}><StatusPill label={statusText[permission.status]} tone={permission.status === 'menunggu'?'warning':permission.status === 'disetujui'?'success':'danger'} /></View>}
+    <Action title={permission ? 'Izin sudah diajukan' : 'Kirim pengajuan'} disabled={!canSubmit} busy={submitting} onPress={handleSubmit} />
+    <Text style={sheet.heading}>Riwayat pengajuan</Text>
+    {!loading && !permissions.length && <Text style={sheet.note}>Belum ada riwayat pengajuan izin.</Text>}
+    {permissions.map(item => <SurfaceCard key={item.id} icon="doc" title={item.sessionTitle} subtitle={[item.reason, item.createdAt?.toLocaleString('id-ID') ?? 'Menunggu sinkronisasi',item.aiResult?.status === 'predicted' && item.aiResult.label ? `Sentimen: ${item.aiResult.label} (info pendukung)` : 'Klasifikasi tidak tersedia'].join(' · ')} pillLabel={statusText[item.status]} pillTone={item.status === 'menunggu'?'warning':item.status === 'disetujui'?'success':'danger'} />)}
+  </RoleScreen>;
 }
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F6F7FB' },
-  container: { padding: 20, paddingBottom: 48 },
-  title: { fontSize: 24, fontWeight: '700', color: '#1D2A6F' },
-  subtitle: { marginTop: 8, marginBottom: 20, color: '#6A72A0', lineHeight: 21 },
-  card: { padding: 18, borderRadius: 16, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#C2E9FF', marginBottom: 12 },
-  label: { marginTop: 12, marginBottom: 8, fontWeight: '600', color: '#3D4883' },
-  sessionName: { fontSize: 16, fontWeight: '600', color: BLUE },
-  info: { color: '#6A72A0', marginTop: 8 },
-  detail: { color: '#3D4883', marginTop: 8, lineHeight: 20 },
-  input: { height: 120, borderWidth: 1, borderColor: '#C2E9FF', borderRadius: 12, padding: 12, backgroundColor: '#E7F6FD', color: '#1D2A6F' },
-  counter: { textAlign: 'right', marginTop: 8, color: '#6A72A0', fontSize: 12 },
-  error: { color: '#1D2A6F', marginTop: 10 },
-  button: { marginTop: 20, backgroundColor: BLUE, borderRadius: 12, padding: 15, alignItems: 'center' },
-  disabledButton: { backgroundColor: '#A5AAC5' },
-  buttonText: { color: '#FFFFFF', fontWeight: '700' },
-  sectionTitle: { fontSize: 19, fontWeight: '700', color: '#1D2A6F', marginVertical: 14 },
-});

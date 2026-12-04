@@ -42,7 +42,7 @@ function initials(name: string): string {
  * Dipakai berdiri sendiri oleh banyak layar; pada `Screen` (asisten-ui)
  * sheet putih menumpuk bagian bawahnya dengan radius atas 24.
  */
-export function UserHeader() {
+export function UserHeader({ profile = false, detail }: { profile?: boolean; detail?: string } = {}) {
   const { user, signOut } = useAuth();
   const busy = useRef(false);
   const [submitting, setSubmitting] = useState(false);
@@ -59,6 +59,18 @@ export function UserHeader() {
     catch (failure) { setError(failure instanceof Error ? failure.message : 'Gagal keluar. Silakan coba lagi.'); }
     finally { busy.current = false; setSubmitting(false); }
   };
+  if (profile) return <View style={{ gap: 10 }}>
+    <View style={styles.profileCard}>
+      <View style={styles.profileIcon} accessible={false}><View style={styles.head} /><View style={styles.shoulders} /></View>
+      <View style={styles.identity}><Text style={styles.profileName}>{user.name}</Text>
+        <Text style={styles.profileMeta}>{[roleLabel, detail || user.classId].filter(Boolean).join(' · ')}</Text></View>
+    </View>
+    <Pressable accessibilityRole="button" accessibilityLabel="Keluar" disabled={submitting}
+      accessibilityState={{ busy: submitting, disabled: submitting }} onPress={logout} style={styles.exit}>
+      <Text style={styles.exitText}>{submitting ? 'Keluar…' : 'Keluar'}</Text>
+    </Pressable>
+    {error && <Text accessibilityRole="alert" style={{ color: '#991B1B' }}>{error}</Text>}
+  </View>;
   return (
     <View style={[styles.hero, HERO_BAR]}>
       <View style={styles.topRow}>
@@ -84,6 +96,14 @@ export function UserHeader() {
   );
 }
 const styles = StyleSheet.create({
+  profileCard: { padding: 13, gap: 12, flexDirection: 'row', alignItems: 'center', backgroundColor: 'white', borderWidth: 1, borderColor: '#DCE5F3', borderRadius: 13, minHeight: 74 },
+  profileIcon: { width: 42, height: 42, gap: 2, borderRadius: 11, backgroundColor: '#E8F0FD', alignItems: 'center', justifyContent: 'center' },
+  head: { width: 10, height: 10, borderWidth: 2, borderRadius: 9, borderColor: '#1E53A9' },
+  shoulders: { width: 19, height: 9, borderWidth: 2, borderTopLeftRadius: 10, borderTopRightRadius: 10, borderBottomWidth: 0, borderColor: '#1E53A9' },
+  profileName: { color: '#122441', fontSize: 16, fontWeight: '700' },
+  profileMeta: { color: '#465D7B', fontSize: 14 },
+  exit: { minHeight: 46, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E6EEFC' },
+  exitText: { color: '#1E53A9', fontSize: 15, fontWeight: '700' },
   hero: {
     paddingBottom: 36,
     paddingHorizontal: 16,

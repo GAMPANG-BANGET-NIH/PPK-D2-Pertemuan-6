@@ -8,16 +8,13 @@ import {
   ActivityIndicator,
   Modal,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-
-import { UserHeader } from '@/components/user-header';
-import { Derived, Hero, Palette, StatusColors } from '@/constants/design';
+import { RoleScreen } from '../components/role-screen';
+import { UI } from '../components/presensi-ui';
 import type { SessionStatus } from '@/types';
 
 /* ------------------------------------------------------------------ */
@@ -88,22 +85,10 @@ export function Screen({
   children: ReactNode;
 }) {
   return (
-    <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
-      <UserHeader />
-      <View style={[styles.sheet, Hero.sheet]}>
-        <ScrollView
-          contentContainerStyle={styles.container}
-          keyboardShouldPersistTaps="handled">
-          <View style={styles.titleBlock}>
-            <Text accessibilityRole="header" style={styles.title}>
-              {title}
-            </Text>
-            {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-          </View>
-          {children}
-        </ScrollView>
-      </View>
-    </SafeAreaView>
+    <RoleScreen role="asprak" active="sesi" title={title} back>
+      {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
+      {children}
+    </RoleScreen>
   );
 }
 
@@ -165,7 +150,7 @@ export function Button({
         inactive && styles.buttonDisabled,
       ]}>
       {loading ? (
-        <ActivityIndicator color={variant === 'secondary' ? '#1D2A6F' : '#FFFFFF'} />
+        <ActivityIndicator color={variant === 'secondary' ? UI.primary : '#FFFFFF'} />
       ) : (
         <Text
           style={[
@@ -260,7 +245,7 @@ export function Field({
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor="#6A72A0"
+        placeholderTextColor={UI.inkMuted}
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType={keyboardType}
@@ -405,33 +390,26 @@ export function ConfirmModal({
 /* ------------------------------------------------------------------ */
 
 const badgeStyles = StyleSheet.create({
-  belum_dibuka: { backgroundColor: StatusColors.belumHadir.bg, borderColor: StatusColors.belumHadir.border },
-  dibuka: { backgroundColor: StatusColors.hadir.bg, borderColor: Derived.orangeBorder },
-  ditutup: { backgroundColor: StatusColors.alpa.bg, borderColor: Derived.borderTint },
+  belum_dibuka: { backgroundColor: UI.neutralBg, borderColor: UI.border },
+  dibuka: { backgroundColor: UI.successBg, borderColor: UI.border },
+  ditutup: { backgroundColor: UI.surfaceMuted, borderColor: UI.border },
 });
 
 export const styles = StyleSheet.create({
-  // Latar navy di belakang hero — strip status bar ikut navy (DESIGN.md 6.1).
-  screen: { flex: 1, backgroundColor: Palette.navy },
-  /** Sheet putih menumpuk hero; radius atas di Hero.sheet (24dp). */
-  sheet: { flex: 1, marginTop: -28 },
-  container: { padding: 16, paddingBottom: 32, gap: 16 },
-  titleBlock: { gap: 4 },
-  title: { fontSize: 24, lineHeight: 30, fontWeight: '600', color: Palette.navy },
-  subtitle: { fontSize: 14, color: Derived.inkSecondary },
+  subtitle: { fontSize: 14, color: UI.inkMuted },
   section: { gap: 8 },
-  sectionTitle: { fontSize: 16, lineHeight: 22, fontWeight: '600', color: Palette.navy },
+  sectionTitle: { fontSize: 16, lineHeight: 22, fontWeight: '600', color: UI.ink },
   card: {
     padding: 16,
     borderRadius: 16,
-    backgroundColor: Palette.white,
+    backgroundColor: UI.surface,
     borderWidth: 1,
-    borderColor: Derived.navyTint,
+    borderColor: UI.border,
     gap: 8,
   },
-  cardTitle: { fontSize: 16, lineHeight: 22, fontWeight: '600', color: Palette.navy },
-  line: { fontSize: 14, lineHeight: 20, color: Palette.navy },
-  meta: { fontSize: 13, lineHeight: 18, color: Derived.inkSecondary },
+  cardTitle: { fontSize: 16, lineHeight: 22, fontWeight: '600', color: UI.ink },
+  line: { fontSize: 14, lineHeight: 20, color: UI.ink },
+  meta: { fontSize: 13, lineHeight: 18, color: UI.inkMuted },
   row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   rowBetween: {
     flexDirection: 'row',
@@ -450,13 +428,13 @@ export const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'transparent',
   },
-  buttonPrimary: { backgroundColor: Palette.orange, ...({ experimental_backgroundImage: `linear-gradient(135deg, ${Palette.orange}, ${Derived.orangeDark})` } as object) },
-  buttonSecondary: { backgroundColor: Derived.navyTint, borderColor: 'transparent' },
-  buttonDanger: { backgroundColor: Palette.navy, ...({ experimental_backgroundImage: `linear-gradient(135deg, ${Palette.navy}, ${Derived.navyDark})` } as object) },
-  buttonDisabled: { backgroundColor: Derived.navyTint, borderColor: 'transparent' },
-  buttonText: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: Palette.white, textAlign: 'center' },
-  buttonTextSecondary: { color: Palette.navy },
-  buttonTextDisabled: { color: Derived.inkDisabled },
+  buttonPrimary: { backgroundColor: UI.primary },
+  buttonSecondary: { backgroundColor: UI.softBlue },
+  buttonDanger: { backgroundColor: UI.dangerFg },
+  buttonDisabled: { backgroundColor: UI.border, borderColor: 'transparent' },
+  buttonText: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: UI.surface, textAlign: 'center' },
+  buttonTextSecondary: { color: UI.primary },
+  buttonTextDisabled: { color: UI.inkSubtle },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     minHeight: 44,
@@ -464,13 +442,13 @@ export const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: Derived.borderTint,
-    backgroundColor: Palette.white,
+    borderColor: UI.border,
+    backgroundColor: UI.surface,
     justifyContent: 'center',
   },
-  chipSelected: { borderWidth: 2, borderColor: Palette.orange, backgroundColor: Derived.orangeTint },
-  chipText: { fontSize: 14, lineHeight: 18, fontWeight: '600', color: Palette.navy },
-  chipTextSelected: { color: Palette.navy },
+  chipSelected: { borderColor: UI.softBlueBorder, backgroundColor: UI.softBlue },
+  chipText: { fontSize: 14, lineHeight: 18, fontWeight: '600', color: UI.ink },
+  chipTextSelected: { color: UI.primary },
   badge: {
     alignSelf: 'flex-start',
     borderWidth: 1,
@@ -478,57 +456,57 @@ export const styles = StyleSheet.create({
     paddingVertical: 4,
     paddingHorizontal: 12,
   },
-  badgeText: { fontSize: 12, lineHeight: 16, fontWeight: '700', color: Palette.navy },
-  tag: { backgroundColor: Derived.skyTint, borderColor: Derived.skyBorder },
+  badgeText: { fontSize: 12, lineHeight: 16, fontWeight: '700', color: UI.ink },
+  tag: { backgroundColor: UI.softBlue, borderColor: UI.softBlueBorder },
   field: { gap: 6 },
-  fieldLabel: { fontSize: 13, lineHeight: 18, fontWeight: '600', color: Palette.navy },
+  fieldLabel: { fontSize: 13, lineHeight: 18, fontWeight: '600', color: UI.ink },
   input: {
     minHeight: 48,
     borderWidth: 1,
-    borderColor: 'transparent',
     borderRadius: 12,
     paddingHorizontal: 14,
     fontSize: 15,
-    color: Palette.navy,
-    backgroundColor: Derived.navyTint,
+    color: UI.ink,
+    backgroundColor: UI.surface,
+    borderColor: UI.borderInput,
   },
-  inputDisabled: { backgroundColor: Derived.borderTint },
-  hint: { fontSize: 12, lineHeight: 16, color: Derived.inkSecondary },
+  inputDisabled: { backgroundColor: UI.border },
+  hint: { fontSize: 12, lineHeight: 16, color: UI.inkMuted },
   formError: {
     fontSize: 13,
     lineHeight: 18,
-    color: Palette.navy,
-    backgroundColor: Derived.navyTint,
+    color: UI.ink,
+    backgroundColor: UI.border,
     padding: 12,
     borderRadius: 12,
   },
   notice: {
     fontSize: 13,
     lineHeight: 18,
-    color: Palette.navy,
-    backgroundColor: Derived.orangeTint,
+    color: UI.ink,
+    backgroundColor: UI.softBlue,
     padding: 12,
     borderRadius: 12,
   },
   stateBox: {
     padding: 16,
     borderRadius: 16,
-    backgroundColor: Palette.white,
+    backgroundColor: UI.surface,
     borderWidth: 1,
-    borderColor: Derived.navyTint,
+    borderColor: UI.border,
     alignItems: 'center',
     gap: 8,
   },
-  errorBox: { borderColor: Derived.borderTint, backgroundColor: Derived.navyTint },
-  errorTitle: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: Palette.navy },
-  stateText: { fontSize: 13, lineHeight: 18, color: Derived.inkSecondary, textAlign: 'center' },
+  errorBox: { borderColor: UI.border, backgroundColor: UI.border },
+  errorTitle: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: UI.ink },
+  stateText: { fontSize: 13, lineHeight: 18, color: UI.inkMuted, textAlign: 'center' },
   empty: {
     padding: 16,
     borderRadius: 16,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: Derived.inkDisabled,
-    backgroundColor: Palette.white,
+    borderColor: UI.inkSubtle,
+    backgroundColor: UI.surface,
   },
   backdrop: {
     flex: 1,
@@ -537,13 +515,13 @@ export const styles = StyleSheet.create({
     padding: 16,
   },
   modalCard: {
-    backgroundColor: Palette.white,
+    backgroundColor: UI.surface,
     borderRadius: 16,
     padding: 16,
     gap: 12,
   },
-  modalTitle: { fontSize: 18, lineHeight: 24, fontWeight: '700', color: Palette.navy },
-  modalMessage: { fontSize: 14, lineHeight: 20, color: Derived.inkSecondary },
+  modalTitle: { fontSize: 18, lineHeight: 24, fontWeight: '700', color: UI.ink },
+  modalMessage: { fontSize: 14, lineHeight: 20, color: UI.inkMuted },
   modalActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   modalAction: { flexGrow: 1, flexBasis: 130 },
 });

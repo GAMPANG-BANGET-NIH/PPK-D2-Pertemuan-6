@@ -172,9 +172,17 @@ export function hasScheduleChanged(
 export function buildWorkflowPushMessage(
   event:
     | { type: 'session_opened'; sessionId: string; sessionTitle: string; classId: string; labName?: string }
+    | { type: 'session_closed'; sessionId: string; sessionTitle: string; classId: string; labName?: string }
     | { type: 'schedule_changed'; scheduleId: string; course: string; classId: string }
     | { type: 'permission_decided'; permissionId: string; sessionTitle: string; status: 'disetujui' | 'ditolak' },
 ): PushPayload {
+  if (event.type === 'session_closed') {
+    return {
+      title: `Sesi Praktikum Ditutup: ${event.sessionTitle}`,
+      body: `Presensi untuk kelas ${event.classId} telah ditutup. Lihat rekap kehadiran Anda.`,
+      data: { type: event.type, sessionId: event.sessionId, classId: event.classId },
+    };
+  }
   if (event.type === 'session_opened') {
     return {
       title: `Sesi Praktikum Dibuka: ${event.sessionTitle}`,

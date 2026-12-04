@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { defineSecret } from 'firebase-functions/params';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import {
   onDocumentCreated,
@@ -13,7 +14,6 @@ import { recomputeFinesAggregate, recordTrustedAttendance, refreshLabFineDay } f
 import {
   buildPushMessage,
   evaluateAttendanceLateness,
-  isAllowedPaymentTransition,
 } from './helpers';
 import {
   buildWorkflowPushMessage,
@@ -22,12 +22,14 @@ import {
   sendTargetedGroupPush,
   sendUserPush as sendTargetedUserPush,
 } from './notifications';
-import { isXenditTestCheckout, parseXenditSessionEvent, readXenditTestSession, requestXenditTestSession, verifyXenditCallbackToken } from './xendit';
+import { createSnap, getStatus, isAmount, isOrderId, isSandboxKey, isSnapCheckout, SNAP_MINUTES, verifyNotice } from './midtrans';
 
 initializeApp();
 const db = getFirestore();
 
 setGlobalOptions({ region: 'asia-southeast2' });
+
+export { submitRegistration, reviewRegistration } from './registration';
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -131,11 +133,6 @@ export const onAttendanceCreated = onDocumentCreated(
       return;
     }
 
-    const permissionSnap = await db.collection('permissions').doc(`${sessionId}_${uid}`).get();
-    if (permissionSnap.exists && permissionSnap.data()?.status === 'disetujui') {
-      return;
-    }
-
     const lateFineAmount = labData.lateFineAmount;
     if (typeof lateFineAmount !== 'number' || !Number.isFinite(lateFineAmount) || lateFineAmount <= 0) {
       return;
@@ -143,6 +140,7 @@ export const onAttendanceCreated = onDocumentCreated(
 
     const fineId = `${sessionId}_${uid}`;
     const fineRef = db.collection('fines').doc(fineId);
+    const permissionRef = db.collection('permissions').doc(fineId);
     const sessionTitle =
       typeof sessionData.title === 'string' && sessionData.title.trim()
         ? sessionData.title
@@ -150,8 +148,9 @@ export const onAttendanceCreated = onDocumentCreated(
     const studentName = typeof data.name === 'string' ? data.name : 'Praktikan';
 
     const created = await db.runTransaction(async (tx) => {
-      const existing = await tx.get(fineRef);
-      if (existing.exists) return false;
+      // Approval and fine creation must share the same transaction snapshot.
+      const [existing, permission] = await tx.getAll(fineRef, permissionRef);
+      if (existing.exists || permission.data()?.status === 'disetujui') return false;
       tx.set(fineRef, {
         uid,
         name: studentName,
@@ -201,9 +200,9 @@ export const onSessionUpdated = onDocumentUpdated('sessions/{sessionId}', async 
   const after = event.data?.after.data();
   if (!before || !after) return;
 
-  if (before.status === 'dibuka' || after.status !== 'dibuka') {
-    return;
-  }
+  const type = before.status === 'belum_dibuka' && after.status === 'dibuka' ? 'session_opened'
+    : before.status === 'dibuka' && after.status === 'ditutup' ? 'session_closed' : null;
+  if (!type) return;
 
   const sessionId = event.params.sessionId;
   const classId = typeof after.classId === 'string' ? after.classId : '';
@@ -225,13 +224,13 @@ export const onSessionUpdated = onDocumentUpdated('sessions/{sessionId}', async 
     db,
     recipients,
     buildWorkflowPushMessage({
-      type: 'session_opened',
+      type,
       sessionId,
       sessionTitle,
       classId,
       labName,
     }),
-    `session_opened_${sessionId}`,
+    `${type}_${sessionId}`,
   );
 });
 
@@ -317,331 +316,204 @@ export const onPermissionUpdated = onDocumentUpdated('permissions/{permissionId}
   }
 });
 
-export const createPayment = onCall(async (request) => {
-  const uid = request.auth?.uid;
-  if (!uid) {
-    throw new HttpsError('unauthenticated', 'Autentikasi diperlukan.');
-  }
+const midtransKey = defineSecret('MIDTRANS_SERVER_KEY');
+const paymentOptions = { secrets: [midtransKey] };
+const PROVIDER = 'midtrans-sandbox';
 
-  const fineId = typeof request.data?.fineId === 'string' ? request.data.fineId.trim() : '';
-  if (!fineId) {
-    throw new HttpsError('invalid-argument', 'ID tagihan wajib diisi.');
-  }
+function serverKey() {
+  const key = midtransKey.value()?.trim() ?? '';
+  if (!isSandboxKey(key)) throw new HttpsError('failed-precondition', 'Midtrans Sandbox belum dikonfigurasi.', {
+    reason: 'midtrans-sandbox-not-configured',
+  });
+  return key;
+}
 
-  const isEmulator = process.env.FUNCTIONS_EMULATOR === 'true';
-  const xenditKey = process.env.XENDIT_TEST_SECRET_KEY?.trim() ?? '';
-  if (!isEmulator || !/^xnd_development_\S+$/.test(xenditKey)) {
-    throw new HttpsError('failed-precondition', 'Konfigurasi Xendit Test Mode belum lengkap.', {
-      reason: 'xendit-test-mode-not-configured',
-    });
-  }
+function validFineId(id: unknown): id is string {
+  return typeof id === 'string' && !!id.trim() && !id.includes('/') && id !== '.' && id !== '..' &&
+    !/^__.*__$/.test(id) && Buffer.byteLength(id) <= 1500;
+}
 
-  const fineRef = db.collection('fines').doc(fineId);
-  let claimedOrderId: string | null = null;
-  let amount = 0;
-
-  for (let attempt = 0; attempt < 15; attempt++) {
-    const txResult = await db.runTransaction(async (tx) => {
-      const fineSnap = await tx.get(fineRef);
-      if (!fineSnap.exists) {
-        throw new HttpsError('not-found', 'Tagihan tidak ditemukan.');
-      }
-      const fine = fineSnap.data() ?? {};
-      if (fine.uid !== uid) {
-        throw new HttpsError('permission-denied', 'Anda bukan pemilik tagihan ini.');
-      }
-      if (fine.status !== 'pending' && fine.status !== 'failed') {
-        throw new HttpsError('failed-precondition', 'Tagihan sudah lunas atau dibatalkan.');
-      }
-
-      const amount = typeof fine.amount === 'number' ? Math.round(fine.amount) : 0;
-      if (amount <= 0) {
-        throw new HttpsError('failed-precondition', 'Nominal tagihan tidak valid.');
-      }
-
-      const nowMs = Date.now();
-      const activeOrderId = typeof fine.activeOrderId === 'string' ? fine.activeOrderId : '';
-      let clearedExpiredActive = false;
-
-      if (activeOrderId) {
-        const activeRef = db.collection('payments').doc(activeOrderId);
-        const activeSnap = await tx.get(activeRef);
-        if (activeSnap.exists) {
-          const active = activeSnap.data() ?? {};
-          if (active.status === 'pending') {
-            if (active.provider === 'xendit') {
-              if (typeof active.checkoutToken !== 'string' || typeof active.redirectUrl !== 'string' ||
-                  !isXenditTestCheckout(active.redirectUrl) || toExpiresAtMs(active.expiresAt) <= nowMs) {
-                throw new HttpsError('unavailable', 'Menunggu konfirmasi sesi dari Xendit.');
-              }
-              return { kind: 'reused_xendit' as const, token: active.checkoutToken, redirectUrl: active.redirectUrl };
-            }
-            tx.update(activeRef, { status: 'failed', failureReason: 'legacy_provider_retired', updatedAt: FieldValue.serverTimestamp() });
-            clearedExpiredActive = true;
-          }
-        } else {
-          clearedExpiredActive = true;
-        }
-      }
-
-      const lock = fine.paymentLock as { orderId?: string; untilMs?: number } | null | undefined;
-      if (lock && typeof lock.untilMs === 'number' && lock.untilMs > nowMs) {
-        return { kind: 'wait' as const };
-      }
-
-      const orderId = `XDT-${crypto.randomUUID()}`;
-      tx.update(fineRef, {
-        ...(clearedExpiredActive ? { activeOrderId: null } : {}),
-        paymentLock: { orderId, untilMs: nowMs + 15_000 },
-      });
-
-      return {
-        kind: 'claimed' as const,
-        orderId,
-        amount,
-      };
-    });
-
-    if (txResult.kind === 'reused_xendit') {
-      return { token: txResult.token, redirectUrl: txResult.redirectUrl };
-    }
-    if (txResult.kind === 'wait') {
-      await sleep(150);
-      continue;
-    }
-
-    claimedOrderId = txResult.orderId;
-    amount = txResult.amount;
-    break;
-  }
-
-  if (!claimedOrderId) {
-    throw new HttpsError('aborted', 'Permintaan pembayaran bersamaan sedang diproses. Coba sesaat lagi.');
-  }
-
-  try {
-    const gwData = await requestXenditTestSession(xenditKey, claimedOrderId, amount);
-
-    const paymentRef = db.collection('payments').doc(claimedOrderId);
-    const expiresTimestamp = Timestamp.fromMillis(gwData.expiresAt);
-
-    await db.runTransaction(async (tx) => {
-      const fineSnap = await tx.get(fineRef);
-      if (!fineSnap.exists) {
-        throw new HttpsError('not-found', 'Tagihan tidak ditemukan.');
-      }
-      const latestFine = fineSnap.data() ?? {};
-      if (latestFine.status === 'paid' || latestFine.status === 'dibatalkan') {
-        throw new HttpsError('failed-precondition', 'Tagihan sudah lunas atau dibatalkan.');
-      }
-
-      tx.set(paymentRef, {
-        fineId,
-        uid,
-        orderId: claimedOrderId,
-        amount,
-        status: 'pending',
-        paymentType: null,
-        transactionTime: null,
-        provider: 'xendit',
-        checkoutToken: gwData.token,
-        redirectUrl: gwData.checkoutUrl,
-        expiresAt: expiresTimestamp,
-        processedEventIds: [],
-        createdAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-
-      tx.update(fineRef, {
-        activeOrderId: claimedOrderId,
-        paymentLock: null,
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-    });
-
-    return { token: gwData.token, redirectUrl: gwData.checkoutUrl };
-  } catch (err) {
-    await db
-      .runTransaction(async (tx) => {
-        const snap = await tx.get(fineRef);
-        if (!snap.exists) return;
-        const lock = snap.data()?.paymentLock as { orderId?: string } | null | undefined;
-        if (lock?.orderId === claimedOrderId) {
-          tx.update(fineRef, { paymentLock: null });
-        }
-      })
-      .catch(() => undefined);
-
-    if (err instanceof HttpsError) {
-      throw err;
-    }
-    throw new HttpsError('unavailable', 'Gagal membuat sesi checkout Xendit Test Mode.');
-  }
-});
-
-export const xenditPaymentWebhook = onRequest(async (req, res) => {
-  if (req.method !== 'POST') {
-    res.status(405).json({ ok: false, message: 'Method Not Allowed' });
-    return;
-  }
-
-  const authentic = process.env.FUNCTIONS_EMULATOR === 'true' &&
-    verifyXenditCallbackToken(process.env.XENDIT_WEBHOOK_TOKEN?.trim() ?? '', req.get('x-callback-token') ?? '');
-  if (!authentic) {
-    res.status(403).json({ ok: false, message: 'Invalid signature' });
-    return;
-  }
-
-  const xenditEvent = parseXenditSessionEvent(req.body);
-  if (!xenditEvent) {
-    res.status(400).json({ ok: false, message: 'Payload Xendit tidak valid.' });
-    return;
-  }
-  const outcome = await applyXenditStatus(xenditEvent);
-  res.status(outcome.status).json(outcome.body);
-});
-
-export const checkPaymentStatus = onCall(async (request) => {
-  const uid = request.auth?.uid;
+function ownerRequest(uid: string | undefined, id: unknown) {
   if (!uid) throw new HttpsError('unauthenticated', 'Autentikasi diperlukan.');
-  const key = process.env.XENDIT_TEST_SECRET_KEY?.trim() ?? '';
-  if (process.env.FUNCTIONS_EMULATOR !== 'true' || !/^xnd_development_\S+$/.test(key)) {
-    throw new HttpsError('failed-precondition', 'Xendit Test Mode tidak tersedia.');
+  if (!validFineId(id)) throw new HttpsError('invalid-argument', 'ID tagihan tidak valid.');
+  return { uid, fineId: id, fineRef: db.collection('fines').doc(id) };
+}
+
+type Order = { orderId: string; fineId: string; uid: string; amount: number };
+function matchesOrder(data: FirebaseFirestore.DocumentData | undefined, order: Order) {
+  return data?.provider === PROVIDER && data.orderId === order.orderId && data.uid === order.uid &&
+    data.fineId === order.fineId && data.amount === order.amount;
+}
+function mismatch() { return new HttpsError('failed-precondition', 'Sesi pembayaran tidak cocok.', { reason: 'payment-order-mismatch' }); }
+function busy() { return new HttpsError('aborted', 'Permintaan pembayaran sedang diproses. Coba sesaat lagi.'); }
+const payable = (status: unknown) => status === 'pending' || status === 'failed';
+
+export const createPayment = onCall(paymentOptions, async (request) => {
+  const { uid, fineId, fineRef } = ownerRequest(request.auth?.uid, request.data?.fineId);
+  const claimId = crypto.randomUUID();
+  for (let i = 0; i < 4; i++) {
+    const result = await db.runTransaction(async tx => {
+      const fine = (await tx.get(fineRef)).data();
+      if (!fine) throw new HttpsError('not-found', 'Tagihan tidak ditemukan.');
+      if (fine.uid !== uid) throw new HttpsError('permission-denied', 'Anda bukan pemilik tagihan ini.');
+      if (!payable(fine.status) || !isAmount(fine.amount)) throw new HttpsError('failed-precondition', 'Tagihan tidak dapat dibayar.');
+      serverKey(); // No reservation on missing/wrong-environment configuration.
+      const now = Date.now();
+      const active = fine.activeOrderId;
+      if (active != null && !isOrderId(active)) throw mismatch(); // Leave historical records untouched.
+      const orderId: string = active ?? `MID-${crypto.randomUUID()}`;
+      const order: Order = { orderId, fineId, uid, amount: fine.amount };
+      const paymentRef = db.collection('payments').doc(orderId);
+      let started = now;
+      if (active) {
+        const payment = (await tx.get(paymentRef)).data();
+        if (!payment || !matchesOrder(payment, order) || payment.status !== 'pending') throw mismatch();
+        const expiry = toExpiresAtMs(payment.expiresAt);
+        if (!expiry) throw mismatch();
+        if (expiry <= now) return { kind: 'expired' as const, order };
+        if (payment.redirectUrl != null) {
+          if (!isSnapCheckout(payment.redirectUrl, payment.checkoutToken)) throw mismatch();
+          return { kind: 'open' as const, checkout: { token: String(payment.checkoutToken), redirectUrl: String(payment.redirectUrl) } };
+        }
+        started = expiry - SNAP_MINUTES * 60_000;
+      }
+      if (fine.paymentLock?.untilMs > now) return { kind: 'wait' as const };
+      if (!active) tx.create(paymentRef, {
+        ...order, provider: PROVIDER, status: 'pending', paymentType: null, transactionTime: null,
+        expiresAt: Timestamp.fromMillis(started + SNAP_MINUTES * 60_000), createdAt: FieldValue.serverTimestamp(),
+      });
+      tx.update(fineRef, { status: 'pending', activeOrderId: orderId, paymentLock: { claimId, untilMs: now + 15_000 }, updatedAt: FieldValue.serverTimestamp() });
+      return { kind: 'claimed' as const, order, paymentRef, started };
+    });
+    if (result.kind === 'open') return result.checkout;
+    if (result.kind === 'wait') { await sleep(200); continue; }
+    if (result.kind === 'expired') {
+      throw new HttpsError('failed-precondition', 'Sesi pembayaran berakhir. Tunggu konfirmasi Midtrans sebelum mencoba lagi.', { reason: 'payment-check-status' });
+    }
+    const { order, paymentRef, started } = result;
+    try {
+      const checkout = await createSnap(serverKey(), order.orderId, order.amount, started, fetch);
+      await db.runTransaction(async tx => {
+        const fine = (await tx.get(fineRef)).data();
+        const payment = (await tx.get(paymentRef)).data();
+        if (!fine || fine.uid !== uid || fine.amount !== order.amount || !payable(fine.status) ||
+            fine.activeOrderId !== order.orderId || fine.paymentLock?.claimId !== claimId ||
+            !matchesOrder(payment, order) || payment?.status !== 'pending') throw mismatch();
+        tx.update(paymentRef, { checkoutToken: checkout.token, redirectUrl: checkout.redirectUrl, updatedAt: FieldValue.serverTimestamp() });
+        tx.update(fineRef, { paymentLock: null });
+      });
+      return checkout;
+    } catch (err) {
+      // Timeout may mean the POST succeeded. Release only our lease; retry the SAME order ID.
+      await db.runTransaction(async tx => {
+        const fine = (await tx.get(fineRef)).data();
+        if (fine?.activeOrderId === order.orderId && fine.paymentLock?.claimId === claimId) tx.update(fineRef, { paymentLock: null });
+      });
+      if (err instanceof HttpsError) throw err;
+      throw new HttpsError('unavailable', 'Checkout Midtrans Sandbox belum tersedia.');
+    }
   }
-  const fineId = request.data?.fineId;
-  if (typeof fineId !== 'string' || !/^[^/]{1,500}$/.test(fineId) || fineId === '.' || fineId === '..') {
-    throw new HttpsError('invalid-argument', 'ID tagihan tidak valid.');
+  throw busy();
+});
+
+function parseMidtransTime(value: unknown): Timestamp | null {
+  if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(value)) return null;
+  const iso = value.replace(' ', 'T');
+  const ms = Date.parse(`${iso}+07:00`);
+  return ms >= Date.parse('0001-01-01T00:00:00Z') && new Date(ms + 7 * 3600_000).toISOString().slice(0, 19) === iso
+    ? Timestamp.fromMillis(ms) : null;
+}
+
+async function reconcileWebhook(order: Order, key: string) {
+  const checkedAt = Date.now();
+  let transactionTime: unknown, verifiedPaidTime: unknown;
+  const verified = await getStatus(key, order.orderId, order.amount, async (...args) => {
+    const response = await fetch(...args);
+    // ponytail: read dates from the same response; move date parsing into the gateway adapter when its contract changes.
+    if (response.ok) {
+      const body = await response.clone().json();
+      transactionTime = body?.transaction_time;
+      if (body?.transaction_status === 'settlement') verifiedPaidTime = body.settlement_time;
+      if (body?.transaction_status === 'capture') verifiedPaidTime = transactionTime;
+    }
+    return response;
+  }).catch(() => {
+    throw new HttpsError('unavailable', 'Status belum dapat diverifikasi. Coba lagi.');
+  });
+  // A notification implies a transaction exists. Allow Midtrans to retry during a status API lag.
+  if (!verified) throw new HttpsError('unavailable', 'Status belum tersedia.');
+  const paidAt = verified.state === 'success' ? parseMidtransTime(verifiedPaidTime) : null;
+  const paymentRef = db.collection('payments').doc(order.orderId);
+  const fineRef = db.collection('fines').doc(order.fineId);
+  const change = await db.runTransaction(async tx => {
+    const payment = (await tx.get(paymentRef)).data();
+    const fine = (await tx.get(fineRef)).data();
+    if (!payment || !matchesOrder(payment, order) || !fine || fine.uid !== order.uid || fine.amount !== order.amount) throw mismatch();
+    const expiry = toExpiresAtMs(payment.expiresAt);
+    if (!expiry) throw mismatch();
+    // Snap retries failed attempts on the SAME order while its page is open.
+    // Never expire an in-flight (pending/challenge) transaction on local time alone.
+    const failed = checkedAt >= expiry && verified.state === 'unsuccessful';
+    const next = verified.state === 'success' ? 'success' : failed ? 'failed' : null;
+    // A card may already be successful at capture, before settlement supplies a date.
+    if (payment.status === 'success' && payment.transactionId === verified.transactionId && !payment.paidAt && paidAt) {
+      tx.update(paymentRef, { paidAt });
+    }
+    if (payment.status !== 'pending' || !next) return { status: fine.status };
+    tx.update(paymentRef, {
+      status: next, paymentType: verified?.paymentType ?? null, transactionId: verified?.transactionId ?? null,
+      transactionTime: parseMidtransTime(transactionTime),
+      ...(next === 'success' ? { paidAt } : {}),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    // Keep accurate order history, but never revive or settle a different fine/order.
+    if (fine.activeOrderId !== order.orderId || !payable(fine.status)) return { status: fine.status };
+    const status = next === 'success' ? 'paid' : 'failed';
+    tx.update(fineRef, { status, activeOrderId: null, paymentLock: null, updatedAt: FieldValue.serverTimestamp() });
+    return { status, event: next === 'success' ? 'payment.success' as const : 'payment.failed' as const,
+      title: String(fine.sessionTitle || 'Sesi Praktikum') };
+  });
+  if (change.event) {
+    await Promise.all([
+      recomputeFinesAggregate(db).catch(() => undefined),
+      sendTargetedUserPush(db, order.uid, buildPushMessage(change.event, change.title, order.amount, order.orderId),
+        `payment_${change.event}_${order.orderId}`).catch(() => undefined),
+    ]);
   }
-  const fineRef = db.collection('fines').doc(fineId);
+  return change.status;
+}
+
+export const midtransPaymentWebhook = onRequest(paymentOptions, async (req, res) => {
+  if (req.method !== 'POST') { res.status(405).json({ ok: false }); return; }
+  try {
+    const key = serverKey();
+    const signed = verifyNotice(req.body, key);
+    if (!signed) { res.status(403).json({ ok: false }); return; }
+    const payment = (await db.collection('payments').doc(signed.orderId).get()).data();
+    if (!payment) { res.status(404).json({ ok: false }); return; }
+    if (payment.provider !== PROVIDER || payment.orderId !== signed.orderId || signed.amount !== payment.amount ||
+        !validFineId(payment.fineId) || typeof payment.uid !== 'string' || !payment.uid) {
+      res.status(400).json({ ok: false }); return;
+    }
+    await reconcileWebhook({ ...signed, uid: payment.uid, fineId: payment.fineId }, key);
+    res.status(200).json({ ok: true });
+  } catch (err) {
+    const details = err instanceof HttpsError ? err.details : null;
+    const inconsistent = details && typeof details === 'object' && 'reason' in details && details.reason === 'payment-order-mismatch';
+    res.status(inconsistent ? 400 : 503).json({ ok: false });
+  }
+});
+
+export const checkPaymentStatus = onCall(paymentOptions, async (request) => {
+  const { uid, fineId, fineRef } = ownerRequest(request.auth?.uid, request.data?.fineId);
   const fine = (await fineRef.get()).data();
   if (!fine || fine.uid !== uid) throw new HttpsError('permission-denied', 'Tagihan tidak dapat diakses.');
   if (fine.status === 'paid' || fine.status === 'dibatalkan') return { status: fine.status };
   const orderId = fine.activeOrderId;
-  if (typeof orderId !== 'string' || !/^XDT-[a-f0-9-]{36}$/.test(orderId)) return { status: 'no-session' };
+  if (orderId == null) return { status: fine.status === 'failed' ? 'failed' : 'no-session' };
+  if (!isOrderId(orderId) || !isAmount(fine.amount)) throw mismatch();
+  const order = { uid, fineId, orderId, amount: fine.amount };
   const payment = (await db.collection('payments').doc(orderId).get()).data();
-  if (!payment || payment.fineId !== fineId || payment.uid !== uid || payment.provider !== 'xendit' ||
-      typeof payment.checkoutToken !== 'string' || !Number.isSafeInteger(payment.amount) || payment.amount <= 0) {
-    throw new HttpsError('failed-precondition', 'Sesi pembayaran tidak cocok.');
-  }
-  const event = await readXenditTestSession(key, payment.checkoutToken, orderId, payment.amount).catch(() => {
-    throw new HttpsError('unavailable', 'Status belum bisa diverifikasi dari Xendit. Coba lagi.');
-  });
-  if (!event) return { status: 'pending' };
-  const outcome = await applyXenditStatus(event);
-  if (outcome.status !== 200) throw new HttpsError('failed-precondition', 'Status pembayaran tidak cocok.');
-  return { status: (await fineRef.get()).get('status') };
+  if (!matchesOrder(payment, order)) throw mismatch();
+  return { status: fine.status };
 });
-
-async function applyXenditStatus(xenditEvent: NonNullable<ReturnType<typeof parseXenditSessionEvent>>) {
-  const { orderId, amount: grossAmountRaw, created: transactionTimeRaw, success } = xenditEvent;
-  const eventId = `${xenditEvent.sessionId}:${success ? 'completed' : 'expired'}`;
-  const mapped = success
-    ? { paymentStatus: 'success' as const, fineStatus: 'paid' }
-    : { paymentStatus: 'failed' as const, fineStatus: 'failed' };
-
-  const paymentRef = db.collection('payments').doc(orderId);
-  const parsedTxTime = transactionTimeRaw ? new Date(transactionTimeRaw) : null;
-  const txTimestamp =
-    parsedTxTime && !Number.isNaN(parsedTxTime.getTime())
-      ? Timestamp.fromDate(parsedTxTime)
-      : FieldValue.serverTimestamp();
-
-  let notifyTarget: {
-    uid: string;
-    sessionTitle: string;
-    amount: number;
-    event: 'payment.success' | 'payment.failed';
-  } | null = null;
-
-  const outcome = await db.runTransaction(async (tx) => {
-    const paymentSnap = await tx.get(paymentRef);
-    if (!paymentSnap.exists) {
-      return { status: 404, body: { ok: false, message: 'Transaksi tidak ditemukan.' } };
-    }
-
-    const paymentData = paymentSnap.data() ?? {};
-    if (paymentData.provider !== 'xendit' || paymentData.checkoutToken !== xenditEvent.sessionId) {
-      return { status: 400, body: { ok: false, message: 'Sesi pembayaran tidak cocok.' } };
-    }
-    const expectedAmount =
-      typeof paymentData.amount === 'number' ? Math.round(paymentData.amount) : 0;
-    if (Math.round(grossAmountRaw) !== expectedAmount) {
-      return { status: 400, body: { ok: false, message: 'Nominal pembayaran tidak sesuai.' } };
-    }
-
-    const processedEvents = Array.isArray(paymentData.processedEventIds)
-      ? (paymentData.processedEventIds as unknown[])
-      : [];
-    if (eventId && processedEvents.includes(eventId)) {
-      return { status: 200, body: { ok: true, deduplicated: true, status: paymentData.status } };
-    }
-
-    if (!isAllowedPaymentTransition(paymentData.status, mapped.paymentStatus)) {
-      return { status: 200, body: { ok: true, ignored: true, status: paymentData.status } };
-    }
-
-    const fineId = typeof paymentData.fineId === 'string' ? paymentData.fineId : '';
-    const fineRef = db.collection('fines').doc(fineId);
-    const fineSnap = fineId ? await tx.get(fineRef) : null;
-    const fineData = fineSnap?.exists ? fineSnap.data() ?? {} : {};
-
-    tx.update(paymentRef, {
-      status: mapped.paymentStatus,
-      paymentType: 'xendit',
-      transactionTime: txTimestamp,
-      ...(eventId ? { processedEventIds: FieldValue.arrayUnion(eventId) } : {}),
-      updatedAt: FieldValue.serverTimestamp(),
-    });
-
-    const fineWasCanceled = fineData.status === 'dibatalkan';
-    const fineAlreadyPaid = fineData.status === 'paid';
-
-    if (fineSnap?.exists && fineData.uid === paymentData.uid && Math.round(fineData.amount) === expectedAmount &&
-        fineData.activeOrderId === orderId && !fineWasCanceled && !fineAlreadyPaid) {
-      tx.update(fineRef, {
-        status: mapped.fineStatus,
-        ...(mapped.fineStatus !== 'pending' && fineData.activeOrderId === orderId
-          ? { activeOrderId: null }
-          : {}),
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-    }
-
-    if (
-      !fineWasCanceled &&
-      (mapped.paymentStatus === 'success' || mapped.paymentStatus === 'failed')
-    ) {
-      notifyTarget = {
-        uid: String(paymentData.uid ?? ''),
-        sessionTitle: String(fineData.sessionTitle ?? 'Sesi Praktikum'),
-        amount: expectedAmount,
-        event: mapped.paymentStatus === 'success' ? 'payment.success' : 'payment.failed',
-      };
-    }
-
-    return { status: 200, body: { ok: true, status: mapped.paymentStatus } };
-  });
-
-  if (outcome.status === 200 && !('ignored' in outcome.body) && !('deduplicated' in outcome.body)) {
-    await recomputeFinesAggregate(db).catch(() => undefined);
-  }
-
-  if (notifyTarget) {
-    const target = notifyTarget as {
-      uid: string;
-      sessionTitle: string;
-      amount: number;
-      event: 'payment.success' | 'payment.failed';
-    };
-    if (target.uid) {
-      await sendTargetedUserPush(
-        db,
-        target.uid,
-        buildPushMessage(target.event, target.sessionTitle, target.amount, orderId),
-        `payment_${target.event}_${orderId}`,
-      ).catch(() => undefined);
-    }
-  }
-
-  return outcome;
-}

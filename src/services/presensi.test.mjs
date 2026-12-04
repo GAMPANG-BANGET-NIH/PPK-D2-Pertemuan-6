@@ -239,6 +239,7 @@ test('subscribeMySessions and subscribeMyAttendance preserve Sprint 3 labId and 
           endTime: '11:40',
           status: 'dibuka',
           labId: 'lab-1',
+          asprakName: ' Asisten Nara ',
           openedAt: new FakeTimestamp(now),
           closedAt: null,
         }),
@@ -265,6 +266,7 @@ test('subscribeMySessions and subscribeMyAttendance preserve Sprint 3 labId and 
 
   assert.equal(sessions.length, 1);
   assert.equal(sessions[0].labId, 'lab-1');
+  assert.equal(sessions[0].asprakName, 'Asisten Nara');
   assert.equal(attendance.length, 1);
   assert.equal(attendance[0].sessionId, 's2');
   assert.equal(attendance[0].verificationMethod, 'geolocation');

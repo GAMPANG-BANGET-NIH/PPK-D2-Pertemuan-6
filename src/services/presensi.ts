@@ -85,6 +85,7 @@ function toSessionStatus(value: unknown): SessionStatus {
 
 function mapSession(id: string, data: DocumentData): Session {
   const labId = toOptionalString(data.labId);
+  const asprakName = toOptionalString(data.asprakName);
   return {
     id,
     classId: typeof data.classId === 'string' ? data.classId : '',
@@ -97,6 +98,7 @@ function mapSession(id: string, data: DocumentData): Session {
     openedAt: toDate(data.openedAt),
     closedAt: toDate(data.closedAt),
     ...(labId ? { labId } : {}),
+    ...(asprakName ? { asprakName } : {}),
   };
 }
 

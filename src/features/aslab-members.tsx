@@ -1,10 +1,9 @@
 
 import { useState } from 'react';
+import { Action, Chips, SurfaceCard, UI, sheet } from '../components/presensi-ui';
 
 import {
     ActivityIndicator,
-    Pressable,
-    StyleSheet,
     Text,
     TextInput,
     View,
@@ -27,6 +26,9 @@ import type {
     AslabLaboratorium,
 } from '../services/laboratorium';
 type AslabMembersProps = {
+  adding: boolean;
+  onAdd: () => void;
+  onList: () => void;
   labId: string;
   active: boolean;
   laboratories?: AslabLaboratorium[];
@@ -35,7 +37,7 @@ type AslabMembersProps = {
 export default function AslabMembers({
   labId,
   active,
-  laboratories = [],
+  laboratories = [], adding, onAdd, onList,
 }: AslabMembersProps) {
   const [role, setRole] =
     useState<LabMemberRole>('praktikan');
@@ -104,350 +106,34 @@ export default function AslabMembers({
       setName('');
       setClassId('');
       setSuccess('Anggota berhasil ditambahkan.');
+      onList();
     } catch {
       // Error ditampilkan melalui mutation.error.
     }
   }
 
-  return (
-    <View style={styles.container}>
-      <Text style={styles.title}>
-        Pengelolaan Anggota
-      </Text>
-
-      <View style={styles.tabs}>
-        {(['praktikan', 'asprak'] as const).map(
-          (item) => (
-            <Pressable
-              key={item}
-              accessibilityRole="button"
-              accessibilityState={{
-                selected: role === item,
-                disabled: mutation.saving,
-              }}
-              disabled={mutation.saving}
-              onPress={() => changeRole(item)}
-              style={[
-                styles.tab,
-                role === item && styles.activeTab,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.tabText,
-                  role === item &&
-                    styles.activeTabText,
-                ]}
-              >
-                {item === 'praktikan'
-                  ? 'Praktikan'
-                  : 'Asprak'}
-              </Text>
-            </Pressable>
-          ),
-        )}
-      </View>
-
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>
-          Tambah {role === 'praktikan'
-            ? 'Praktikan'
-            : 'Asprak'}
-        </Text>
-
-        <Text style={styles.label}>
-          UID pengguna
-        </Text>
-
-        <TextInput
-          accessibilityLabel="UID pengguna"
-          style={styles.input}
-          value={uid}
-          onChangeText={setUid}
-          placeholder="Masukkan UID pengguna"
-          autoCapitalize="none"
-          autoCorrect={false}
-          editable={!disabled}
-        />
-
-        <Text style={styles.label}>
-          Nama lengkap
-        </Text>
-
-        <TextInput
-          accessibilityLabel="Nama lengkap"
-          style={styles.input}
-          value={name}
-          onChangeText={setName}
-          placeholder="Masukkan nama lengkap"
-          editable={!disabled}
-        />
-
-        {role === 'praktikan' && (
-          <>
-            <Text style={styles.label}>
-              ID kelas
-            </Text>
-
-            <TextInput
-              accessibilityLabel="ID kelas"
-              style={styles.input}
-              value={classId}
-              onChangeText={setClassId}
-              placeholder="Masukkan ID kelas"
-              autoCapitalize="none"
-              editable={!disabled}
-            />
-          </>
-        )}
-
-        {!active && (
-          <Text style={styles.errorText}>
-            Laboratorium sedang nonaktif.
-          </Text>
-        )}
-
-        {!mutation.isOnline && (
-          <Text style={styles.errorText}>
-            Perangkat sedang offline.
-          </Text>
-        )}
-
-        {(validationError || mutation.error) && (
-          <Text
-            accessibilityRole="alert"
-            style={styles.errorText}
-          >
-            {validationError || mutation.error}
-          </Text>
-        )}
-
-        {success && (
-          <Text
-            accessibilityLiveRegion="polite"
-            style={styles.successText}
-          >
-            {success}
-          </Text>
-        )}
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{
-            disabled,
-            busy: mutation.saving,
-          }}
-          disabled={disabled}
-          onPress={() => {
-            void handleAdd();
-          }}
-          style={[
-            styles.button,
-            disabled && styles.disabled,
-          ]}
-        >
-          <Text style={styles.buttonText}>
-            {mutation.saving
-              ? 'Menyimpan...'
-              : '+ Tambah Anggota'}
-          </Text>
-        </Pressable>
-      </View>
-
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>
-          Daftar {role === 'praktikan'
-            ? 'Praktikan'
-            : 'Asprak'}
-        </Text>
-
-        {members.loading && (
-          <>
-            <ActivityIndicator color="#1D2A6F" />
-            <Text style={styles.description}>
-              Memuat daftar anggota...
-            </Text>
-          </>
-        )}
-
-        {!members.loading && members.error && (
-          <Text
-            accessibilityRole="alert"
-            style={styles.errorText}
-          >
-            {members.error}
-          </Text>
-        )}
-
-        {!members.loading && !members.error && (
-          <>
-            <Text style={styles.description}>
-              Total anggota: {members.data.length}
-            </Text>
-
-            {members.data.length === 0 && (
-              <Text style={styles.description}>
-                Belum ada anggota terdaftar.
-              </Text>
-            )}
-
-            {members.data.map((member) => (
-              <View
-                key={member.uid}
-                style={styles.memberRow}
-              >
-                <Text style={styles.memberName}>
-                  {member.name}
-                </Text>
-
-                <Text style={styles.description}>
-                  UID: {member.uid}
-                </Text>
-
-                {role === 'praktikan' && (
-                  <>
-                    <Text style={styles.description}>
-                      Kelas: {member.classId ?? '—'}
-                    </Text>
-
-                    <AslabMemberTransfer
-                      member={member}
-                      fromLabId={labId}
-                      laboratories={laboratories}
-                    />
-                  </>
-                )}
-              </View>
-            ))}
-          </>
-        )}
-      </View>
-    </View>
-  );
+  return <>
+    <Chips value={role} onChange={changeRole} items={[{key:'praktikan',label:'Praktikan'},{key:'asprak',label:'Asprak'}]} />
+    {adding ? <>
+      {([{label:'UID pengguna',value:uid,set:setUid},{label:'Nama lengkap',value:name,set:setName},...(role==='praktikan'?[{label:'Kelas',value:classId,set:setClassId}]:[])]).map(field =>
+        <View key={field.label} style={sheet.panel}><Text style={sheet.label}>{field.label}</Text>
+          <TextInput accessibilityLabel={field.label} placeholder={field.label} placeholderTextColor={UI.inkMuted} editable={!disabled} value={field.value} onChangeText={field.set} autoCapitalize="none" style={{fontSize:16,color:UI.ink,minHeight:36}} />
+        </View>)}
+      <Action title="Simpan anggota" disabled={disabled} busy={mutation.saving} onPress={handleAdd} />
+      <Action title="Batal" secondary disabled={mutation.saving} onPress={onList} />
+    </> : <>
+      {members.loading ? <ActivityIndicator color={UI.primary} /> : members.error ? <Text style={sheet.alert} accessibilityRole="alert">{members.error}</Text> : <>
+        {members.data.map(member => <View key={member.uid} style={{gap:4}}>
+          <SurfaceCard icon="user" title={member.name} subtitle={[role === 'praktikan' ? 'Praktikan' : 'Asprak',member.classId,member.uid].filter(Boolean).join(' · ')} />
+          {role==='praktikan' && <AslabMemberTransfer member={member} fromLabId={labId} laboratories={laboratories} />}
+        </View>)}
+        {!members.data.length && <Text style={sheet.note}>Belum ada anggota terdaftar.</Text>}
+      </>}
+      <Action title="Tambah anggota" disabled={disabled} onPress={onAdd} />
+    </>}
+    {!active && <Text style={sheet.alert}>Laboratorium sedang nonaktif.</Text>}
+    {!mutation.isOnline && <Text style={sheet.alert}>Perangkat sedang offline.</Text>}
+    {!!(validationError || mutation.error) && <Text accessibilityRole="alert" style={sheet.alert}>{validationError || mutation.error}</Text>}
+    {!!success && <Text accessibilityLiveRegion="polite" style={sheet.note}>{success}</Text>}
+  </>;
 }
-
-const styles = StyleSheet.create({
-  container: {
-    gap: 12,
-  },
-
-  title: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#1D2A6F',
-  },
-
-  tabs: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-
-  tab: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 44,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#DCE3EC',
-    borderRadius: 4,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  activeTab: {
-    backgroundColor: '#1D2A6F',
-    borderColor: '#1D2A6F',
-  },
-
-  tabText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#334155',
-  },
-
-  activeTabText: {
-    color: '#FFFFFF',
-  },
-
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#DCE3EC',
-    borderRadius: 4,
-    padding: 14,
-    gap: 10,
-  },
-
-  sectionTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#1D2A6F',
-  },
-
-  label: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#334155',
-  },
-
-  input: {
-    minHeight: 44,
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: '#F8FAFC',
-    color: '#0F172A',
-    fontSize: 14,
-  },
-
-  button: {
-    minHeight: 44,
-    backgroundColor: '#1D2A6F',
-    borderRadius: 4,
-    padding: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  buttonText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-
-  disabled: {
-    opacity: 0.5,
-  },
-
-  memberRow: {
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#DCE3EC',
-    gap: 4,
-  },
-
-  memberName: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-
-  description: {
-    fontSize: 12,
-    lineHeight: 18,
-    color: '#475569',
-  },
-
-  errorText: {
-    fontSize: 13,
-    color: '#B91C1C',
-  },
-
-  successText: {
-    fontSize: 13,
-    color: '#0F766E',
-  },
-});

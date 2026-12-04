@@ -18,7 +18,6 @@ function collectTests(dir, out = []) {
 const files = [
   ...collectTests(resolve('scripts')),
   ...collectTests(resolve('functions/src')),
-  ...collectTests(resolve('mock-gateway')),
   ...collectTests(resolve('src')),
 ].sort();
 

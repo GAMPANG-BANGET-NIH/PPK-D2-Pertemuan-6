@@ -1,11 +1,15 @@
 /**
  * /kelola — CRUD kelas, jadwal, dan sesi (segmen dalam satu layar).
- * Fitur B Sprint 2 (Mischa). Validasi ada di UI (umpan balik cepat) dan
- * diulang di service (sumber kebenaran sebelum menulis).
+ * Jadwal dan sesi dibaca per laboratorium penugasan Asprak.
  */
-import { useMemo, useState } from 'react';
-import { Text, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ScrollView, Text, View } from 'react-native';
 
+import { campusDate, longDate } from '@/components/month-calendar';
+import { sheet } from '@/components/presensi-ui';
+import { RoleScreen } from '@/components/role-screen';
+import { useAuth } from '@/context/auth-context';
 import {
   Button,
   Card,
@@ -19,7 +23,6 @@ import {
   FormError,
   LoadingBox,
   Notice,
-  Screen,
   Section,
   StatusBadge,
   Tag,
@@ -27,12 +30,8 @@ import {
   formatRange,
   styles as ui,
 } from '@/features/asisten-ui';
-import {
-  useClasses,
-  useSchedules,
-  useSessions,
-  useWriteAction,
-} from '@/hooks/use-praktikum';
+import { errorText, useClasses, useWriteAction } from '@/hooks/use-praktikum';
+import type { LabLateConfig } from '@/services/keterlambatan';
 import {
   createClass,
   createSchedule,
@@ -40,6 +39,8 @@ import {
   deleteClass,
   deleteSchedule,
   deleteSession,
+  subscribeSchedules,
+  subscribeSessions,
   updateClass,
   updateSchedule,
   updateSession,
@@ -47,56 +48,107 @@ import {
   validateScheduleInput,
   validateSessionInput,
 } from '@/services/praktikum';
+import { subscribeAsprakLabScope } from '@/services/sesi';
 import type { ClassDoc, Schedule, Session } from '@/types';
 
 type Tab = 'kelas' | 'jadwal' | 'sesi';
 type DeleteTarget = { id: string; label: string };
+type PanelActions = { write: ReturnType<typeof useWriteAction>; showForm: () => void };
 
 /* ------------------------------------------------------------------ */
 /* Layar                                                               */
 /* ------------------------------------------------------------------ */
 
 export default function KelolaScreen() {
-  const [tab, setTab] = useState<Tab>('kelas');
-  const classes = useClasses();
-  const schedules = useSchedules(null);
-  const sessions = useSessions(null);
+  const { user } = useAuth();
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
+  const initialTab = tab === 'sesi' || tab === 'jadwal' ? tab : 'kelas';
+  return user?.role === 'asprak'
+    ? <AssignedCrud key={user.uid} uid={user.uid} initialTab={initialTab} />
+    : <RoleScreen role="asprak" title="Kelola praktikum" back><EmptyBox text="Halaman khusus Asprak." /></RoleScreen>;
+}
 
-  const loading = classes.loading || schedules.loading || sessions.loading;
-  const error = classes.error ?? schedules.error ?? sessions.error;
-  const retry = () => {
-    classes.retry();
-    schedules.retry();
-    sessions.retry();
-  };
+function AssignedCrud({ uid, initialTab }: { uid: string; initialTab: Tab }) {
+  const write = useWriteAction();
+  const scroll = useRef<ScrollView>(null);
+  const showForm = () => scroll.current?.scrollTo({ y: 0, animated: true });
+  const [tab, setTab] = useState<Tab>(initialTab);
+  const [labId, setLabId] = useState<string | null>(null);
+  const [labs, setLabs] = useState<LabLateConfig[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, retry] = useState(0);
+  useEffect(() => subscribeAsprakLabScope(uid, ({ labs, probes }) => {
+    if (probes.some((probe) => !probe.subcollectionReadable)) {
+      setError('Penugasan laboratorium tidak dapat diperiksa. Hubungi Aslab jika masalah berlanjut.');
+      setLabs(null);
+      return;
+    }
+    const assigned = new Set(probes.filter((probe) => probe.isMember).map((probe) => probe.labId));
+    setError(null);
+    setLabs(labs.filter((lab) => assigned.has(lab.id)));
+  }, (failure) => {
+    setError(errorText(failure));
+    setLabs(null);
+  }), [uid, attempt]);
+
+  const lab = labId ? labs?.find((item) => item.id === labId) : labs?.length === 1 ? labs[0] : undefined;
 
   return (
-    <Screen
-      title="Kelola Praktikum"
-      subtitle="Tambah, ubah, atau hapus kelas, jadwal, dan sesi.">
-      <ChipRow>
-        <Chip label="Kelas" selected={tab === 'kelas'} onPress={() => setTab('kelas')} />
-        <Chip label="Jadwal" selected={tab === 'jadwal'} onPress={() => setTab('jadwal')} />
-        <Chip label="Sesi" selected={tab === 'sesi'} onPress={() => setTab('sesi')} />
-      </ChipRow>
-
-      {loading ? (
-        <LoadingBox />
-      ) : error ? (
-        <ErrorBox message={error} onRetry={retry} />
-      ) : tab === 'kelas' ? (
-        <ClassPanel classes={classes.data} />
-      ) : tab === 'jadwal' ? (
-        <SchedulePanel classes={classes.data} schedules={schedules.data} />
-      ) : (
-        <SessionPanel
-          classes={classes.data}
-          schedules={schedules.data}
-          sessions={sessions.data}
-        />
-      )}
-    </Screen>
+    <RoleScreen role="asprak" active="sesi" title="Kelola praktikum" back scroll={false}>
+      <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={sheet.content}>
+        <ChipRow>
+          <Chip label="Kelas" selected={tab === 'kelas'} disabled={write.busy} onPress={() => setTab('kelas')} />
+          <Chip label="Jadwal" selected={tab === 'jadwal'} disabled={write.busy} onPress={() => setTab('jadwal')} />
+          <Chip label="Sesi" selected={tab === 'sesi'} disabled={write.busy} onPress={() => setTab('sesi')} />
+        </ChipRow>
+        {!write.isOnline && <Text accessibilityRole="alert" style={ui.line}>Perangkat offline. Perubahan tidak dapat disimpan.</Text>}
+        {error ? <ErrorBox message={error} onRetry={() => { setError(null); retry((n) => n + 1); }} />
+          : !labs ? <LoadingBox text="Memuat penugasan laboratorium…" />
+          : !labs.length ? <EmptyBox text="Belum ada penugasan laboratorium. Hubungi Aslab." />
+          : tab === 'kelas' ? <CrudPanels key="kelas" tab={tab} write={write} showForm={showForm} />
+          : <>
+            <Text style={ui.fieldLabel}>Laboratorium penugasan</Text>
+            <ChipRow>
+              {labs.map((item) => <Chip key={item.id} label={item.name} selected={lab?.id === item.id} disabled={write.busy} onPress={() => setLabId(item.id)} />)}
+            </ChipRow>
+            {lab ? <>
+              {!lab.active && <Text style={ui.line}>Laboratorium nonaktif. Hubungi Aslab untuk membuat data baru.</Text>}
+              <CrudPanels key={`${tab}:${lab.id}`} tab={tab} lab={lab} write={write} showForm={showForm} />
+            </> : <EmptyBox text="Pilih laboratorium untuk melihat jadwal atau sesi." />}
+          </>}
+      </ScrollView>
+    </RoleScreen>
   );
+}
+
+function CrudPanels({ tab, lab, ...actions }: PanelActions & { tab: Tab; lab?: LabLateConfig }) {
+  const classes = useClasses();
+  const [schedules, setSchedules] = useState<Schedule[] | null>(null);
+  const [sessions, setSessions] = useState<Session[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, retry] = useState(0);
+  const labId = lab?.id;
+  useEffect(() => {
+    if (!labId) return;
+    const onError = (failure: unknown) => setError(errorText(failure));
+    const stopSchedules = subscribeSchedules(null, setSchedules, onError, labId);
+    const stopSessions = tab === 'sesi' ? subscribeSessions(null, setSessions, onError, labId) : null;
+    return () => { stopSchedules(); stopSessions?.(); };
+  }, [labId, tab, attempt]);
+
+  if (classes.error) return <ErrorBox message={classes.error} onRetry={classes.retry} />;
+  if (error) return <ErrorBox message={error} onRetry={() => {
+    setSchedules(null);
+    setSessions(null);
+    setError(null);
+    retry((n) => n + 1);
+  }} />;
+  if (classes.loading) return <LoadingBox />;
+  if (tab === 'kelas') return <ClassPanel classes={classes.data} {...actions} />;
+  if (!lab || !schedules || (tab === 'sesi' && !sessions)) return <LoadingBox />;
+  return tab === 'jadwal'
+    ? <SchedulePanel classes={classes.data} schedules={schedules} lab={lab} {...actions} />
+    : <SessionPanel classes={classes.data} schedules={schedules} sessions={sessions ?? []} lab={lab} {...actions} />;
 }
 
 /* ------------------------------------------------------------------ */
@@ -104,14 +156,14 @@ export default function KelolaScreen() {
 /* ------------------------------------------------------------------ */
 
 function useDeleteFlow(
+  { busy, run }: PanelActions['write'],
   noun: string,
   remove: (id: string) => Promise<void>,
+  notify: (message: string | null) => void,
   onDone: (id: string) => void,
 ) {
-  const { busy, run } = useWriteAction();
   const [target, setTarget] = useState<DeleteTarget | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const confirm = async () => {
     if (!target) {
@@ -124,7 +176,7 @@ function useDeleteFlow(
       return;
     }
     onDone(target.id);
-    setNotice(`${noun} "${target.label}" dihapus.`);
+    notify(`${noun} "${target.label}" dihapus.`);
     setTarget(null);
     setError(null);
   };
@@ -148,10 +200,8 @@ function useDeleteFlow(
 
   return {
     modal,
-    notice,
-    clearNotice: () => setNotice(null),
     ask: (t: DeleteTarget) => {
-      setNotice(null);
+      notify(null);
       setError(null);
       setTarget(t);
     },
@@ -162,14 +212,14 @@ function useDeleteFlow(
 /* Panel kelas                                                         */
 /* ------------------------------------------------------------------ */
 
-function ClassPanel({ classes }: { classes: ClassDoc[] }) {
-  const { busy, run } = useWriteAction();
+function ClassPanel({ classes, write, showForm }: PanelActions & { classes: ClassDoc[] }) {
+  const { busy, run, isOnline } = write;
   const [name, setName] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const del = useDeleteFlow('Kelas', deleteClass, (id) => {
+  const del = useDeleteFlow(write, 'Kelas', deleteClass, setNotice, (id) => {
     if (id === editingId) {
       reset();
     }
@@ -201,7 +251,7 @@ function ClassPanel({ classes }: { classes: ClassDoc[] }) {
       setError(result.message);
       return;
     }
-    setNotice(editingId ? 'Kelas diperbarui.' : 'Kelas ditambahkan.');
+    setNotice(`Kelas "${name.trim()}" ${editingId ? 'diperbarui.' : 'ditambahkan.'}`);
     reset();
   };
 
@@ -214,12 +264,14 @@ function ClassPanel({ classes }: { classes: ClassDoc[] }) {
             value={name}
             onChangeText={setName}
             placeholder="Contoh: SI-5C"
+            editable={!busy}
             maxLength={40}
           />
           <FormError message={error} />
           <Button
             label={editingId ? 'Simpan perubahan' : 'Tambah kelas'}
             loading={busy}
+            disabled={!isOnline}
             onPress={submit}
           />
           {editingId ? (
@@ -228,7 +280,7 @@ function ClassPanel({ classes }: { classes: ClassDoc[] }) {
         </Card>
       </Section>
 
-      <Notice message={notice ?? del.notice} />
+      <Notice message={notice} />
 
       <Section title={`Daftar kelas (${classes.length})`}>
         {classes.length === 0 ? (
@@ -242,18 +294,20 @@ function ClassPanel({ classes }: { classes: ClassDoc[] }) {
                   label="Ubah"
                   variant="secondary"
                   accessibilityLabel={`Ubah kelas ${c.name}`}
+                  disabled={busy}
                   onPress={() => {
                     setEditingId(c.id);
                     setName(c.name);
                     setError(null);
                     setNotice(null);
-                    del.clearNotice();
+                    showForm();
                   }}
                 />
                 <Button
                   label="Hapus"
                   variant="danger"
                   accessibilityLabel={`Hapus kelas ${c.name}`}
+                  disabled={busy || !isOnline}
                   onPress={() => del.ask({ id: c.id, label: c.name })}
                 />
               </View>
@@ -273,17 +327,21 @@ function ClassPanel({ classes }: { classes: ClassDoc[] }) {
 function SchedulePanel({
   classes,
   schedules,
-}: {
+  lab,
+  write,
+  showForm,
+}: PanelActions & {
   classes: ClassDoc[];
   schedules: Schedule[];
+  lab: LabLateConfig;
 }) {
-  const { busy, run } = useWriteAction();
+  const { busy, run, isOnline } = write;
   const [classId, setClassId] = useState('');
   const [course, setCourse] = useState('');
   const [day, setDay] = useState(1);
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
-  const [room, setRoom] = useState('');
+  const [room, setRoom] = useState(lab.name);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -296,12 +354,12 @@ function SchedulePanel({
     setDay(1);
     setStart('');
     setEnd('');
-    setRoom('');
+    setRoom(lab.name);
     setEditingId(null);
     setError(null);
   }
 
-  const del = useDeleteFlow('Jadwal', deleteSchedule, (id) => {
+  const del = useDeleteFlow(write, 'Jadwal', deleteSchedule, setNotice, (id) => {
     if (id === editingId) {
       reset();
     }
@@ -312,6 +370,7 @@ function SchedulePanel({
     const input = {
       classId,
       course,
+      labId: lab.id,
       dayOfWeek: day,
       startTime: start.trim(),
       endTime: end.trim(),
@@ -334,7 +393,7 @@ function SchedulePanel({
       setError(result.message);
       return;
     }
-    setNotice(editingId ? 'Jadwal diperbarui.' : 'Jadwal ditambahkan.');
+    setNotice(`Jadwal "${course.trim()}" di ${lab.name} ${editingId ? 'diperbarui.' : 'ditambahkan.'}`);
     reset();
   };
 
@@ -352,22 +411,24 @@ function SchedulePanel({
                   key={c.id}
                   label={c.name}
                   selected={classId === c.id}
+                  disabled={busy}
                   onPress={() => setClassId(c.id)}
                 />
               ))}
             </ChipRow>
           )}
-          <Field label="Nama praktikum" value={course} onChangeText={setCourse} />
+          <Field label="Nama praktikum" value={course} onChangeText={setCourse} editable={!busy} />
           <Text style={ui.fieldLabel}>Hari</Text>
           <ChipRow>
             {DAY_NAMES.map((n, i) => (
-              <Chip key={n} label={n} selected={day === i + 1} onPress={() => setDay(i + 1)} />
+              <Chip key={n} label={n} selected={day === i + 1} disabled={busy} onPress={() => setDay(i + 1)} />
             ))}
           </ChipRow>
           <Field
             label="Jam mulai"
             value={start}
             onChangeText={setStart}
+            editable={!busy}
             placeholder="08:00"
             hint="Format HH:MM"
             keyboardType="numbers-and-punctuation"
@@ -377,16 +438,18 @@ function SchedulePanel({
             label="Jam selesai"
             value={end}
             onChangeText={setEnd}
+            editable={!busy}
             placeholder="09:40"
             hint="Format HH:MM, harus lebih besar dari jam mulai"
             keyboardType="numbers-and-punctuation"
             maxLength={5}
           />
-          <Field label="Ruangan" value={room} onChangeText={setRoom} />
+          <Field label="Ruangan" value={room} onChangeText={setRoom} editable={!busy} />
           <FormError message={error} />
           <Button
             label={editingId ? 'Simpan perubahan' : 'Tambah jadwal'}
             loading={busy}
+            disabled={!isOnline || !classes.length || (!editingId && !lab.active)}
             onPress={submit}
           />
           {editingId ? (
@@ -395,7 +458,7 @@ function SchedulePanel({
         </Card>
       </Section>
 
-      <Notice message={notice ?? del.notice} />
+      <Notice message={notice} />
 
       <Section title={`Daftar jadwal (${schedules.length})`}>
         {schedules.length === 0 ? (
@@ -414,6 +477,7 @@ function SchedulePanel({
                   label="Ubah"
                   variant="secondary"
                   accessibilityLabel={`Ubah jadwal ${s.course}`}
+                  disabled={busy}
                   onPress={() => {
                     setEditingId(s.id);
                     setClassId(s.classId);
@@ -424,13 +488,14 @@ function SchedulePanel({
                     setRoom(s.room);
                     setError(null);
                     setNotice(null);
-                    del.clearNotice();
+                    showForm();
                   }}
                 />
                 <Button
                   label="Hapus"
                   variant="danger"
                   accessibilityLabel={`Hapus jadwal ${s.course}`}
+                  disabled={busy || !isOnline}
                   onPress={() => del.ask({ id: s.id, label: s.course })}
                 />
               </View>
@@ -451,16 +516,20 @@ function SessionPanel({
   classes,
   schedules,
   sessions,
-}: {
+  lab,
+  write,
+  showForm,
+}: PanelActions & {
   classes: ClassDoc[];
   schedules: Schedule[];
   sessions: Session[];
+  lab: LabLateConfig;
 }) {
-  const { busy, run } = useWriteAction();
+  const { busy, run, isOnline } = write;
   const [classId, setClassId] = useState('');
   const [scheduleId, setScheduleId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
-  const [date, setDate] = useState('');
+  const [date, setDate] = useState(() => campusDate());
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -474,14 +543,14 @@ function SessionPanel({
     setClassId('');
     setScheduleId(null);
     setTitle('');
-    setDate('');
+    setDate(campusDate());
     setStart('');
     setEnd('');
     setEditingId(null);
     setError(null);
   }
 
-  const del = useDeleteFlow('Sesi', deleteSession, (id) => {
+  const del = useDeleteFlow(write, 'Sesi', deleteSession, setNotice, (id) => {
     if (id === editingId) {
       reset();
     }
@@ -492,6 +561,7 @@ function SessionPanel({
     const input = {
       classId,
       scheduleId,
+      labId: lab.id,
       title,
       date: date.trim(),
       startTime: start.trim(),
@@ -514,7 +584,7 @@ function SessionPanel({
       setError(result.message);
       return;
     }
-    setNotice(editingId ? 'Sesi diperbarui.' : 'Sesi ditambahkan (status: Belum dibuka).');
+    setNotice(`Sesi "${title.trim()}" di ${lab.name} ${editingId ? 'diperbarui.' : 'ditambahkan (Belum dibuka).'}`);
     reset();
   };
 
@@ -532,10 +602,12 @@ function SessionPanel({
                   key={c.id}
                   label={c.name}
                   selected={classId === c.id}
+                  disabled={busy}
                   onPress={() => {
-                    setClassId(c.id);
-                    // Jadwal harus milik kelas yang dipilih.
-                    setScheduleId(null);
+                    if (c.id !== classId) {
+                      setClassId(c.id);
+                      setScheduleId(null);
+                    }
                   }}
                 />
               ))}
@@ -548,25 +620,34 @@ function SessionPanel({
                 <Chip
                   label="Tanpa jadwal"
                   selected={scheduleId === null}
+                  disabled={busy}
                   onPress={() => setScheduleId(null)}
                 />
                 {classSchedules.map((s) => (
                   <Chip
                     key={s.id}
-                    label={`${s.course} (${dayName(s.dayOfWeek)})`}
+                    label={`${s.course} · ${dayName(s.dayOfWeek)} · ${s.startTime}–${s.endTime}`}
                     selected={scheduleId === s.id}
-                    onPress={() => setScheduleId(s.id)}
+                    disabled={busy}
+                    onPress={() => {
+                      setScheduleId(s.id);
+                      if (!editingId) {
+                        setStart((value) => value || s.startTime);
+                        setEnd((value) => value || s.endTime);
+                      }
+                    }}
                   />
                 ))}
               </ChipRow>
             </>
           ) : null}
-          <Field label="Judul sesi" value={title} onChangeText={setTitle} />
+          <Field label="Judul sesi" value={title} onChangeText={setTitle} editable={!busy} placeholder="Contoh: Basis Data — Pertemuan 1" />
           <Field
             label="Tanggal"
             value={date}
             onChangeText={setDate}
-            placeholder="2026-11-20"
+            editable={!busy}
+            placeholder={campusDate()}
             hint="Format YYYY-MM-DD"
             keyboardType="numbers-and-punctuation"
             maxLength={10}
@@ -575,6 +656,7 @@ function SessionPanel({
             label="Jam mulai"
             value={start}
             onChangeText={setStart}
+            editable={!busy}
             placeholder="08:00"
             hint="Format HH:MM"
             keyboardType="numbers-and-punctuation"
@@ -584,6 +666,7 @@ function SessionPanel({
             label="Jam selesai"
             value={end}
             onChangeText={setEnd}
+            editable={!busy}
             placeholder="09:40"
             hint="Format HH:MM, harus lebih besar dari jam mulai"
             keyboardType="numbers-and-punctuation"
@@ -593,6 +676,7 @@ function SessionPanel({
           <Button
             label={editingId ? 'Simpan perubahan' : 'Tambah sesi'}
             loading={busy}
+            disabled={!isOnline || !classes.length || (!editingId && !lab.active)}
             onPress={submit}
           />
           {editingId ? (
@@ -601,7 +685,7 @@ function SessionPanel({
         </Card>
       </Section>
 
-      <Notice message={notice ?? del.notice} />
+      <Notice message={notice} />
 
       <Section title={`Daftar sesi (${sessions.length})`}>
         {sessions.length === 0 ? (
@@ -611,7 +695,7 @@ function SessionPanel({
             <Card key={s.id}>
               <Text style={ui.cardTitle}>{s.title}</Text>
               <Text style={ui.line}>
-                {classNames.get(s.classId) ?? s.classId} · {s.date} ·{' '}
+                {classNames.get(s.classId) ?? s.classId} · {longDate(s.date, true)} ·{' '}
                 {formatRange(s.startTime, s.endTime)}
               </Text>
               <View style={ui.row}>
@@ -623,6 +707,7 @@ function SessionPanel({
                   label="Ubah"
                   variant="secondary"
                   accessibilityLabel={`Ubah sesi ${s.title}`}
+                  disabled={busy}
                   onPress={() => {
                     setEditingId(s.id);
                     setClassId(s.classId);
@@ -633,13 +718,14 @@ function SessionPanel({
                     setEnd(s.endTime);
                     setError(null);
                     setNotice(null);
-                    del.clearNotice();
+                    showForm();
                   }}
                 />
                 <Button
                   label="Hapus"
                   variant="danger"
                   accessibilityLabel={`Hapus sesi ${s.title}`}
+                  disabled={busy || !isOnline}
                   onPress={() => del.ask({ id: s.id, label: s.title })}
                 />
               </View>

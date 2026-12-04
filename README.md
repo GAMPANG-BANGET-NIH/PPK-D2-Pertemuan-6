@@ -25,6 +25,24 @@ In the output, you'll find options to open the app in a
 
 You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
+## Login demo — Firebase Emulator lokal saja
+
+Jalankan seed bawaan lewat [`npm run demo`](scripts/README.md#fresh-clone-setup--menjalankan-demo) tanpa `SEED_DATA_FILE`. Gunakan mode emulator saat login. Semua akun di bawah memakai password placeholder publik **`Emulator-Only-Demo!1`**, terpisah dari override password akun lama. Seed online menolak identitas dan password fixture ini; jangan gunakan di Firebase Cloud.
+
+| Email | Tampilan demo |
+| --- | --- |
+| `aslab@emulator.praktikum.test` | Koordinator dua lab demo; antrean verifikasi |
+| `asprak-nara@emulator.praktikum.test` | Asprak Lab Demo Rekayasa |
+| `asprak-saka@emulator.praktikum.test` | Asprak Lab Demo Jaringan |
+| `praktikan@emulator.praktikum.test` | Praktikan SI-5C; kalender dan riwayat pembayaran sintetis |
+| `pendaftar@emulator.praktikum.test` | Pendaftar praktikan; status awal menunggu verifikasi |
+
+Untuk SI-5C, buka Desember 2026: tanggal 1, 2, 7, dan 8 memuat 1, 3, 4, dan 0 sesi. Riwayat lunas adalah fixture, bukan transaksi Sandbox.
+
+## Payment setup
+
+[Midtrans Snap Sandbox: offline tests, server configuration, and checkout verification](scripts/README.md#pembayaran-denda--midtrans-snap-sandbox). No payment key belongs in the Expo app.
+
 ## Get a fresh project
 
 When you're ready, run:

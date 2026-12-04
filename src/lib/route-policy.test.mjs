@@ -9,6 +9,19 @@ test('guest cannot enter any protected route', () => {
   assert.equal(redirectFor(null, '/login'), null);
 });
 
+test('registration routes never grant a dashboard to a pending identity', () => {
+  assert.equal(redirectFor(null, '/daftar'), null);
+  for (const path of ['/login', '/daftar', '/aslab-verifikasi', '/asisten', '/praktikan', '/']) {
+    assert.equal(redirectFor(null, path, true), '/status-pendaftaran');
+  }
+  assert.equal(redirectFor(null, '/status-pendaftaran', true), null);
+  assert.equal(redirectFor(null, '/status-pendaftaran'), '/login');
+  assert.equal(redirectFor('aslab', '/aslab-verifikasi'), null);
+  for (const [role, home] of [['asprak', '/asisten'], ['praktikan', '/praktikan']]) {
+    assert.equal(redirectFor(role, '/aslab-verifikasi'), home);
+  }
+});
+
 test('role controls routes, never route parameters', () => {
   for (const path of ['/asisten', '/kelola', '/rekap', '/pindah-kelas', '/asisten-izin', '/asprak-sesi']) {
     assert.equal(redirectFor('asprak', path), null);

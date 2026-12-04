@@ -1,305 +1,86 @@
-import { router, type Href } from 'expo-router';
+import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useState } from 'react';
-import {
-  ActivityIndicator,
-  Linking,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Platform, Text, View } from 'react-native';
 
-import { UserHeader } from '../components/user-header';
+import { Action, sheet, StatusPill, UI } from '../components/presensi-ui';
+import { RoleScreen } from '../components/role-screen';
 import { usePembayaran } from '../hooks/use-pembayaran';
-import { checkPaymentStatus, resolveCheckoutUrl } from '../services/pembayaran';
+import { checkPaymentStatus } from '../services/pembayaran';
 import type { AppUser, FineStatus } from '../types';
+import { getErrorMessage } from '../utils/errors';
 
-function formatRupiah(amount: number): string {
-  return `Rp${amount.toLocaleString('id-ID')}`;
-}
-
-function formatDateTime(date: Date | null | undefined): string {
-  if (!date) return '-';
-  return date.toLocaleString('id-ID', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-function fineStatusLabel(status: FineStatus): string {
-  switch (status) {
-    case 'paid':
-      return 'Lunas (Terverifikasi)';
-    case 'failed':
-      return 'Pembayaran Gagal';
-    case 'dibatalkan':
-      return 'Dibatalkan (Izin Disetujui)';
-    case 'pending':
-    default:
-      return 'Menunggu Pembayaran';
-  }
-}
+const labels: Record<FineStatus, string> = {
+  pending: 'Menunggu pembayaran', paid: 'Lunas (terverifikasi)', failed: 'Pembayaran gagal', dibatalkan: 'Dibatalkan',
+};
+const tones = { pending: 'warning', paid: 'success', failed: 'danger', dibatalkan: 'neutral' } as const;
 
 export default function TagihanScreen({ user }: { user: AppUser | null }) {
-  const { fines, loadingFines, error, isOnline, submittingFineId, payFine } = usePembayaran(
-    user?.uid ?? null,
-  );
-  const [actionMessage, setActionMessage] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-
-  const [checkingFineId, setCheckingFineId] = useState<string | null>(null);
-
-  const handleCheck = async (fineId: string) => {
-    setCheckingFineId(fineId);
-    setActionMessage(null);
-    setActionError(null);
-    try {
-      const status = await checkPaymentStatus(fineId);
-      setActionMessage(status === 'no-session' ? 'Belum ada sesi pembayaran. Klik Bayar via Xendit dulu.'
-        : status === 'pending' ? 'Xendit belum mengonfirmasi pembayaran. Coba cek lagi setelah selesai bayar.'
-        : fineStatusLabel(status));
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Gagal mengecek status pembayaran.');
-    } finally {
-      setCheckingFineId(null);
-    }
-  };
-
-  const handlePay = async (fineId: string) => {
-    setActionMessage(null);
-    setActionError(null);
-    try {
-      const result = await payFine(fineId);
-      const targetUrl = resolveCheckoutUrl(result.redirectUrl);
-      setActionMessage(
-        'Setelah simulasi bayar, kembali ke Tagihan dan klik Cek Status Pembayaran.',
-      );
-      try {
-        await WebBrowser.openBrowserAsync(targetUrl);
-      } catch {
-        await Linking.openURL(targetUrl);
-      }
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Gagal memulai pembayaran.');
-    }
-  };
-
-  return (
-    <SafeAreaView style={styles.safe} edges={['bottom']}>
-      <ScrollView contentContainerStyle={styles.container}>
-        <UserHeader />
-
-        <View style={styles.simBanner}>
-          <Text style={styles.simBannerText}>SIMULASI — Tidak menggunakan uang asli</Text>
-        </View>
-
-        <View style={styles.headerCard}>
-          <Text style={styles.title}>Tagihan Denda Keterlambatan</Text>
-          <Text style={styles.subtitle}>
-            Pembayaran melalui Xendit Test Mode. Pembayaran denda tidak mengubah status kehadiran.
-          </Text>
-          <Pressable
-            style={styles.secondaryBtn}
-            onPress={() => router.push('/riwayat-pembayaran' as Href)}
-            accessibilityRole="button"
-          >
-            <Text style={styles.secondaryBtnText}>Lihat Riwayat Pembayaran</Text>
-          </Pressable>
-        </View>
-
-        {!isOnline ? (
-          <View style={styles.warningBox}>
-            <Text style={styles.warningText}>
-              Perangkat offline. Sambungkan internet untuk membuat transaksi pembayaran.
-            </Text>
-          </View>
-        ) : null}
-
-        {actionMessage ? (
-          <View style={styles.infoBox}>
-            <Text style={styles.infoText}>{actionMessage}</Text>
-          </View>
-        ) : null}
-
-        {actionError || error ? (
-          <View style={styles.errorBox}>
-            <Text style={styles.errorText} accessibilityRole="alert">
-              {actionError || error}
-            </Text>
-          </View>
-        ) : null}
-
-        {loadingFines ? (
-          <View style={styles.centerBox}>
-            <ActivityIndicator size="small" color="#1d4ed8" />
-            <Text style={styles.mutedText}>Memuat daftar tagihan...</Text>
-          </View>
-        ) : fines.length === 0 ? (
-          <View style={styles.emptyBox}>
-            <Text style={styles.emptyTitle}>Belum ada tagihan denda</Text>
-            <Text style={styles.mutedText}>
-              Anda tidak memiliki catatan denda keterlambatan saat ini.
-            </Text>
-          </View>
-        ) : (
-          <View style={styles.list}>
-            {fines.map((fine) => {
-              const canPay = fine.status === 'pending' || fine.status === 'failed';
-              const isSubmitting = submittingFineId === fine.id;
-              return (
-                <View key={fine.id} style={styles.card}>
-                  <View style={styles.rowBetween}>
-                    <Text style={styles.cardTitle}>{fine.sessionTitle}</Text>
-                    <Text style={styles.amount}>{formatRupiah(fine.amount)}</Text>
-                  </View>
-                  <Text style={styles.meta}>Status: {fineStatusLabel(fine.status)}</Text>
-                  <Text style={styles.meta}>Tanggal tagihan: {formatDateTime(fine.createdAt)}</Text>
-                  {fine.canceledReason ? (
-                    <Text style={styles.meta}>Alasan pembatalan: {fine.canceledReason}</Text>
-                  ) : null}
-                  {canPay ? (
-                    <Pressable
-                      style={[
-                        styles.primaryBtn,
-                        (!isOnline || isSubmitting) && styles.disabledBtn,
-                      ]}
-                      disabled={!isOnline || isSubmitting}
-                      onPress={() => {
-                        void handlePay(fine.id);
-                      }}
-                      accessibilityRole="button"
-                    >
-                      <Text style={styles.primaryBtnText}>
-                        {isSubmitting
-                          ? 'Membuat transaksi...'
-                          : fine.status === 'failed'
-                            ? 'Bayar Ulang via Xendit'
-                            : 'Bayar via Xendit'}
-                      </Text>
-                    </Pressable>
-                  ) : null}
-                  {canPay ? (
-                    <Pressable
-                      style={[styles.secondaryBtn, (!isOnline || checkingFineId !== null || submittingFineId !== null) && styles.disabledBtn]}
-                      disabled={!isOnline || checkingFineId !== null || submittingFineId !== null}
-                      onPress={() => void handleCheck(fine.id)}
-                      accessibilityRole="button"
-                    >
-                      <Text style={styles.secondaryBtnText}>
-                        {checkingFineId === fine.id ? 'Mengecek status...' : 'Cek Status Pembayaran'}
-                      </Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              );
-            })}
-          </View>
-        )}
-      </ScrollView>
-    </SafeAreaView>
-  );
+  return <Tagihan key={user?.uid} uid={user?.uid ?? null} />;
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f8fafc' },
-  container: { padding: 16, gap: 12 },
-  simBanner: {
-    backgroundColor: '#fef3c7',
-    borderWidth: 1,
-    borderColor: '#f59e0b',
-    borderRadius: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    alignItems: 'center',
-  },
-  simBannerText: { color: '#92400e', fontSize: 12, fontWeight: '700' },
-  headerCard: {
-    backgroundColor: '#ffffff',
-    padding: 16,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    gap: 8,
-  },
-  title: { fontSize: 18, fontWeight: '700', color: '#0f172a' },
-  subtitle: { fontSize: 13, color: '#475569', lineHeight: 18 },
-  list: { gap: 12 },
-  card: {
-    backgroundColor: '#ffffff',
-    padding: 16,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    gap: 6,
-  },
-  rowBetween: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: 8,
-  },
-  cardTitle: { flex: 1, fontSize: 15, fontWeight: '600', color: '#0f172a' },
-  amount: { fontSize: 15, fontWeight: '700', color: '#b91c1c' },
-  meta: { fontSize: 13, color: '#475569' },
-  primaryBtn: {
-    marginTop: 8,
-    backgroundColor: '#1d4ed8',
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  primaryBtnText: { color: '#ffffff', fontWeight: '600', fontSize: 14 },
-  secondaryBtn: {
-    marginTop: 4,
-    borderWidth: 1,
-    borderColor: '#1d4ed8',
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  secondaryBtnText: { color: '#1d4ed8', fontWeight: '600', fontSize: 13 },
-  disabledBtn: { opacity: 0.5 },
-  centerBox: { padding: 24, alignItems: 'center', gap: 8 },
-  emptyBox: {
-    backgroundColor: '#ffffff',
-    padding: 20,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    gap: 4,
-  },
-  emptyTitle: { fontSize: 15, fontWeight: '600', color: '#0f172a' },
-  mutedText: { fontSize: 13, color: '#64748b' },
-  warningBox: {
-    backgroundColor: '#fef3c7',
-    padding: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#f59e0b',
-  },
-  warningText: { color: '#92400e', fontSize: 13 },
-  infoBox: {
-    backgroundColor: '#eff6ff',
-    padding: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#93c5fd',
-  },
-  infoText: { color: '#1e40af', fontSize: 13 },
-  errorBox: {
-    backgroundColor: '#fef2f2',
-    padding: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#fca5a5',
-  },
-  errorText: { color: '#991b1b', fontSize: 13 },
-});
+function Tagihan({ uid }: { uid: string | null }) {
+  const { fines, loadingFines, finesError, retry, isOnline, payFine } = usePembayaran(uid);
+  const [action, setAction] = useState<{ id: string; kind: 'pay' | 'check' } | null>(null);
+  const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
+  const busy = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+
+  async function run(id: string, kind: 'pay' | 'check') {
+    if (!uid || busy.current || !isOnline || finesError) return;
+    busy.current = true;
+    setAction({ id, kind }); setNotice(null);
+    try {
+      if (kind === 'check') {
+        const status = await checkPaymentStatus(id);
+        if (mounted.current) setNotice({ text: status === 'no-session' ? 'Belum ada pesanan untuk tagihan ini.' :
+          status === 'pending' ? 'Menunggu konfirmasi Midtrans. Periksa lagi setelah selesai membayar.' : labels[status] });
+      } else {
+        const { redirectUrl } = await payFine(id);
+        if (!mounted.current) return;
+        setNotice({ text: 'Setelah kembali dari Midtrans, periksa status tagihan. Menutup checkout tidak menandakan lunas.' });
+        // Same-tab redirect on web: no popup lost while awaiting the callable.
+        if (Platform.OS === 'web') window.location.assign(redirectUrl);
+        else await WebBrowser.openBrowserAsync(redirectUrl);
+      }
+    } catch (err) {
+      if (mounted.current) setNotice({ error: true, text: err instanceof Error && !('code' in err) ? err.message : getErrorMessage(err) });
+    } finally {
+      busy.current = false;
+      if (mounted.current) setAction(null);
+    }
+  }
+
+  return <RoleScreen role="praktikan" title="Tagihan Denda" back>
+    <View style={[sheet.panel, { backgroundColor: UI.softBlue }]}>
+      <Text style={sheet.heading}>Midtrans Snap Sandbox</Text>
+      <Text style={sheet.note}>SIMULASI — Tidak ada uang nyata yang ditarik. Pembayaran tidak mengubah presensi.</Text>
+    </View>
+    <Action title="Riwayat Pembayaran" secondary onPress={() => router.push('/riwayat-pembayaran')} />
+    {!isOnline && <Text style={sheet.note}>Perangkat offline. Sambungkan internet untuk membayar atau memeriksa status.</Text>}
+    {notice && <Text accessibilityLiveRegion="polite" accessibilityRole={notice.error ? 'alert' : undefined}
+      style={notice.error ? sheet.alert : sheet.note}>{notice.text}</Text>}
+    {loadingFines ? <ActivityIndicator accessibilityLabel="Memuat tagihan" color={UI.primary} /> : finesError ?
+      <View style={sheet.panel}><Text accessibilityRole="alert" style={sheet.alert}>Tagihan tidak dapat dimuat. {finesError}</Text>
+        <Action title="Coba lagi" secondary onPress={retry} /></View> : !fines.length ?
+      <Text style={sheet.note}>{isOnline ? 'Belum ada tagihan denda.' : 'Daftar tagihan belum dapat dipastikan saat offline.'}</Text> :
+      fines.map(fine => {
+        const amount = `Rp${fine.amount.toLocaleString('id-ID')}`;
+        const canPay = fine.status === 'pending' || fine.status === 'failed';
+        return <View key={fine.id} style={sheet.panel}>
+          <View style={{ alignSelf: 'flex-start' }}><StatusPill label={labels[fine.status]} tone={tones[fine.status]} /></View>
+          <Text style={sheet.heading}>{fine.sessionTitle}</Text>
+          <Text style={sheet.count}>{amount}</Text>
+          <Text style={sheet.note}>Tanggal tagihan: {fine.createdAt?.toLocaleDateString('id-ID') ?? '—'}</Text>
+          {!!fine.canceledReason && <Text style={sheet.note}>{fine.canceledReason}</Text>}
+          {canPay && <>
+            <Action title={`Bayar ${amount}`} busy={action?.id === fine.id && action.kind === 'pay'}
+              disabled={!isOnline || !!action || !Number.isSafeInteger(fine.amount) || fine.amount <= 0} onPress={() => void run(fine.id, 'pay')} />
+            <Action title="Cek Status Pembayaran" secondary busy={action?.id === fine.id && action.kind === 'check'}
+              disabled={!isOnline || !!action} onPress={() => void run(fine.id, 'check')} />
+          </>}
+        </View>;
+      })}
+  </RoleScreen>;
+}
