@@ -204,16 +204,28 @@ describe('2. Praktikan menulis classes/schedules/sessions', { concurrency: false
       assert.equal((await getDocFromServer(ref)).exists(), false);
     });
   }
+  it('allows only the assigned creator to publish their display name on creation', async () => {
+    const ref = doc(client('rina'), 'sessions', 'named');
+    const profile = (await getDocFromServer(doc(client('rina'), 'users', 'rina'))).data();
+    const data = { ...session('named'), createdBy: 'rina' };
+    await deny(setDoc(ref, { ...data, asprakName: 'Nama orang lain' }));
+    await deny(setDoc(ref, { ...data, createdBy: 'andi', asprakName: profile.name }));
+    await setDoc(ref, { ...data, asprakName: profile.name });
+    assert.equal((await getDocFromServer(doc(client('andi'), 'sessions', 'named'))).data().asprakName, profile.name);
+    await deny(updateDoc(ref, { asprakName: 'Nama orang lain' }));
+    await updateDoc(ref, { status: 'ditutup' });
+  });
   it('denies asprak session CRUD for unassigned lab', async () => {
     const db = client('rina');
     await deny(setDoc(doc(db, 'sessions', 'unassigned'), session('unassigned', 'SI-5B', 'belum_dibuka', 'lab-other')));
     await deny(updateDoc(doc(db, 'sessions', 'otherlab'), { status: 'ditutup' }));
     await deny(deleteDoc(doc(db, 'sessions', 'otherlab')));
   });
-  it('allows authenticated class reads, even without seeded profile', async () => {
-    for (const uid of ['andi', 'rina', 'unseeded']) {
+  it('allows class reads for approved profiles, denies authenticated users without a role', async () => {
+    for (const uid of ['andi', 'rina', 'aslab']) {
       assert.equal((await getDocsFromServer(collection(client(uid), 'classes'))).size, 2);
     }
+    await deny(getDocsFromServer(collection(client('unseeded'), 'classes')));
   });
   for (const [name, ownId, otherId] of [['schedules', 'b', 'a'], ['sessions', 'open', 'other']]) {
     it(`enforces class-scoped ${name} reads and queries`, async () => {
@@ -535,4 +547,34 @@ describe('7. Users & Fines/Aggregates: aslab memindahkan classId; aslab hanya ba
       await deny(deleteDoc(doc(db, 'users/andi')));
     });
   }
+});
+
+describe('registration request boundary', () => {
+  it('allows only owner get and pending-only Aslab queue; all direct writes denied', async () => {
+    const pending = 'registrationRequests/candidate';
+    await setDoc(doc(client('__seed__'), pending), { uid: 'candidate', status: 'pending' });
+    assert.ok((await getDocFromServer(doc(client('candidate'), pending))).exists());
+    assert.ok(!(await getDocFromServer(doc(client('new-uid'), 'registrationRequests/new-uid'))).exists());
+    for (const actor of [null, 'other', 'andi', 'rina']) await deny(getDocFromServer(doc(client(actor), pending)));
+    for (const actor of [null, 'candidate', 'andi', 'rina', 'aslab']) {
+      const db = client(actor), ref = doc(db, pending);
+      await deny(setDoc(doc(db, `registrationRequests/${actor || 'anonymous'}-new`), { status: 'pending' }));
+      await deny(updateDoc(ref, { status: 'approved' })); await deny(deleteDoc(ref));
+      const all = collection(db, 'registrationRequests'), queue = query(all, where('status', '==', 'pending'));
+      await deny(getDocsFromServer(all));
+      if (actor === 'aslab') assert.equal((await getDocsFromServer(queue)).size, 1);
+      else await deny(getDocsFromServer(queue));
+    }
+  });
+  it('pending and rejected accounts have no class, token, or protected application access', async () => {
+    for (const status of ['pending', 'rejected']) {
+      const uid = `candidate-${status}`, db = client(uid);
+      await setDoc(doc(client('__seed__'), `registrationRequests/${uid}`), { uid, status });
+      for (const path of ['users/andi', 'classes/SI-5B', 'sessions/open', 'laboratories/lab-2', 'fines/history_andi']) {
+        await deny(getDocFromServer(doc(db, path)));
+      }
+      await deny(setDoc(doc(db, `users/${uid}/pushTokens/device`), { token: 'fixture' }));
+      await deny(setDoc(doc(db, `users/${uid}`), { role: 'asprak' }));
+    }
+  });
 });

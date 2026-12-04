@@ -20,6 +20,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -29,6 +30,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { UserHeader } from '../components/user-header';
+import { RoleScreen } from '../components/role-screen';
+import { LabRadiusDiagram } from '../components/lab-radius-diagram';
+import { SurfaceCard } from '../components/presensi-ui';
+import { MapsCanvas } from './maps-canvas';
 import { useCurrentLocation } from '../hooks/use-lokasi';
 import { useNetwork } from '../hooks/use-network';
 import {
@@ -459,8 +464,7 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
   /* ---- Tampilan pemilihan sesi bila dibuka tanpa ?sessionId ---- */
   if (!activeSessionId) {
     return (
-      <SafeAreaView style={styles.screen} edges={['bottom']}>
-        <UserHeader />
+      <RoleScreen role="praktikan" title="Presensi" active="presensi" scroll={false}>
         <ScrollView contentContainerStyle={styles.container}>
           <Text style={styles.title}>Pilih Sesi Presensi</Text>
           <Text style={styles.subtitle}>
@@ -469,7 +473,7 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
 
           {pickerLoading && (
             <View style={styles.infoCard}>
-              <ActivityIndicator color="#2563EB" />
+              <ActivityIndicator color="#1E53A9" />
               <Text style={styles.bodyText}>Memuat daftar sesi praktikum...</Text>
             </View>
           )}
@@ -520,7 +524,7 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
             );
           })}
         </ScrollView>
-      </SafeAreaView>
+      </RoleScreen>
     );
   }
 
@@ -528,19 +532,12 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
   const statusMeta = session ? STATUS_META[session.status] : null;
 
   return (
-    <SafeAreaView style={styles.screen} edges={['bottom']}>
-      <UserHeader />
+    <RoleScreen role="praktikan" title="Presensi" active="presensi" back scroll={false}>
       <ScrollView
         contentContainerStyle={styles.container}
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.headerRow}>
-          <View style={styles.headerTextWrap}>
-            <Text style={styles.title}>Presensi Berbasis Lokasi</Text>
-            <Text style={styles.subtitle}>
-              Verifikasi kehadiran GPS di radius laboratorium
-            </Text>
-          </View>
           {!trimmedInitialId && (
             <Pressable
               accessibilityRole="button"
@@ -568,7 +565,7 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
         {/* Loading / Error / Not Found untuk Sesi */}
         {sessionLoading && (
           <View style={styles.infoCard}>
-            <ActivityIndicator color="#2563EB" />
+            <ActivityIndicator color="#1E53A9" />
             <Text style={styles.bodyText}>Memuat detail sesi praktikum...</Text>
           </View>
         )}
@@ -614,6 +611,49 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
 
         {session && (
           <>
+            {lab && <>
+              {Platform.OS === 'web' ? <LabRadiusDiagram lab={lab} position={reading} distance={proximity?.distanceMeters} /> :
+                <MapsCanvas key={lab.id} labs={[lab]} selectedLabId={lab.id} userLocation={reading}
+                  focusTarget={null} onSelectLab={() => router.push({ pathname: '/maps', params: { labId: lab.id } })} />}
+              <SurfaceCard icon="pin" title={lab.name}
+                subtitle={[`Radius ${lab.radiusMeters} m`, proximity && Number.isFinite(proximity.distanceMeters) && `Jarak ${formatDistanceMeters(proximity.distanceMeters)}`, reading && `akurasi ${Math.round(reading.accuracy)} m`].filter(Boolean).join(' · ')}
+                pillLabel={proximity?.eligible ? 'Dalam radius' : !lab.active ? 'Lab nonaktif' : proximity?.reason === 'outside_radius' ? 'Di luar radius' : 'Menunggu lokasi valid'}
+                pillTone={proximity?.eligible ? 'success' : 'warning'} />
+            </>}
+            {/* Error kirim presensi */}
+            {submitError && (
+              <View style={styles.errorCard} accessibilityRole="alert">
+                <Text style={styles.errorTitle}>✕ Presensi Gagal Dicatat</Text>
+                <Text style={styles.errorText}>{submitError}</Text>
+              </View>
+            )}
+
+            {/* Alasan tombol nonaktif (informatif, bukan warna saja) */}
+            {blockReason && !alreadyAttended && (
+              <View style={styles.noticeBox}>
+                <Text style={styles.noticeText}>Info: {blockReason}</Text>
+              </View>
+            )}
+
+            {/* Tombol Utama Presensi */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !canSubmit }}
+              disabled={!canSubmit}
+              style={[styles.primaryButton, !canSubmit && styles.primaryButtonDisabled]}
+              onPress={() => {
+                void handleSubmitAttendance();
+              }}
+            >
+              <Text style={styles.primaryButtonText}>
+                {submitting
+                  ? 'Memverifikasi & Menyimpan Presensi...'
+                  : alreadyAttended
+                    ? '✓ Presensi Sudah Tercatat'
+                    : 'Konfirmasi presensi'}
+              </Text>
+            </Pressable>
+
             {/* Card 1: Informasi Sesi, Lab, Status Sesi, Status Presensi (SRS-01) */}
             <View style={styles.card}>
               <Text style={styles.sectionLabel}>1. Informasi Sesi & Laboratorium</Text>
@@ -694,7 +734,7 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
                 </Text>
               ) : labLoading ? (
                 <View style={styles.inlineRow}>
-                  <ActivityIndicator size="small" color="#2563EB" />
+                  <ActivityIndicator size="small" color="#1E53A9" />
                   <Text style={styles.bodyText}>Memuat koordinat & radius laboratorium...</Text>
                 </View>
               ) : labError ? (
@@ -777,7 +817,7 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
 
               {locLoading && (
                 <View style={styles.inlineRow}>
-                  <ActivityIndicator size="small" color="#2563EB" />
+                  <ActivityIndicator size="small" color="#1E53A9" />
                   <Text style={styles.bodyText}>Mengambil koordinat & akurasi GPS perangkat...</Text>
                 </View>
               )}
@@ -895,40 +935,6 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
               </Text>
             </View>
 
-            {/* Error kirim presensi */}
-            {submitError && (
-              <View style={styles.errorCard} accessibilityRole="alert">
-                <Text style={styles.errorTitle}>✕ Presensi Gagal Dicatat</Text>
-                <Text style={styles.errorText}>{submitError}</Text>
-              </View>
-            )}
-
-            {/* Alasan tombol nonaktif (informatif, bukan warna saja) */}
-            {blockReason && !alreadyAttended && (
-              <View style={styles.noticeBox}>
-                <Text style={styles.noticeText}>Info: {blockReason}</Text>
-              </View>
-            )}
-
-            {/* Tombol Utama Presensi */}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled: !canSubmit }}
-              disabled={!canSubmit}
-              style={[styles.primaryButton, !canSubmit && styles.primaryButtonDisabled]}
-              onPress={() => {
-                void handleSubmitAttendance();
-              }}
-            >
-              <Text style={styles.primaryButtonText}>
-                {submitting
-                  ? 'Memverifikasi & Menyimpan Presensi...'
-                  : alreadyAttended
-                    ? '✓ Presensi Sudah Tercatat'
-                    : 'Catat Presensi Sekarang'}
-              </Text>
-            </Pressable>
-
             {/* Navigasi pendukung */}
             <View style={styles.footerActions}>
               <Pressable
@@ -1000,14 +1006,14 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </RoleScreen>
   );
 }
 
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F5F7FD',
   },
   container: {
     padding: 16,
@@ -1238,7 +1244,7 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
   primaryButton: {
-    backgroundColor: '#2563EB',
+    backgroundColor: '#1E53A9',
     borderRadius: 12,
     paddingVertical: 15,
     paddingHorizontal: 16,
@@ -1255,7 +1261,7 @@ const styles = StyleSheet.create({
   secondaryButton: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#2563EB',
+    borderColor: '#1E53A9',
     borderRadius: 10,
     paddingVertical: 10,
     paddingHorizontal: 14,
@@ -1268,7 +1274,7 @@ const styles = StyleSheet.create({
   },
   smallOutlineButton: {
     borderWidth: 1,
-    borderColor: '#2563EB',
+    borderColor: '#1E53A9',
     borderRadius: 8,
     paddingVertical: 6,
     paddingHorizontal: 10,
@@ -1349,7 +1355,7 @@ const styles = StyleSheet.create({
   },
   modalButton: {
     marginTop: 8,
-    backgroundColor: '#2563EB',
+    backgroundColor: '#1E53A9',
     borderRadius: 10,
     paddingVertical: 12,
     paddingHorizontal: 28,

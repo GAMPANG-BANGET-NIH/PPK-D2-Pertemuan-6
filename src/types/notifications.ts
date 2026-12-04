@@ -1,5 +1,6 @@
 export type NotificationEventType =
   | 'session_opened'
+  | 'session_closed'
   | 'schedule_changed'
   | 'permission_decided'
   | 'fine.created'

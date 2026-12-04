@@ -172,6 +172,9 @@ test('login form renders labeled native controls and disables submit during load
         SafeAreaView: native.View,
         useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
       },
+      'expo-symbols': { SymbolView: () => null },
+      'expo-router': { router: { push() {} } },
+      '@/constants/design': { Derived: { inkSecondary: '#475569' }, Palette: { navy: '#1d2a6f' } },
       '../../../assets/images/hero-statue.png': { uri: 'hero-statue.png' },
       '@/context/auth-context': { useAuth: () => ({ signIn: async () => {}, loading }), useAuthNotice: () => 'Akun belum terdaftar di sistem' },
       '@/hooks/use-network': { useNetwork: () => ({ isOnline: true }) },
@@ -180,12 +183,12 @@ test('login form renders labeled native controls and disables submit during load
     const html = renderToStaticMarkup(React.createElement(Login));
     assert.match(html, /aria-label="Email"/);
     assert.match(html, /aria-label="Password"/);
-    assert.match(html, /aria-label="Tampilkan kata sandi"/);
+    assert.match(html, /aria-label="Tampilkan (?:password|kata sandi)"/);
     assert.match(html, /type="password"/);
     assert.match(html, /Akun belum terdaftar di sistem/);
     assert.match(html, loading ? /Memuat/ : /Masuk/);
     assert.equal(html.includes('aria-disabled="true"'), loading);
-    assert.doesNotMatch(html, /Registrasi|Register/);
+    assert.match(html, /Daftar akun/);
   }
 });
 

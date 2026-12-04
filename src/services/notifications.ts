@@ -57,7 +57,7 @@ export async function requestNotificationPermission(): Promise<PermissionStatusR
  * Mengambil Expo Push Token untuk perangkat fisik.
  * Melewati proses secara anggun pada simulator / web tanpa token.
  */
-export async function getPushToken(): Promise<string | null> {
+export async function getPushToken(devicePushToken?: Notifications.DevicePushToken): Promise<string | null> {
   try {
     await ensureAndroidNotificationChannel();
     if (!Device.isDevice) {
@@ -68,6 +68,7 @@ export async function getPushToken(): Promise<string | null> {
     const projectId = Constants.expoConfig?.extra?.eas?.projectId;
     const tokenData = await Notifications.getExpoPushTokenAsync({
       projectId: projectId || undefined,
+      ...(devicePushToken ? { devicePushToken } : {}),
     });
 
     return tokenData.data;
@@ -115,7 +116,7 @@ export async function unregisterPushToken(uid: string, deviceId: string): Promis
  */
 export function formatTargetedNotification(
   event:
-    | { type: 'session_opened'; sessionTitle: string; classId: string; labName?: string }
+    | { type: 'session_opened' | 'session_closed'; sessionTitle: string; classId: string; labName?: string }
     | { type: 'schedule_changed'; course: string; classId: string }
     | { type: 'permission_decided'; sessionTitle: string; status: 'disetujui' | 'ditolak' }
     | { type: 'fine.created'; sessionTitle: string; amount: number; fineId: string }
@@ -123,6 +124,12 @@ export function formatTargetedNotification(
     | { type: 'payment.failed'; sessionTitle: string; amount: number; orderId: string }
 ): NotificationPayload {
   switch (event.type) {
+    case 'session_closed':
+      return {
+        title: `Sesi Praktikum Ditutup: ${event.sessionTitle}`,
+        body: `Presensi untuk kelas ${event.classId} telah ditutup. Lihat rekap kehadiran Anda.`,
+        data: { type: event.type, classId: event.classId },
+      };
     case 'session_opened':
       return {
         title: `Sesi Praktikum Dibuka: ${event.sessionTitle}`,

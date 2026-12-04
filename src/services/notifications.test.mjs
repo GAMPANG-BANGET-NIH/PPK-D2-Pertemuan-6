@@ -145,6 +145,14 @@ test('formatTargetedNotification formats fine.created, payment.success, and paym
   assert.equal(failedPayload.data?.orderId, 'ORD-2');
 });
 
+test('token rotation exchanges the supplied native token without requesting a second one', async () => {
+  let options;
+  const { mod } = loadNotificationsService({ notifications: { getExpoPushTokenAsync: async opts => { options = opts; return { data: 'expo-next' }; } } });
+  const rotated = { type: 'android', data: 'fixture-native' };
+  assert.equal(await mod.getPushToken(rotated), 'expo-next');
+  assert.deepEqual(options.devicePushToken, rotated);
+});
+
 test('Android notification channel is configured before getPushToken and token registration/logout works per UID', async () => {
   const { mod, calls } = loadNotificationsService({ isDevice: true });
   const token = await mod.getPushToken();

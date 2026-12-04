@@ -1,7 +1,6 @@
-/** Emulator-only seed script.
- * Guard: refuses to run unless FIRESTORE_EMULATOR_HOST and FIREBASE_AUTH_EMULATOR_HOST
- * point to local emulator hosts (127.0.0.1 / localhost).
- * Reads DEMO_SEED_PASSWORD from .env.demo (gitignored) or env; passwords never logged.
+/** Built-in fixtures require local Auth and Firestore emulators.
+ * Online mode requires separate external data and rejects public fixture logins.
+ * Legacy local password overrides come from .env.demo or env; passwords never logged.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -32,11 +31,14 @@ export const LOCAL_DEMO_ROLE_PASSWORDS = {
   asprak: 'kampusasprak1',
   aslab: 'kampusaslab1',
 };
+const EMULATOR_FIXTURE_DOMAIN = 'emulator.praktikum.test';
+const EMULATOR_FIXTURE_PASSWORD = 'Emulator-Only-Demo!1';
+const fixtureEmail = (alias) => `${alias}@${EMULATOR_FIXTURE_DOMAIN}`;
 
 export function isLocalEmulatorHost(hostPort) {
-  if (typeof hostPort !== 'string' || !hostPort.trim()) return false;
-  const host = hostPort.trim().split(':')[0].toLowerCase();
-  return host === '127.0.0.1' || host === 'localhost' || host === '::1';
+  if (typeof hostPort !== 'string' || hostPort.trim() !== hostPort) return false;
+  const address = /^(?:127\.0\.0\.1|localhost|\[::1\]):([1-9]\d{0,4})$/i.exec(hostPort);
+  return !!address && Number(address[1]) <= 65535;
 }
 
 export function assertEmulatorSeedEnv(env = process.env) {
@@ -90,6 +92,37 @@ export function buildDemoSeedData(passwordInput) {
   const fStart = new Date(futureStartMs);
   const fEnd = new Date(futureEndMs);
 
+  const calendarClass = 'SI-5C';
+  const calendarSlots = [['08:00', '09:40'], ['10:00', '11:40'], ['13:00', '14:40'], ['15:00', '16:40']];
+  const calendarLabs = [
+    { id: 'demo-lab-rekayasa', name: 'Lab Demo Rekayasa', mataKuliah: 'Pengujian Perangkat Lunak', asprakEmails: [fixtureEmail('asprak-nara')], latitude: -7.0517, longitude: 110.44 },
+    { id: 'demo-lab-jaringan', name: 'Lab Demo Jaringan', mataKuliah: 'Jaringan Komputer', asprakEmails: [fixtureEmail('asprak-saka')], latitude: -7.0519, longitude: 110.4404 },
+  ].map(lab => ({
+    ...lab, radiusMeters: 100, gracePeriodMinutes: 10, lateFineAmount: 15000, active: true,
+    praktikanEmails: [fixtureEmail('praktikan')],
+  }));
+  const calendarSchedules = calendarLabs.map((lab, i) => ({
+    id: `demo-jadwal-${i + 1}`, classId: calendarClass, course: lab.mataKuliah,
+    dayOfWeek: 2 + i, startTime: calendarSlots[i][0], endTime: calendarSlots[i][1], room: lab.name, labId: lab.id,
+  }));
+  // ponytail: fixed month keeps calendar cases reproducible; rebase only for a new demo period.
+  const calendarSessions = [
+    ['2026-12-01', 'ditutup', [0]],
+    ['2026-12-02', 'ditutup', [0, 1, 0]],
+    ['2026-12-07', 'belum_dibuka', [0, 1, 0, 1]],
+  ].flatMap(([date, status, labs]) => labs.map((labIndex, i) => {
+    const lab = calendarLabs[labIndex];
+    const [startTime, endTime] = calendarSlots[i];
+    const schedule = calendarSchedules[labIndex];
+    const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
+    return {
+      id: `demo-kalender-${date}-${i + 1}`, classId: calendarClass, labId: lab.id,
+      scheduleId: schedule.dayOfWeek === weekday && schedule.startTime === startTime ? schedule.id : null,
+      title: `${lab.mataKuliah} — Sesi Demo ${i + 1}`, date, startTime, endTime, status,
+      openedAt: null, closedAt: null, createdByEmail: lab.asprakEmails[0],
+    };
+  }));
+
   return {
     accounts: [
       { email: 'aslab@praktikum.test', name: 'Aslab Koordinator', role: 'aslab', classId: null, aslabCourses: ['Basis Data'], password: rolePasswords.aslab },
@@ -98,10 +131,17 @@ export function buildDemoSeedData(passwordInput) {
       { email: 'budi@praktikum.test', name: 'Budi', role: 'praktikan', classId: 'SI-5A', password: rolePasswords.praktikan },
       { email: 'citra@praktikum.test', name: 'Citra', role: 'praktikan', classId: 'SI-5A', password: rolePasswords.praktikan },
       { email: 'dina@praktikum.test', name: 'Dina', role: 'praktikan', classId: 'SI-5B', password: rolePasswords.praktikan },
+      { email: fixtureEmail('aslab'), name: 'Koordinator Demo', role: 'aslab', classId: null,
+        aslabCourses: calendarLabs.map(lab => lab.mataKuliah), password: EMULATOR_FIXTURE_PASSWORD },
+      { email: fixtureEmail('asprak-nara'), name: 'Nara Demo', role: 'asprak', classId: null, password: EMULATOR_FIXTURE_PASSWORD },
+      { email: fixtureEmail('asprak-saka'), name: 'Saka Demo', role: 'asprak', classId: null, password: EMULATOR_FIXTURE_PASSWORD },
+      { email: fixtureEmail('praktikan'), name: 'Raka Demo', role: 'praktikan', classId: calendarClass, password: EMULATOR_FIXTURE_PASSWORD },
     ],
+    applicant: { email: fixtureEmail('pendaftar'), name: 'Pendaftar Demo', requestedRole: 'praktikan', password: EMULATOR_FIXTURE_PASSWORD },
     classes: [
       { id: 'SI-5A', name: 'SI-5A' },
       { id: 'SI-5B', name: 'SI-5B' },
+      { id: calendarClass, name: calendarClass },
     ],
     laboratories: [
       {
@@ -130,6 +170,7 @@ export function buildDemoSeedData(passwordInput) {
         asprakEmails: ['rina@praktikum.test'],
         praktikanEmails: ['andi@praktikum.test', 'dina@praktikum.test'],
       },
+      ...calendarLabs,
     ],
     schedules: [
       {
@@ -162,6 +203,7 @@ export function buildDemoSeedData(passwordInput) {
         room: 'Lab Komputer Dasar',
         labId: 'lab-1',
       },
+      ...calendarSchedules,
     ],
     sessions: [
       {
@@ -220,6 +262,7 @@ export function buildDemoSeedData(passwordInput) {
         closedAt: null,
         createdByEmail: 'rina@praktikum.test',
       },
+      ...calendarSessions,
     ],
     fines: [
       {
@@ -233,6 +276,18 @@ export function buildDemoSeedData(passwordInput) {
         canceledReason: null,
       },
     ],
+    paidHistory: {
+      email: fixtureEmail('praktikan'),
+      sessionId: calendarSessions[0].id,
+      labId: calendarSessions[0].labId,
+      sessionTitle: calendarSessions[0].title,
+      amount: calendarLabs[0].lateFineAmount,
+      status: 'paid',
+      createdAt: new Date('2026-12-01T08:15:00+07:00'),
+      orderId: 'demo-riwayat-lunas',
+      orderCreatedAt: new Date('2026-12-01T09:45:00+07:00'),
+      transactionTime: new Date('2026-12-01T09:47:00+07:00'),
+    },
   };
 }
 
@@ -251,6 +306,14 @@ export async function seedMissing(data, store) {
       classId: account.classId,
       ...(account.role === 'aslab' && Array.isArray(account.aslabCourses) ? { aslabCourses: account.aslabCourses } : {}),
     });
+  }
+
+  if (data.applicant) {
+    const { email, name, requestedRole } = data.applicant;
+    const uid = await store.ensureAccount(data.applicant);
+    await store.createIfMissing(`registrationRequests/${uid}`, {
+      uid, email, name, requestedRole, status: 'pending',
+    }, `users/${uid}`);
   }
 
   for (const lab of data.laboratories ?? []) {
@@ -284,45 +347,58 @@ export async function seedMissing(data, store) {
   for (const collection of ['classes', 'schedules', 'sessions']) {
     for (const record of data[collection] ?? []) {
       const { id, createdByEmail, ...fields } = record;
-      const extra =
-        collection === 'sessions' && createdByEmail && uidByEmail.has(createdByEmail)
-          ? { createdBy: uidByEmail.get(createdByEmail) }
-          : {};
+      const creator = collection === 'sessions' ? accountByEmail.get(createdByEmail) : undefined;
+      const extra = creator?.role === 'asprak'
+        ? { createdBy: uidByEmail.get(createdByEmail), asprakName: creator.name.trim() }
+        : {};
       await store.createIfMissing(`${collection}/${id}`, { ...fields, ...extra });
     }
   }
 
-  const seededFines = data.fines ?? [];
+  const seededFines = [...(data.fines ?? []), ...(data.paidHistory ? [data.paidHistory] : [])];
   for (const fine of seededFines) {
     const uid = fine.uid ?? uidByEmail.get(fine.email);
     const acc = accountByEmail.get(fine.email);
     if (!uid) continue;
     const fineId = `${fine.sessionId}_${uid}`;
-    await store.createIfMissing(`sessions/${fine.sessionId}/attendance/${uid}`, {
+    const history = fine === data.paidHistory ? data.paidHistory : null;
+    const attendancePath = `sessions/${fine.sessionId}/attendance/${uid}`;
+    const attendance = {
       uid,
       name: acc?.name ?? 'Praktikan',
       classId: acc?.classId ?? 'SI-5B',
       ...(fine.labId ? { labId: fine.labId } : {}),
-      attendedAt: new Date('2026-11-28T08:15:00+07:00'),
+      attendedAt: history?.createdAt ?? new Date('2026-11-28T08:15:00+07:00'),
       verificationMethod: 'geolocation',
       distanceMeters: 12,
       onTime: false,
       lateMinutes: 15,
-    });
+    };
+    if (!history) await store.createIfMissing(attendancePath, attendance);
     await store.createIfMissing(`fines/${fineId}`, {
       uid,
       name: acc?.name ?? 'Praktikan',
       sessionId: fine.sessionId,
       ...(fine.labId ? { labId: fine.labId } : {}),
       sessionTitle: fine.sessionTitle,
-      attendancePath: `sessions/${fine.sessionId}/attendance/${uid}`,
+      attendancePath,
       amount: fine.amount,
-      createdAt: new Date(),
+      ...(history ? { createdAt: history.createdAt } : {}),
       status: fine.status,
       canceledReason: fine.canceledReason ?? null,
       activeOrderId: null,
       paymentLock: null,
     });
+    if (history) {
+      const orderId = `${history.orderId}_${uid}`;
+      await store.createIfMissing(`payments/${orderId}`, {
+        orderId, fineId, uid, amount: fine.amount, status: 'success', provider: 'emulator-fixture',
+        redirectUrl: null, paymentType: 'qris', createdAt: history.orderCreatedAt,
+        transactionTime: history.transactionTime, paidAt: history.transactionTime,
+      });
+      // The attendance trigger must find the historical fine already paid.
+      await store.createIfMissing(attendancePath, attendance);
+    }
   }
 
   if (seededFines.length > 0) {
@@ -394,6 +470,9 @@ async function main() {
   let data;
   if (process.env.SEED_DATA_FILE) {
     data = JSON.parse(await readFile(process.env.SEED_DATA_FILE, 'utf8'));
+    if (data?.applicant != null || data?.paidHistory != null) {
+      throw new Error('Fixture pendaftar dan riwayat lunas hanya tersedia pada seed bawaan emulator.');
+    }
   } else {
     const rolePasswords = resolveDemoRolePasswords(process.env);
     data = buildDemoSeedData(rolePasswords);
@@ -414,6 +493,12 @@ async function main() {
       account.password.length < 12
     ) {
       throw new Error('Akun seed tidak valid.');
+    }
+    if (allowOnline && (
+      account.email.toLowerCase().endsWith(`@${EMULATOR_FIXTURE_DOMAIN}`) ||
+      [EMULATOR_FIXTURE_PASSWORD, ...Object.values(LOCAL_DEMO_ROLE_PASSWORDS)].includes(account.password)
+    )) {
+      throw new Error('Akun atau password fixture emulator tidak boleh dipakai untuk seed online.');
     }
   }
   for (const key of ['classes', 'schedules', 'sessions']) {
@@ -460,7 +545,7 @@ async function main() {
         ).uid;
       }
     },
-    async createIfMissing(path, fields) {
+    async createIfMissing(path, fields, unlessExists) {
       const normalized = {};
       for (const [k, v] of Object.entries(fields)) {
         normalized[k] = v instanceof Date ? Timestamp.fromDate(v) : v;
@@ -469,10 +554,12 @@ async function main() {
       await db.runTransaction(async (transaction) => {
         const existing = await transaction.get(ref);
         if (!existing.exists) {
+          if (unlessExists && (await transaction.get(db.doc(unlessExists))).exists) return;
           transaction.create(ref, {
             ...normalized,
-            createdAt: FieldValue.serverTimestamp(),
-            updatedAt: FieldValue.serverTimestamp(),
+            createdAt: isVerifiedLocalEmulator && !process.env.SEED_DATA_FILE && fields.createdAt instanceof Date
+              ? normalized.createdAt : FieldValue.serverTimestamp(),
+            ...(!unlessExists ? { updatedAt: FieldValue.serverTimestamp() } : {}),
           });
         } else if (isVerifiedLocalEmulator && !process.env.SEED_DATA_FILE &&
           path.startsWith('users/') && existing.get('role') === 'aslab' &&

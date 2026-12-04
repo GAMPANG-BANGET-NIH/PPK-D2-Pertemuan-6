@@ -5,6 +5,7 @@
  */
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
+import { UI } from '../components/presensi-ui';
 
 import {
   Button,
@@ -188,14 +189,14 @@ const local = StyleSheet.create({
     padding: 12,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#A5AAC5',
+    borderColor: UI.border,
     backgroundColor: '#FFFFFF',
     gap: 2,
     minHeight: 48,
   },
   optionSelected: {
     borderWidth: 2,
-    borderColor: '#FF4F20',
-    backgroundColor: '#FFEDE9',
+    borderColor: UI.primary,
+    backgroundColor: UI.softBlue,
   },
 });

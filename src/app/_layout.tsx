@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { OfflineBanner } from '@/components/offline-banner';
+import { NotificationPermissionNotice } from '@/components/notification-permission-notice';
 import { AuthProvider, useAuth } from '@/context/auth-context';
 import { useNotifications } from '@/hooks/use-notifications';
 
@@ -38,8 +39,8 @@ const AppDarkTheme = {
 };
 
 function AuthenticatedNavigator() {
-  const { user, loading } = useAuth();
-  useNotifications(user);
+  const { user, loading, registration } = useAuth();
+  const { permissionGranted, canAskAgain, requestPermission } = useNotifications(user);
 
   if (loading) {
     return <View style={{ flex: 1, justifyContent: 'center' }}><ActivityIndicator accessibilityLabel="Memuat akun" /></View>;
@@ -48,10 +49,15 @@ function AuthenticatedNavigator() {
     <>
       <AnimatedSplashOverlay />
       <OfflineBanner />
+      {user && <NotificationPermissionNotice permissionGranted={permissionGranted} canAskAgain={canAskAgain} requestPermission={requestPermission} />}
       <Stack screenOptions={{ headerBackTitle: 'Beranda', headerTitleStyle: { fontWeight: '600' } }}>
         <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Protected guard={!user}>
-          <Stack.Screen name="login" options={{ title: 'Login' }} />
+        <Stack.Protected guard={!user && !registration}>
+          <Stack.Screen name="login" options={{ title: 'Masuk', headerShown: false }} />
+          <Stack.Screen name="daftar" options={{ title: 'Daftar akun', headerShown: false }} />
+        </Stack.Protected>
+        <Stack.Protected guard={!user && !!registration}>
+          <Stack.Screen name="status-pendaftaran" options={{ title: 'Status pendaftaran', headerShown: false }} />
         </Stack.Protected>
         <Stack.Protected guard={user?.role === 'asprak'}>
           <Stack.Screen name="asisten" options={{ title: 'Asprak' }} />
@@ -67,6 +73,7 @@ function AuthenticatedNavigator() {
           <Stack.Screen name="aslab-lab" options={{ title: 'Laboratorium' }} />
           <Stack.Screen name="aslab-bulk" options={{ title: 'Bulk Insert' }} />
           <Stack.Screen name="aslab-dashboard" options={{ title: 'Dashboard Lab' }} />
+          <Stack.Screen name="aslab-verifikasi" options={{ title: 'Verifikasi pendaftaran', headerShown: false }} />
         </Stack.Protected>
         <Stack.Protected guard={user?.role === 'praktikan'}>
           <Stack.Screen name="praktikan" options={{ title: 'Praktikan' }} />

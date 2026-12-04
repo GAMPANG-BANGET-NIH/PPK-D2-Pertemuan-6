@@ -19,8 +19,10 @@ export function getErrorMessage(error: unknown): string {
   const code = error && typeof error === 'object' && 'code' in error ? error.code : null;
   if (code === 'functions/failed-precondition' && error && typeof error === 'object' && 'details' in error) {
     const { details } = error;
-    if (details && typeof details === 'object' && 'reason' in details && details.reason === 'xendit-test-mode-not-configured') {
-      return 'Xendit Test Mode belum siap. Hubungi pengelola demo untuk mengecek konfigurasi pembayaran.';
+    if (details && typeof details === 'object' && 'reason' in details) {
+      if (details.reason === 'midtrans-sandbox-not-configured') return 'Midtrans Sandbox belum siap. Hubungi pengelola pembayaran.';
+      if (details.reason === 'payment-order-mismatch') return 'Pesanan tidak cocok dengan tagihan. Hubungi pengelola sebelum membayar lagi.';
+      if (details.reason === 'payment-check-status') return 'Periksa status pembayaran sebelum mencoba lagi.';
     }
   }
   return typeof code === 'string' && messages[code]

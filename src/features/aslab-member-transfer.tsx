@@ -1,12 +1,13 @@
+import { useRouter } from 'expo-router';
+import { RoleNav } from '../components/role-screen';
 import { useState } from 'react';
+import { Action, Chips, FieldRow, SubpageHeader, SurfaceCard, sheet } from '../components/presensi-ui';
 
 import {
     Modal,
-    Pressable,
     ScrollView,
-    StyleSheet,
-    Text,
     View,
+    Text,
 } from 'react-native';
 
 import { useAslabMutation } from '../hooks/use-aslab';
@@ -31,6 +32,7 @@ export default function AslabMemberTransfer({
   fromLabId,
   laboratories,
 }: AslabMemberTransferProps) {
+  const router = useRouter();
   const mutation = useAslabMutation();
 
   const [visible, setVisible] = useState(false);
@@ -102,343 +104,30 @@ if (destinationId !== null && !destination) {
     }
   }
 
-  return (
-    <View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ disabled }}
-        disabled={disabled}
-        onPress={openModal}
-        style={[
-          styles.transferButton,
-          disabled && styles.disabled,
-        ]}
-      >
-        <Text style={styles.transferText}>
-          Pindahkan Praktikan
-        </Text>
-      </Pressable>
-
-      <Modal
-        visible={visible}
-        transparent
-        animationType="fade"
-        onRequestClose={closeModal}
-      >
-        <View style={styles.backdrop}>
-          <View style={styles.modalCard}>
-            <Text style={styles.title}>
-              {confirming
-                ? 'Konfirmasi Pemindahan'
-                : 'Pindahkan Praktikan'}
-            </Text>
-
-            <View style={styles.memberCard}>
-              <Text style={styles.memberName}>
-                {member.name}
-              </Text>
-
-              <Text style={styles.description}>
-                UID: {member.uid}
-              </Text>
-
-              <Text style={styles.description}>
-                Kelas: {member.classId ?? '—'}
-              </Text>
-            </View>
-
-            {!confirming && (
-              <>
-                <Text style={styles.label}>
-                  Pilih laboratorium tujuan
-                </Text>
-
-                {destinations.length === 0 && (
-                  <Text style={styles.description}>
-                    Belum ada laboratorium tujuan
-                    yang tersedia.
-                  </Text>
-                )}
-
-                <ScrollView
-                  style={styles.destinationList}
-                  keyboardShouldPersistTaps="handled"
-                >
-                  {destinations.map((lab) => (
-                    <Pressable
-                      key={lab.id}
-                      accessibilityRole="button"
-                      accessibilityState={{
-                        selected:
-                          destinationId === lab.id,
-                        disabled: mutation.saving,
-                      }}
-                      disabled={mutation.saving}
-                      onPress={() => {
-                        if (mutation.saving) return;
-                        setDestinationId(lab.id);
-                        mutation.clearError();
-                      }}
-                      style={[
-                        styles.destinationCard,
-                        destinationId === lab.id &&
-                          styles.selectedCard,
-                      ]}
-                    >
-                      <Text style={styles.memberName}>
-                        {lab.name}
-                      </Text>
-
-                      <Text style={styles.description}>
-                        {lab.mataKuliah}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </ScrollView>
-              </>
-            )}
-
-            {confirming && (
-              <View style={styles.warningCard}>
-                <Text style={styles.warningText}>
-                  Pindahkan {member.name} ke
-                  laboratorium{' '}
-                  {destination?.name ??
-                    'yang tidak lagi tersedia'}?
-                </Text>
-
-                <Text style={styles.description}>
-                  Jadwal, sesi, dan kelas praktikan
-                  tidak akan berubah.
-                </Text>
-              </View>
-            )}
-
-            {!mutation.isOnline && (
-              <Text style={styles.errorText}>
-                Perangkat sedang offline.
-              </Text>
-            )}
-
-            {mutation.error && (
-              <Text
-                accessibilityRole="alert"
-                style={styles.errorText}
-              >
-                {mutation.error}
-              </Text>
-            )}
-
-            <View style={styles.actions}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{
-                  disabled: mutation.saving,
-                }}
-                disabled={mutation.saving}
-                onPress={() => {
-                  if (confirming) {
-                    setConfirming(false);
-                    mutation.clearError();
-                  } else {
-                    closeModal();
-                  }
-                }}
-                style={[
-                  styles.cancelButton,
-                  mutation.saving &&
-                    styles.disabled,
-                ]}
-              >
-                <Text style={styles.cancelText}>
-                  {confirming ? 'Kembali' : 'Batal'}
-                </Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{
-                  disabled: disabled || !destination,
-                  busy: mutation.saving,
-                }}
-                disabled={disabled || !destination}
-                onPress={() => {
-                  if (confirming) {
-                    void handleTransfer();
-                  } else {
-                    setConfirming(true);
-                  }
-                }}
-                style={[
-                  styles.confirmButton,
-                  (disabled || !destination) &&
-                    styles.disabled,
-                ]}
-              >
-                <Text style={styles.confirmText}>
-                  {mutation.saving
-                    ? 'Memproses...'
-                    : confirming
-                      ? 'Pindahkan'
-                      : 'Lanjutkan'}
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
-    </View>
-  );
+  return <>
+    <Action title={`Pindah ${member.name}`} secondary disabled={disabled} onPress={openModal} />
+    <Modal visible={visible} animationType="slide" onRequestClose={closeModal}>
+      <View style={sheet.screen}>
+      <SubpageHeader title={confirming?'Konfirmasi pindah':'Pindah anggota'} onBack={closeModal} />
+      <ScrollView style={sheet.screen} contentContainerStyle={sheet.content}>
+        <SurfaceCard icon="user" title={[member.name,member.classId].filter(Boolean).join(' · ')} subtitle={`Asal: ${laboratories.find(l=>l.id===fromLabId)?.name ?? fromLabId} · ${member.uid}`} />
+        {confirming ? <FieldRow label="Lab tujuan" value={destination?.name ?? 'Tidak tersedia'} /> : <>
+          <FieldRow label="Lab tujuan" value={destination?.name ?? 'Pilih laboratorium'} />
+          <Chips items={destinations.map(l=>({key:l.id,label:l.name}))} value={destinationId ?? ''} onChange={id=>{if (!disabled) {setDestinationId(id);mutation.clearError();}}} />
+          {!destinations.length && <Text style={sheet.note}>Belum ada laboratorium tujuan yang tersedia.</Text>}
+        </>}
+        <Text style={sheet.note}>Jadwal, sesi dan kelas praktikan tidak ikut dipindah.</Text>
+        {!mutation.isOnline && <Text style={sheet.alert}>Perangkat sedang offline.</Text>}
+        {!!mutation.error && <Text accessibilityRole="alert" style={sheet.alert}>{mutation.error}</Text>}
+        <Action title={confirming?'Ya, pindahkan':'Konfirmasi pindah'} disabled={disabled || !destination} busy={mutation.saving} onPress={confirming ? handleTransfer : () => setConfirming(true)} />
+        <Action secondary title={confirming?'Kembali':'Batal'} disabled={mutation.saving} onPress={confirming ? () => setConfirming(false) : closeModal} />
+      </ScrollView>
+      <RoleNav role="aslab" active="lab" onSelect={(key, href) => {
+        if (mutation.saving) return;
+        closeModal();
+        if (key !== 'lab') router.navigate(href);
+      }} />
+      </View>
+    </Modal>
+  </>;
 }
-
-const styles = StyleSheet.create({
-  transferButton: {
-    minHeight: 44,
-    borderWidth: 1,
-    borderColor: '#1D2A6F',
-    borderRadius: 4,
-    padding: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  transferText: {
-    color: '#1D2A6F',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 16,
-  },
-
-  modalCard: {
-    width: '100%',
-    maxWidth: 420,
-    maxHeight: '90%',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 4,
-    padding: 18,
-    gap: 12,
-  },
-
-  title: {
-    fontSize: 19,
-    fontWeight: '700',
-    color: '#1D2A6F',
-  },
-
-  memberCard: {
-    backgroundColor: '#F6F8FB',
-    borderWidth: 1,
-    borderColor: '#DCE3EC',
-    borderRadius: 4,
-    padding: 12,
-    gap: 5,
-  },
-
-  memberName: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-
-  description: {
-    fontSize: 12,
-    lineHeight: 18,
-    color: '#475569',
-  },
-
-  label: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#334155',
-  },
-
-  destinationList: {
-    maxHeight: 220,
-    flexGrow: 0,
-    flexShrink: 1,
-  },
-
-  destinationCard: {
-    borderWidth: 1,
-    borderColor: '#DCE3EC',
-    borderRadius: 4,
-    padding: 12,
-    marginBottom: 8,
-    gap: 4,
-  },
-
-  selectedCard: {
-    borderColor: '#1D2A6F',
-    backgroundColor: '#EFF6FF',
-  },
-
-  warningCard: {
-    backgroundColor: '#FFF7ED',
-    borderWidth: 1,
-    borderColor: '#FED7AA',
-    borderRadius: 4,
-    padding: 12,
-    gap: 8,
-  },
-
-  warningText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#9A3412',
-    lineHeight: 20,
-  },
-
-  errorText: {
-    fontSize: 13,
-    color: '#B91C1C',
-  },
-
-  actions: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-
-  cancelButton: {
-    flex: 1,
-    minHeight: 44,
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 4,
-    padding: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  cancelText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#334155',
-  },
-
-  confirmButton: {
-    flex: 1,
-    minHeight: 44,
-    backgroundColor: '#1D2A6F',
-    borderRadius: 4,
-    padding: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  confirmText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-
-  disabled: {
-    opacity: 0.5,
-  },
-});

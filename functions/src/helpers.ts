@@ -1,10 +1,3 @@
-import crypto from 'node:crypto';
-
-export type MockMappedStatus = {
-  paymentStatus: 'pending' | 'success' | 'failed';
-  fineStatus: 'pending' | 'paid' | 'failed';
-};
-
 export type AttendanceLatenessResult = {
   onTime: boolean;
   lateMinutes: number;
@@ -69,61 +62,6 @@ export function evaluateAttendanceLateness(params: {
 
   const lateMinutes = Math.max(1, Math.ceil((attendedAtMs - startMs) / 60_000));
   return { onTime: false, lateMinutes };
-}
-
-export function signMockWebhookPayload(rawPayload: string, secret: string): string {
-  const digest = crypto.createHmac('sha256', secret).update(rawPayload, 'utf8').digest('hex');
-  return `sha256=${digest}`;
-}
-
-export function verifyMockWebhookSignature(params: {
-  rawPayload: string;
-  signatureHeader: string;
-  secret: string;
-}): boolean {
-  const { rawPayload, signatureHeader, secret } = params;
-  if (!rawPayload || !signatureHeader || !secret) {
-    return false;
-  }
-  const normalizedProvided = signatureHeader.trim().toLowerCase();
-  const expected = signMockWebhookPayload(rawPayload, secret);
-
-  const expectedBuf = Buffer.from(expected, 'utf8');
-  const providedBuf = Buffer.from(normalizedProvided, 'utf8');
-  if (expectedBuf.length !== providedBuf.length) {
-    return false;
-  }
-  return crypto.timingSafeEqual(expectedBuf, providedBuf);
-}
-
-export function mapMockGatewayStatus(transactionStatus: string): MockMappedStatus | null {
-  const status = transactionStatus.trim().toLowerCase();
-  if (status === 'success' || status === 'settlement') {
-    return { paymentStatus: 'success', fineStatus: 'paid' };
-  }
-  if (status === 'failed' || status === 'deny' || status === 'cancel' || status === 'expire' || status === 'failure') {
-    return { paymentStatus: 'failed', fineStatus: 'failed' };
-  }
-  if (status === 'pending') {
-    return { paymentStatus: 'pending', fineStatus: 'pending' };
-  }
-  return null;
-}
-
-export function isAllowedPaymentTransition(
-  currentStatus: unknown,
-  nextStatus: 'pending' | 'success' | 'failed',
-): boolean {
-  if (currentStatus === 'success') {
-    return false;
-  }
-  if (currentStatus === 'failed') {
-    return false;
-  }
-  if (currentStatus === nextStatus) {
-    return false;
-  }
-  return true;
 }
 
 export function isLocalSimulatorUrl(rawUrl: string): boolean {

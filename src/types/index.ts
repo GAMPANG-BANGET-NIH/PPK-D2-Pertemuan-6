@@ -27,6 +27,7 @@ export type Session = {
   openedAt: Date | null;
   closedAt: Date | null;
   labId?: string;
+  asprakName?: string;
 };
 export type Attendance = {
   uid: string;

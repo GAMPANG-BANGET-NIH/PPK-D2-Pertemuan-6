@@ -19,6 +19,7 @@ import { type Href, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -27,7 +28,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { UserHeader } from '../components/user-header';
+import { RoleScreen } from '../components/role-screen';
+import { LabRadiusDiagram } from '../components/lab-radius-diagram';
+import { SurfaceCard } from '../components/presensi-ui';
 import { useWatchLocation } from '../hooks/use-lokasi';
 import { useNetwork } from '../hooks/use-network';
 import {
@@ -406,15 +409,8 @@ export default function MapsScreen({ user, initialLabId }: Props) {
   }
 
   return (
-    <SafeAreaView style={styles.screen} edges={['bottom']}>
-      <UserHeader />
+    <RoleScreen role="praktikan" title="Peta Lab" active="home" back scroll={false}>
       <ScrollView contentContainerStyle={styles.container}>
-        <Text style={styles.title}>Peta & Aktivitas Laboratorium</Text>
-        <Text style={styles.subtitle}>
-          Pilih marker laboratorium untuk melihat detail koordinat, radius, serta praktikum yang
-          sedang berlangsung dan sesi berikutnya secara realtime.
-        </Text>
-
         {!isOnline && (
           <View style={styles.warnCard} accessibilityRole="alert">
             <Text style={styles.warnTitle}>⚠ Mode Offline</Text>
@@ -425,6 +421,23 @@ export default function MapsScreen({ user, initialLabId }: Props) {
           </View>
         )}
 
+        {!labsLoading && !labsError && <>
+          {Platform.OS === 'web'
+            ? selectedLab && <LabRadiusDiagram lab={selectedLab} position={userLocation} distance={selectedProximity?.distanceMeters} />
+            : <MapsCanvas
+              labs={visibleLabs}
+              selectedLabId={selectedLabId}
+              userLocation={userLocation}
+              onSelectLab={handleSelectLab}
+              focusTarget={focusTarget}
+            />}
+          {selectedLab && <SurfaceCard icon="pin" title={selectedLab.name} subtitle={`Radius ${selectedLab.radiusMeters} m · ${formatCoordinates(selectedLab.latitude, selectedLab.longitude)}`}
+            pillLabel={selectedLab.active ? 'Aktif' : 'Nonaktif'} pillTone={selectedLab.active ? 'success' : 'neutral'} />}
+          {activity && !activityError && <SurfaceCard title="Aktivitas lab" icon="calendar" subtitle={[
+            ...activity.berlangsung.map(s => `Berlangsung: ${s.title} · ${s.startTime}–${s.endTime}`),
+            activity.berikutnya && `Berikutnya: ${activity.berikutnya.title} · ${activity.berikutnya.date} ${activity.berikutnya.startTime}`,
+          ].filter(Boolean).join('\n') || 'Tidak ada sesi berlangsung atau berikutnya.'} />}
+        </>}
         {/* Status pemantauan lokasi perangkat */}
         <View style={styles.statusStrip}>
           <View style={styles.statusLeft}>
@@ -502,7 +515,7 @@ export default function MapsScreen({ user, initialLabId }: Props) {
         {/* Kanvas peta */}
         {labsLoading ? (
           <View style={styles.infoCard}>
-            <ActivityIndicator color="#2563EB" />
+            <ActivityIndicator color="#1E53A9" />
             <Text style={styles.bodyText}>Memuat marker laboratorium dari Firestore...</Text>
           </View>
         ) : labsError ? (
@@ -519,13 +532,13 @@ export default function MapsScreen({ user, initialLabId }: Props) {
           </View>
         ) : (
           <>
-            <MapsCanvas
+            {Platform.OS === 'web' && (<MapsCanvas
               labs={visibleLabs}
               selectedLabId={selectedLabId}
               userLocation={userLocation}
               onSelectLab={handleSelectLab}
               focusTarget={focusTarget}
-            />
+            />)}
 
             <View style={styles.mapActionRow}>
               <Pressable
@@ -679,7 +692,7 @@ export default function MapsScreen({ user, initialLabId }: Props) {
 
             {activityLoading ? (
               <View style={styles.inlineRow}>
-                <ActivityIndicator size="small" color="#2563EB" />
+                <ActivityIndicator size="small" color="#1E53A9" />
                 <Text style={styles.bodyText}>Memuat aktivitas laboratorium...</Text>
               </View>
             ) : activityError ? (
@@ -748,14 +761,14 @@ export default function MapsScreen({ user, initialLabId }: Props) {
           </View>
         )}
       </ScrollView>
-    </SafeAreaView>
+    </RoleScreen>
   );
 }
 
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F5F7FD',
   },
   container: {
     padding: 16,
@@ -869,8 +882,8 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   chipActive: {
-    backgroundColor: '#2563EB',
-    borderColor: '#2563EB',
+    backgroundColor: '#1E53A9',
+    borderColor: '#1E53A9',
   },
   chipText: {
     fontSize: 12,
@@ -894,7 +907,7 @@ const styles = StyleSheet.create({
   secondaryButton: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#2563EB',
+    borderColor: '#1E53A9',
     borderRadius: 10,
     paddingVertical: 9,
     paddingHorizontal: 12,
@@ -1039,7 +1052,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   activityCard: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F5F7FD',
     borderRadius: 10,
     borderWidth: 1,
     borderColor: '#CBD5E1',
@@ -1069,7 +1082,7 @@ const styles = StyleSheet.create({
   presensiShortcut: {
     alignSelf: 'flex-start',
     marginTop: 6,
-    backgroundColor: '#2563EB',
+    backgroundColor: '#1E53A9',
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -1080,7 +1093,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   emptyActivityBox: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F5F7FD',
     borderRadius: 10,
     borderWidth: 1,
     borderColor: '#E2E8F0',

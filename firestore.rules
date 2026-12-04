@@ -96,6 +96,19 @@ service cloud.firestore {
         && validAiResult(data.aiResult);
     }
 
+    // Auth alone is not an app role. New applicants may only see their own request
+    // and observe their own (initially missing) profile until an Aslab approves.
+    function hasAppRole() {
+      return signedIn() && role() in ['praktikan', 'asprak', 'aslab'];
+    }
+
+    match /registrationRequests/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAslab());
+      allow list: if isAslab() && resource.data.status == 'pending';
+      // Both submission and review use authenticated server transactions.
+      allow create, update, delete: if false;
+    }
+
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isAsprak() || isAslab());
       allow create, delete: if false;
@@ -106,7 +119,7 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/classes/$(request.resource.data.classId));
 
       match /pushTokens/{deviceId} {
-        allow read, write: if signedIn() && request.auth.uid == uid;
+        allow read, write: if hasAppRole() && request.auth.uid == uid;
       }
     }
 
@@ -136,7 +149,7 @@ service cloud.firestore {
     }
 
     match /classes/{classId} {
-      allow read: if signedIn();
+      allow read: if hasAppRole();
       allow create, update, delete: if isAsprak();
     }
 
@@ -147,8 +160,13 @@ service cloud.firestore {
 
     match /sessions/{sessionId} {
       allow read: if canReadClass();
-      allow create: if isAsprakForLab(request.resource.data.labId);
+      allow create: if isAsprakForLab(request.resource.data.labId)
+        && (!('asprakName' in request.resource.data)
+          || (request.resource.data.createdBy == request.auth.uid
+            && request.resource.data.asprakName is string
+            && request.resource.data.asprakName == user().name));
       allow update: if isAsprakForLab(resource.data.labId)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['asprakName', 'createdBy'])
         && (!('labId' in request.resource.data)
           || request.resource.data.labId == resource.data.labId
           || isAsprakForLab(request.resource.data.labId));

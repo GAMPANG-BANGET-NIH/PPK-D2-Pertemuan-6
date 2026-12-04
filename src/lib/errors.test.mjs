@@ -11,6 +11,6 @@ test('Firebase errors become safe Indonesian messages', () => {
   assert.equal(getErrorMessage(null), 'Terjadi kesalahan. Silakan coba lagi.');
   const paymentError = { code: 'functions/failed-precondition' };
   assert.equal(getErrorMessage(paymentError), 'Tagihan tidak dapat diproses saat ini.');
-  assert.equal(getErrorMessage({ ...paymentError, details: { reason: 'xendit-test-mode-not-configured' } }),
-    'Xendit Test Mode belum siap. Hubungi pengelola demo untuk mengecek konfigurasi pembayaran.');
+  assert.equal(getErrorMessage({ ...paymentError, details: { reason: 'midtrans-sandbox-not-configured' } }),
+    'Midtrans Sandbox belum siap. Hubungi pengelola pembayaran.');
 });

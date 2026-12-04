@@ -7,56 +7,36 @@ import {
   subscribeMyPayments,
   type CreatePaymentResult,
 } from '../services/pembayaran';
-import type { Fine, Payment } from '../types';
 import { getErrorMessage } from '../utils/errors';
 
-export function usePembayaran(uid: string | null) {
+type Subscribe<T> = (uid: string, next: (items: T[]) => void, fail: (err: unknown) => void) => () => void;
+const subscribeFineHistory: typeof subscribeMyFines = (uid, next, fail) => subscribeMyFines(uid, next, fail, true);
+
+function useOwnerFeed<T>(uid: string | null, version: number, subscribe: Subscribe<T>) {
+  const [snapshot, setSnapshot] = useState<{ uid: string; version: number; items: T[]; error: string | null } | null>(null);
+  useEffect(() => {
+    if (!uid) return;
+    let live = true;
+    const unsubscribe = subscribe(uid,
+      items => { if (live) setSnapshot({ uid, version, items, error: null }); },
+      err => { if (live) setSnapshot({ uid, version, items: [], error: getErrorMessage(err) }); },
+    );
+    return () => { live = false; unsubscribe(); };
+  }, [uid, version, subscribe]);
+  return snapshot?.uid === uid && snapshot?.version === version ? snapshot : null;
+}
+
+export function usePembayaran(uid: string | null, withLab = false) {
   const { isOnline } = useNetwork();
-  const [fines, setFines] = useState<Fine[]>([]);
-  const [payments, setPayments] = useState<Payment[]>([]);
-  const [loadedFinesFor, setLoadedFinesFor] = useState<string | null>(null);
-  const [loadedPaymentsFor, setLoadedPaymentsFor] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
+  const fines = useOwnerFeed(uid, version, withLab ? subscribeFineHistory : subscribeMyFines);
+  const payments = useOwnerFeed(uid, version, subscribeMyPayments);
   const [submittingFineId, setSubmittingFineId] = useState<string | null>(null);
   const busyRef = useRef(false);
 
-  useEffect(() => {
-    if (!uid) return;
-
-    const unsubFines = subscribeMyFines(
-      uid,
-      (items) => {
-        setFines(items);
-        setLoadedFinesFor(uid);
-        setError(null);
-      },
-      (err) => {
-        setError(getErrorMessage(err));
-        setLoadedFinesFor(uid);
-      },
-    );
-
-    const unsubPayments = subscribeMyPayments(
-      uid,
-      (items) => {
-        setPayments(items);
-        setLoadedPaymentsFor(uid);
-        setError(null);
-      },
-      (err) => {
-        setError(getErrorMessage(err));
-        setLoadedPaymentsFor(uid);
-      },
-    );
-
-    return () => {
-      unsubFines();
-      unsubPayments();
-    };
-  }, [uid]);
-
   const payFine = useCallback(
     async (fineId: string): Promise<CreatePaymentResult> => {
+      if (!uid) throw new Error('Sesi pembayaran tidak aktif.');
       if (!isOnline) {
         throw new Error('Perangkat sedang offline. Sambungkan internet untuk membayar denda.');
       }
@@ -65,31 +45,31 @@ export function usePembayaran(uid: string | null) {
       }
       busyRef.current = true;
       setSubmittingFineId(fineId);
-      setError(null);
       try {
         return await createPayment(fineId);
       } catch (err) {
         const message = err instanceof Error && !('code' in err) ? err.message : getErrorMessage(err);
-        setError(message);
         throw new Error(message);
       } finally {
         busyRef.current = false;
         setSubmittingFineId(null);
       }
     },
-    [isOnline],
+    [isOnline, uid],
   );
 
-  const loadingFines = Boolean(uid) && loadedFinesFor !== uid;
-  const loadingPayments = Boolean(uid) && loadedPaymentsFor !== uid;
+  const loadingFines = !!uid && !fines;
+  const loadingPayments = !!uid && !payments;
 
   return {
-    fines: uid ? fines : [],
-    payments: uid ? payments : [],
+    fines: fines?.items ?? [],
+    payments: payments?.items ?? [],
+    finesError: fines?.error ?? null,
+    paymentsError: payments?.error ?? null,
+    retry: () => setVersion(v => v + 1),
     loading: loadingFines || loadingPayments,
     loadingFines,
     loadingPayments,
-    error: uid ? error : null,
     isOnline,
     submittingFineId,
     payFine,

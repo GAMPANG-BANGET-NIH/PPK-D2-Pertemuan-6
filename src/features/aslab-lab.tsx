@@ -1,3 +1,6 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { RoleScreen } from '../components/role-screen';
+import { Action, FieldRow, SurfaceCard, UI, sheet } from '../components/presensi-ui';
 import { useState } from 'react';
 import AslabMembers from './aslab-members';
 
@@ -5,7 +8,6 @@ import {
     ActivityIndicator,
     Modal,
     Pressable,
-    ScrollView,
     StyleSheet,
     Text,
     TextInput,
@@ -124,106 +126,22 @@ export function LabForm({
     }
   }
 
-  const sections = [
-    {
-      title: 'Identitas Laboratorium',
-      fields: [
-        {
-          label: 'Nama laboratorium',
-          value: name,
-          setter: setName,
-          placeholder: 'Nama laboratorium',
-        },
-        {
-          label: 'Mata kuliah',
-          value: mataKuliah,
-          setter: setMataKuliah,
-          placeholder: 'Nama mata kuliah',
-        },
-      ],
-    },
-    {
-      title: 'Konfigurasi Lokasi',
-      fields: [
-        {
-          label: 'Latitude',
-          value: latitude,
-          setter: setLatitude,
-          placeholder: 'Koordinat latitude',
-        },
-        {
-          label: 'Longitude',
-          value: longitude,
-          setter: setLongitude,
-          placeholder: 'Koordinat longitude',
-        },
-        {
-          label: 'Radius GPS (meter)',
-          value: radius,
-          setter: setRadius,
-          placeholder: 'Radius presensi',
-        },
-      ],
-    },
-    {
-      title: 'Konfigurasi Keterlambatan',
-      fields: [
-        {
-          label: 'Toleransi keterlambatan (menit)',
-          value: gracePeriod,
-          setter: setGracePeriod,
-          placeholder: 'Jumlah menit',
-        },
-        {
-          label: 'Nominal denda (Rp)',
-          value: fineAmount,
-          setter: setFineAmount,
-          placeholder: 'Nominal dalam rupiah',
-        },
-      ],
-    },
-  ];
+  const fields = [
+    ['Nama laboratorium', name, setName], ['Mata kuliah', mataKuliah, setMataKuliah],
+    ['Latitude', latitude, setLatitude], ['Longitude', longitude, setLongitude],
+    ['Radius GPS (m)', radius, setRadius], ['Toleransi (menit)', gracePeriod, setGracePeriod],
+    ['Denda tetap (Rp)', fineAmount, setFineAmount],
+  ] as const;
 
   return (
-    <View style={styles.form}>
-      <Text style={styles.title}>
-        {initial
-          ? 'Edit Laboratorium'
-          : 'Tambah Laboratorium'}
-      </Text>
-
-      {sections.map((section) => (
-        <View
-          key={section.title}
-          style={styles.card}
-        >
-          <Text style={styles.sectionTitle}>
-            {section.title}
-          </Text>
-
-          {section.fields.map((field) => (
-            <View
-              key={field.label}
-              style={styles.field}
-            >
-              <Text style={styles.label}>
-                {field.label}
-              </Text>
-
-              <TextInput
-                accessibilityLabel={field.label}
-                style={styles.input}
-                value={field.value}
-                onChangeText={field.setter}
-                placeholder={field.placeholder}
-                placeholderTextColor="#94A3B8"
-                editable={!saving}
-              />
-            </View>
-          ))}
+    <View style={{ gap: 10 }}>
+      {fields.map(([label, value, onChangeText]) => (
+        <View key={label} style={[sheet.panel, sheet.field, { paddingVertical: 2 }]}>
+          <Text style={sheet.label}>{label}</Text>
+          <TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText}
+            editable={!saving} style={[sheet.value, { flex: 1, minHeight: 44 }]} />
         </View>
       ))}
-
       {!isOnline && (
         <View style={styles.errorCard}>
           <Text style={styles.errorText}>
@@ -244,38 +162,8 @@ export function LabForm({
         </View>
       )}
 
-      <View style={styles.actionRow}>
-        <Pressable
-          accessibilityRole="button"
-          disabled={saving}
-          onPress={onCancel}
-          style={[
-            styles.cancelButton,
-            saving && styles.disabledButton,
-          ]}
-        >
-          <Text style={styles.cancelText}>
-            Batal
-          </Text>
-        </Pressable>
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled }}
-          disabled={disabled}
-          onPress={() => {
-            void handleSubmit();
-          }}
-          style={[
-            styles.saveButton,
-            disabled && styles.disabledButton,
-          ]}
-        >
-          <Text style={styles.saveText}>
-            {saving ? 'Menyimpan...' : 'Simpan'}
-          </Text>
-        </Pressable>
-      </View>
+      <Action title="Simpan laboratorium" disabled={disabled} busy={saving} onPress={handleSubmit} />
+      <Action title="Batal" secondary disabled={saving} onPress={onCancel} />
     </View>
   );
 }
@@ -386,28 +274,7 @@ export function LabStatusControl({
 
   return (
     <View style={styles.form}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ disabled }}
-        disabled={disabled}
-        onPress={openConfirmation}
-        style={[
-          statusStyles.statusButton,
-          {
-            backgroundColor: lab.active
-              ? '#B91C1C'
-              : '#0F766E',
-          },
-          disabled && styles.disabledButton,
-        ]}
-      >
-        <Text style={styles.saveText}>
-          {lab.active
-            ? 'Nonaktifkan Laboratorium'
-            : 'Aktifkan Laboratorium'}
-        </Text>
-      </Pressable>
-
+      <Action secondary title={lab.active ? 'Nonaktifkan lab' : 'Aktifkan lab'} onPress={openConfirmation} disabled={disabled} />
       <Modal
         visible={pending !== null}
         transparent
@@ -504,7 +371,7 @@ export function LabStatusControl({
 const statusStyles = StyleSheet.create({
   statusButton: {
     minHeight: 44,
-    borderRadius: 4,
+    borderRadius: 11,
     padding: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -522,7 +389,7 @@ const statusStyles = StyleSheet.create({
     width: '100%',
     maxWidth: 380,
     backgroundColor: '#FFFFFF',
-    borderRadius: 4,
+    borderRadius: 11,
     padding: 18,
     gap: 14,
   },
@@ -622,7 +489,7 @@ const selectorStyles = StyleSheet.create({
   option: {
     borderWidth: 1,
     borderColor: '#DCE3EC',
-    borderRadius: 4,
+    borderRadius: 11,
     backgroundColor: '#FFFFFF',
     padding: 12,
     minHeight: 64,
@@ -665,16 +532,18 @@ export default function AslabLabScreen({
   scopeKey = null,
 }: AslabLabScreenProps) {
   const { user } = useAuth();
-
-  const authorized =
-    !!user && String(user.role) === 'aslab';
+  const authorized = user?.role === 'aslab';
+  const { labId, view } = useLocalSearchParams<{ labId?: string; view?: string }>();
+  const linkedId = typeof labId === 'string' ? labId.trim() || null : null;
+  const membersView = view === 'members';
 
   return (
     <AslabLabContent
       key={JSON.stringify([
-        authorized ? user.uid : null,
-        scopeKey,
+        authorized ? user.uid : null, scopeKey, linkedId, membersView,
       ])}
+      linkedId={linkedId}
+      membersView={membersView}
       subscribeLaboratories={subscribeLaboratories}
       scopeKey={scopeKey}
     />
@@ -684,15 +553,14 @@ export default function AslabLabScreen({
 function AslabLabContent({
   subscribeLaboratories = null,
   scopeKey = null,
-}: AslabLabScreenProps) {
+  linkedId, membersView,
+}: AslabLabScreenProps & { linkedId: string | null; membersView: boolean }) {
   const { user } = useAuth();
 
-  const [selectedLabId, setSelectedLabId] =
-    useState<string | null>(null);
-
-  const [mode, setMode] = useState<
-    'view' | 'create' | 'edit'
-  >('view');
+  const router = useRouter();
+  const [pendingId, setPendingId] = useState(linkedId);
+  const [selectedLabId, setSelectedLabId] = useState<string | null>(null);
+  const [mode, setMode] = useState<'view' | 'create' | 'edit' | 'members' | 'add'>('view');
 
   const authorized =
     user !== null &&
@@ -703,13 +571,18 @@ function AslabLabContent({
     authorized ? subscribeLaboratories : null,
     authorized ? scopeKey : null,
   );
-  const allowed = authorized && laboratoryList.available &&
-    !laboratoryList.loading && !laboratoryList.error &&
-    laboratoryList.data.some((item) => item.id === selectedLabId);
+  const scopeReady = authorized && laboratoryList.available && !laboratoryList.loading && !laboratoryList.error;
+  // Scope changes publish an empty list first. Never subscribe using the URL alone.
+  if (pendingId && scopeReady && laboratoryList.data.some(lab => lab.id === pendingId)) {
+    setSelectedLabId(pendingId);
+    setPendingId(null);
+    setMode(membersView ? 'members' : 'view');
+  }
+  const allowed = scopeReady && laboratoryList.data.some(lab => lab.id === selectedLabId);
   const effectiveLabId = allowed ? selectedLabId : null;
-  if (selectedLabId !== null && !allowed) {
+  if (selectedLabId !== null && !laboratoryList.loading && !allowed) {
     setSelectedLabId(null);
-    if (mode === 'edit') setMode('view');
+    setMode('view');
   }
 
   const {
@@ -746,230 +619,35 @@ function AslabLabContent({
     );
   }
 
-  return (
-    <SafeAreaView
-      style={pageStyles.screen}
-      edges={['bottom']}
-    >
-      <UserHeader />
-
-      <ScrollView
-        contentContainerStyle={pageStyles.container}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View style={pageStyles.hero}>
-          <Text style={pageStyles.heroTitle}>
-            Kelola Laboratorium
-          </Text>
-
-          <Text style={pageStyles.heroDescription}>
-            Pengelolaan identitas, lokasi, dan
-            konfigurasi presensi laboratorium.
-          </Text>
-        </View>
-
-        {mode === 'create' && (
-          <LabEditor
-            key="create"
-            onSaved={handleSaved}
-            onCancel={() => setMode('view')}
-          />
-        )}
-
-        {mode === 'edit' && allowed && lab && !loading && !error && (
-          <LabEditor
-            key={`edit-${lab.id}`}
-            lab={lab}
-            onSaved={handleSaved}
-            onCancel={() => setMode('view')}
-          />
-        )}
-
-        {mode === 'edit' && allowed && (loading || error || !lab) && (
-          <View style={styles.card}>
-            {loading ? (
-              <>
-                <ActivityIndicator color="#1D2A6F" />
-                <Text style={pageStyles.description}>
-                  Memuat data laboratorium...
-                </Text>
-              </>
-            ) : error ? (
-              <Text
-                accessibilityRole="alert"
-                style={styles.errorText}
-              >
-                {error}
-              </Text>
-            ) : (
-              <Text style={pageStyles.description}>
-                Data laboratorium tidak tersedia.
-              </Text>
-            )}
-
-            <Pressable
-              accessibilityRole="button"
-              style={styles.cancelButton}
-              onPress={() => setMode('view')}
-            >
-              <Text style={styles.cancelText}>
-                Kembali
-              </Text>
-            </Pressable>
-          </View>
-        )}
-
-        {(mode === 'view' || (mode === 'edit' && !allowed)) && (
-          <>
-            <Pressable
-              accessibilityRole="button"
-              style={styles.saveButton}
-              onPress={() => setMode('create')}
-            >
-              <Text style={styles.saveText}>
-                + Tambah Laboratorium
-              </Text>
-            </Pressable>
-
-            {!laboratoryList.available && (
-              <Text style={pageStyles.description}>
-                Sumber daftar laboratorium belum terhubung.
-              </Text>
-            )}
-            {laboratoryList.loading && (
-              <ActivityIndicator color="#1D2A6F" />
-            )}
-            {laboratoryList.error && (
-              <Text style={styles.errorText} accessibilityRole="alert">
-                {laboratoryList.error}
-              </Text>
-            )}
-            {laboratoryList.available && !laboratoryList.loading && !laboratoryList.error && (
-              <LaboratorySelector
-                laboratories={laboratoryList.data}
-                selectedLabId={effectiveLabId}
-                onSelect={(id) => {
-                  setSelectedLabId(id);
-                  setMode('view');
-                }}
-              />
-            )}
-
-            {loading && (
-              <View style={styles.card}>
-                <ActivityIndicator
-                  color="#1D2A6F"
-                />
-                <Text style={pageStyles.description}>
-                  Memuat data laboratorium...
-                </Text>
-              </View>
-            )}
-
-            {error && (
-              <View
-                style={styles.errorCard}
-                accessibilityRole="alert"
-              >
-                <Text style={styles.errorText}>
-                  {error}
-                </Text>
-              </View>
-            )}
-
-            {!loading && !error && !lab && (
-              <View style={styles.card}>
-                <Text style={styles.sectionTitle}>
-                  Belum Ada Laboratorium Dipilih
-                </Text>
-
-                <Text style={pageStyles.description}>
-                  Pilih laboratorium dari daftar yang tersedia.
-                </Text>
-              </View>
-            )}
-
-            {!loading && !error && lab && (
-              <View style={styles.card}>
-                <View style={pageStyles.detailHeader}>
-                  <Text style={styles.title}>
-                    {lab.name}
-                  </Text>
-
-                  <Text
-                    style={[
-                      pageStyles.status,
-                      {
-                        color: lab.active
-                          ? '#0F766E'
-                          : '#B91C1C',
-                      },
-                    ]}
-                  >
-                    {lab.active
-                      ? 'Aktif'
-                      : 'Nonaktif'}
-                  </Text>
-                </View>
-
-                {[
-                  ['Mata kuliah', lab.mataKuliah],
-                  ['Latitude', lab.latitude],
-                  ['Longitude', lab.longitude],
-                  ['Radius GPS (m)', lab.radiusMeters],
-                  [
-                    'Toleransi (menit)',
-                    lab.gracePeriodMinutes,
-                  ],
-                  [
-                    'Nominal denda (Rp)',
-                    lab.lateFineAmount,
-                  ],
-                ].map(([label, value]) => (
-                  <View
-                    key={String(label)}
-                    style={pageStyles.detailRow}
-                  >
-                    <Text style={styles.label}>
-                      {label}
-                    </Text>
-
-                    <Text style={pageStyles.detailValue}>
-                      {value === null || value === ''
-                        ? 'Belum diatur'
-                        : String(value)}
-                    </Text>
-                  </View>
-                ))}
-
-                <Pressable
-                  accessibilityRole="button"
-                  style={styles.cancelButton}
-                  onPress={() => setMode('edit')}
-                >
-                  <Text style={styles.cancelText}>
-                    Edit Laboratorium
-                  </Text>
-                </Pressable>
-
-                <LabStatusControl
-  key={lab.id}
-  lab={lab}
-/>
-
-<AslabMembers
-  key={`members-${lab.id}`}
-  labId={lab.id}
-  active={lab.active}
-  laboratories={laboratoryList.data}
-/>
-              </View>
-            )}
-          </>
-        )}
-      </ScrollView>
-    </SafeAreaView>
-  );
+  const title = mode === 'edit' || mode === 'create' ? 'Form laboratorium' : mode === 'add' ? 'Tambah anggota' : mode === 'members' ? 'Anggota laboratorium' : effectiveLabId ? 'Detail laboratorium' : 'Laboratorium';
+  function back() {
+    if (mode === 'add') setMode('members');
+    else if (mode !== 'view') setMode('view');
+    else setSelectedLabId(null);
+  }
+  return <RoleScreen role="aslab" active="lab" title={title} back={selectedLabId || mode !== 'view' ? back : undefined}>
+    {mode === 'create' ? <LabEditor onSaved={handleSaved} onCancel={back} /> : !laboratoryList.available ? <Text style={sheet.note}>Sumber daftar laboratorium belum terhubung.</Text> : laboratoryList.loading || loading ? <ActivityIndicator color={UI.primary} /> : laboratoryList.error || error ? <Text accessibilityRole="alert" style={sheet.alert}>{laboratoryList.error || error}</Text> : allowed && lab && lab.id === effectiveLabId ? (
+      mode === 'edit' ? <LabEditor key={lab.id} lab={lab} onSaved={handleSaved} onCancel={back} /> : mode === 'members' || mode === 'add' ? <>
+        <FieldRow label="Laboratorium" value={lab.name} />
+        <AslabMembers key={lab.id} labId={lab.id} active={lab.active} laboratories={laboratoryList.data} adding={mode === 'add'} onAdd={() => setMode('add')} onList={() => setMode('members')} />
+      </> : <>
+        <FieldRow label="Laboratorium" value={[lab.name,lab.mataKuliah].filter(Boolean).join(' · ')} />
+        <SurfaceCard title="Lokasi & radius" icon="pin" subtitle={`${lab.latitude ?? '—'}, ${lab.longitude ?? '—'} · Radius ${lab.radiusMeters ?? '—'} m`} pillLabel={lab.active?'Aktif':'Nonaktif'} pillTone={lab.active?'success':'neutral'} />
+        <SurfaceCard title="Kebijakan presensi" icon="check" subtitle={`Toleransi ${lab.gracePeriodMinutes ?? '—'} menit · Denda ${lab.lateFineAmount == null ? 'belum diatur' : 'Rp'+lab.lateFineAmount.toLocaleString('id-ID')}`} />
+        <Action title="Ubah konfigurasi" onPress={() => setMode('edit')} />
+        <Action title="Lihat anggota" secondary onPress={() => setMode('members')} />
+        <LabStatusControl key={lab.id} lab={lab} />
+      </>
+    ) : <>
+      {allowed && !lab && <Text style={sheet.note}>Detail laboratorium tidak tersedia.</Text>}
+      {membersView && <Text style={sheet.note}>Pilih laboratorium untuk melihat anggotanya.</Text>}
+      {laboratoryList.data.map(item => <SurfaceCard key={item.id} icon="lab" title={item.name} subtitle={[item.mataKuliah,item.radiusMeters != null && `Radius ${item.radiusMeters} m`].filter(Boolean).join(' · ')}
+        pillLabel={item.active?'Aktif':'Nonaktif'} pillTone={item.active?'success':'neutral'} onPress={() => { setPendingId(null); setSelectedLabId(item.id); setMode(membersView ? 'members' : 'view'); }} />)}
+      {!laboratoryList.data.length && <Text style={sheet.note}>Belum ada laboratorium dalam penugasan.</Text>}
+      <Action title="Tambah laboratorium" onPress={() => { setPendingId(null); setMode('create'); }} />
+      <Action title="Bulk Insert" secondary onPress={() => router.push('/aslab-bulk')} />
+    </>}
+  </RoleScreen>;
 }
 
 const pageStyles = StyleSheet.create({
@@ -985,8 +663,8 @@ const pageStyles = StyleSheet.create({
   },
 
   hero: {
-    backgroundColor: '#1D2A6F',
-    borderRadius: 4,
+    backgroundColor: UI.primary,
+    borderRadius: 11,
     padding: 18,
     gap: 8,
   },
@@ -1046,7 +724,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#DCE3EC',
-    borderRadius: 4,
+    borderRadius: 11,
     padding: 14,
     gap: 12,
   },
@@ -1074,7 +752,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     borderWidth: 1,
     borderColor: '#CBD5E1',
-    borderRadius: 4,
+    borderRadius: 11,
     paddingHorizontal: 12,
     paddingVertical: 10,
     backgroundColor: '#F8FAFC',
@@ -1093,7 +771,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#CBD5E1',
     backgroundColor: '#FFFFFF',
-    borderRadius: 4,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 12,
@@ -1108,8 +786,8 @@ const styles = StyleSheet.create({
   saveButton: {
     flex: 1,
     minHeight: 44,
-    backgroundColor: '#1D2A6F',
-    borderRadius: 4,
+    backgroundColor: UI.primary,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 12,
@@ -1129,7 +807,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FEF2F2',
     borderWidth: 1,
     borderColor: '#FECACA',
-    borderRadius: 4,
+    borderRadius: 11,
     padding: 12,
   },
 

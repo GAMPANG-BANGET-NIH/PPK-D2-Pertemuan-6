@@ -544,6 +544,7 @@ Penambahan role memperluas kontrak Sprint 2: `users/{uid}.role` kini bernilai `"
 - Perubahan status sesi **tersinkronisasi realtime** dengan aplikasi praktikan (tanpa restart), termasuk memicu notifikasi yang sudah ada dari Sprint 3.
 - Asprak **tidak memiliki kewenangan** mengelola distribusi praktikan antar lab maupun konfigurasi laboratorium (ditolak oleh rules).
 - Asprak hanya melihat dan mengelola sesi pada lab/kelas yang menjadi tanggung jawabnya.
+- Di kalender praktikan, tanggal dapat dipilih tanpa pindah layar. Tanggal terpilih disorot; maksimal tiga titik berwarna mewakili sesi, dengan `…` jika lebih. Di bawah kalender, tampilkan semua sesi pada tanggal tersebut beserta lab dan nama Asprak, atau pesan kosong. `sessions.asprakName` menyimpan nama tampilan pembuat sesi, bukan email atau profil lengkap. Sesi lama tanpa nama menampilkan informasi tidak tersedia.
 
 ### SRS-11 — Perhitungan keterlambatan dan pengelolaan denda (Moses — logika status & UI; Dewa — backend tagihan & rules)
 **User story:** Sebagai sistem, saya ingin menentukan keterlambatan dari waktu presensi praktikan dibanding waktu mulai sesi, lalu menerbitkan tagihan denda tetap untuk setiap kejadian keterlambatan.
@@ -575,7 +576,7 @@ Penambahan role memperluas kontrak Sprint 2: `users/{uid}.role` kini bernilai `"
 **Kriteria penerimaan:**
 - Notifikasi terintegrasi dengan sistem notifikasi Sprint 3 dan dikirim pada saat: **tagihan denda baru dibuat**, **pembayaran berhasil**, dan **pembayaran gagal / membutuhkan penyelesaian lebih lanjut**.
 - Penerima notifikasi ditentukan backend dari data tagihan (pemilik tagihan), bukan pilihan bebas dari klien.
-- Tersedia **halaman riwayat pembayaran** yang menampilkan: sesi, tanggal tagihan, nominal, waktu transaksi, dan status pembayaran.
+- Tersedia **halaman riwayat pembayaran** yang menampilkan nominal, tanggal bayar (WIB), lab, sesi, dan status. Tanggal tagihan dan waktu transaksi ditampilkan terpisah. Status diperbarui setelah verifikasi backend tanpa refresh; tanggal bayar tidak diisi dengan waktu pembuatan pesanan.
 - Riwayat pembayaran **persisten** (tersimpan di Firestore) dan tetap tersedia meskipun aplikasi ditutup dan dibuka kembali.
 - Kondisi loading, error, dan kosong ditangani dengan jelas; kegagalan push tidak membatalkan perubahan status pembayaran yang sudah tersimpan.
 

@@ -1,21 +1,20 @@
+import { useRouter } from 'expo-router';
+import { RoleScreen } from '../components/role-screen';
+import { Action, ConfirmDialogModal, FieldRow, Metrics, StatusPill, SurfaceCard, UI, sheet } from '../components/presensi-ui';
 import { useEffect, useRef, useState } from 'react';
 import { useAslabLaboratories, type AslabLaboratoriesSubscription } from '../hooks/use-aslab';
 import { LaboratorySelector } from './aslab-lab';
 
 import {
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
+  ActivityIndicator,
   Text,
   TextInput,
   View,
 } from 'react-native';
 
-import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { UserHeader } from '../components/user-header';
+
+
 import { useAuth } from '../context/auth-context';
 import { useNetwork } from '../hooks/use-network';
 
@@ -91,6 +90,11 @@ const INSERT_OPTIONS: {
   },
 ];
 
+const fieldNames: Record<string, string> = {
+  uid: 'UID', name: 'Nama', classId: 'Kelas', mataKuliah: 'Mata kuliah', latitude: 'Latitude',
+  longitude: 'Longitude', radiusMeters: 'Radius (m)', gracePeriodMinutes: 'Toleransi (menit)', lateFineAmount: 'Denda (Rp)',
+};
+
 type AslabBulkScreenProps = {
   subscribeLaboratories?: AslabLaboratoriesSubscription | null;
   scopeKey?: string | null;
@@ -122,6 +126,10 @@ function AslabBulkContent({
   const { user } = useAuth();
   const { isOnline } = useNetwork();
 
+  const router = useRouter();
+  const [paste, setPaste] = useState(false);
+  const [pickingLab, setPickingLab] = useState(false);
+  const [stage,setStage] = useState<'types'|'input'|'review'>('types');
   const [kind, setKind] =
     useState<InsertKind>('laboratories');
 const [csvText, setCsvText] = useState('');
@@ -346,6 +354,10 @@ function cancelFileOperation() {
   setFileBusy(false);
 }
 
+function resetInput(value:string) {
+  if (savingRef.current || fileBusyRef.current || commitResult !== null) return;
+  setCsvText(value); setFileName(null); setFileError(null); setRows([]); setEditingRow(null); setParseError(null);
+}
 function handleParse() {
   if (savingRef.current || fileBusyRef.current || commitResult !== null) {
     return;
@@ -368,6 +380,7 @@ function handleParse() {
       }));
 
     setRows(reviewRows);
+    if (reviewRows.length) setStage('review'); else setParseError('File tidak berisi baris data.');
   } catch (error) {
     setParseError(
       error instanceof Error
@@ -553,974 +566,67 @@ async function handleCommit() {
   }
 
   if (!user || String(user.role) !== 'aslab') {
-    return (
-      <SafeAreaView
-        style={styles.screen}
-        edges={['bottom']}
-      >
-        {user && <UserHeader />}
+    return <Text style={sheet.note}>Bulk Insert hanya tersedia bagi Aslab.</Text>;
+  }
 
-        <View style={styles.container}>
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>
-              Akses Terbatas
-            </Text>
-
-            <Text style={styles.description}>
-              Bulk Insert hanya tersedia
-              bagi pengguna dengan peran Aslab.
-            </Text>
-          </View>
+  const option = INSERT_OPTIONS.find(item => item.kind === kind)!;
+  const title = commitResult ? 'Hasil impor' : stage === 'review' ? 'Review impor' : stage === 'input' ? 'Impor CSV' : 'Bulk Insert';
+  const context = [option.title, destination?.name].filter(Boolean).join(' · ');
+  const back = () => {
+    if (savingRef.current || fileBusyRef.current) return;
+    if (commitResult) {startNewBatch();setStage('types');}
+    else setStage(stage === 'review' ? 'input' : 'types');
+  };
+  return <RoleScreen role="aslab" active="lab" title={title} back={stage === 'types' && !commitResult ? true : back}>
+    {!isOnline && <Text style={sheet.alert}>Perangkat offline. Penyimpanan tidak tersedia.</Text>}
+    {commitResult ? <>
+      <FieldRow label="Hasil impor" value={context} />
+      <Metrics items={[["Berhasil",commitResult.success],["Gagal",commitResult.failed],["Dilewati",commitResult.skipped]]} />
+      {commitResult.results.map(r => <SurfaceCard key={r.rowNumber} icon={r.status==='success'?'check':'doc'} title={`Baris ${r.rowNumber} · ${rows.find(row=>row.rowNumber===r.rowNumber)?.values.name || option.title}`} subtitle={r.message} pillLabel={{success:'Berhasil',failed:'Gagal',skipped:'Dilewati'}[r.status]} pillTone={r.status==='success'?'success':r.status==='failed'?'danger':'neutral'} />)}
+      {commitResult.failed > 0 && <Text style={sheet.alert}>Jangan impor ulang baris yang sudah berhasil.</Text>}
+      <Action title={kind === 'laboratories' ? 'Lihat laboratorium' : 'Lihat anggota'} onPress={() => router.push({
+        pathname: '/aslab-lab', params: kind === 'laboratories' ? {} : { view: 'members', ...(effectiveDestinationId && { labId: effectiveDestinationId }) },
+      })} />
+      <Action title="Mulai impor baru" secondary onPress={back} />
+    </> : stage === 'types' ? INSERT_OPTIONS.map(item=><SurfaceCard key={item.kind} icon={item.kind==='laboratories'?'lab':item.kind==='praktikan'?'user':'doc'} title={item.title} subtitle={item.description} onPress={()=>{changeKind(item.kind);setPaste(false);setPickingLab(false);setStage('input');}} />) : stage === 'input' ? <>
+      <FieldRow label="Jenis data" value={option.title} />
+      {kind!=='laboratories' && (!laboratoryList.available || laboratoryList.loading || laboratoryList.error ? <Text style={sheet.note}>{laboratoryList.error || (laboratoryList.loading?'Memuat laboratorium...':'Sumber laboratorium belum terhubung.')}</Text> : destination && !pickingLab ? <SurfaceCard icon="lab" title={destination.name} subtitle="Lab tujuan · pilih untuk mengganti" onPress={isLocked ? undefined : () => setPickingLab(true)} /> : <LaboratorySelector laboratories={laboratoryList.data} selectedLabId={effectiveDestinationId} activeOnly disabled={isLocked} onSelect={id=>{if (!isLocked && laboratoryList.data.some(l=>l.id===id && l.active)) {setDestinationLabId(id);setPickingLab(false);setCommitError(null);}}} />)}
+      <Action secondary title="Unduh template CSV" disabled={isLocked} onPress={handleDownloadTemplate} />
+      <Action title="Pilih file CSV" disabled={isLocked || rows.length>0} onPress={handlePickCsv} />
+      {fileBusy && <><ActivityIndicator color={UI.primary} /><Action secondary title="Batalkan operasi file" onPress={cancelFileOperation} /></>}
+      {!!fileError && <Text accessibilityRole="alert" style={sheet.alert}>{fileError}</Text>}
+      <Text style={sheet.note}>{fileName || template.fileName} · .csv, maksimal 2 MB</Text>
+      <Action secondary title={paste ? 'Tutup input teks' : 'Tempel data CSV'} disabled={isLocked} onPress={() => setPaste(!paste)} />
+      {paste && <View style={sheet.panel}><Text style={sheet.heading}>Data CSV</Text><Text selectable style={sheet.note}>{template.content.trim()}</Text>
+        <Action secondary title="Gunakan header template" disabled={isLocked} onPress={()=>resetInput(template.content)} />
+        <TextInput accessibilityLabel="Input data CSV" style={[sheet.input,{minHeight:90}]} multiline autoCapitalize="none" autoCorrect={false} editable={!isLocked} value={csvText} onChangeText={resetInput} placeholder="Tempelkan isi CSV" />
+      </View>}
+      {!!parseError && <Text accessibilityRole="alert" style={sheet.alert}>{parseError}</Text>}
+      <Action title="Periksa data" disabled={isLocked || !csvText.trim()} onPress={handleParse} />
+      {!!rows.length && <Action secondary title="Kembali ke review" onPress={()=>setStage('review')} />}
+    </> : <>
+      <FieldRow label="Data impor" value={context} />
+      <Metrics items={[["Baris",rows.length],["Diterima",acceptedRows.length],["Perlu cek",pendingRows.length]]} />
+      {rows.map(row=><View key={row.rowNumber} style={sheet.panel}>
+        <Text style={sheet.heading}>Baris {row.rowNumber} · {row.values.name || option.title}</Text>
+        <View style={{ alignSelf: 'flex-start' }}>
+          <StatusPill label={row.reviewStatus === 'accepted' ? 'Diterima' : row.reviewStatus === 'denied' ? 'Ditolak' : 'Perlu cek'}
+            tone={row.reviewStatus === 'accepted' ? 'success' : row.reviewStatus === 'denied' ? 'neutral' : 'warning'} />
         </View>
-      </SafeAreaView>
-    );
-  }
-
-  return (
-    <SafeAreaView
-      style={styles.screen}
-      edges={['bottom']}
-    >
-      <UserHeader />
-
-      <ScrollView
-        contentContainerStyle={styles.container}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View style={styles.hero}>
-          <Text style={styles.eyebrow}>
-            RUANG KERJA ASLAB
-          </Text>
-
-          <Text style={styles.heroTitle}>
-            Bulk Insert
-          </Text>
-
-          <Text style={styles.heroDescription}>
-            Impor, validasi, dan distribusi
-            data secara massal.
-          </Text>
-        </View>
-
-        {!isOnline && (
-          <View style={styles.offlineCard}>
-            <Text style={styles.errorText}>
-              Perangkat sedang offline.
-              Penyimpanan data tidak tersedia.
-            </Text>
-          </View>
-        )}
-
-        <Text style={styles.sectionTitle}>
-          01 — Jenis Data
-        </Text>
-
-        {INSERT_OPTIONS.map((option) => (
-          <Pressable
-            key={option.kind}
-            accessibilityRole="button"
-            accessibilityState={{
-              selected: kind === option.kind,
-            }}
-            disabled={isLocked}
-            onPress={() => changeKind(option.kind)}
-            style={[
-              styles.optionCard,
-              kind === option.kind &&
-                styles.selectedCard,
-            ]}
-          >
-            <View
-              style={[
-                styles.optionNumber,
-                {
-                  backgroundColor: option.color,
-                },
-              ]}
-            >
-              <Text style={styles.numberText}>
-                {option.number}
-              </Text>
-            </View>
-
-            <View style={styles.optionContent}>
-              <Text style={styles.cardTitle}>
-                {option.title}
-              </Text>
-
-              <Text style={styles.description}>
-                {option.description}
-              </Text>
-            </View>
-
-            <Text style={styles.selectionText}>
-              {kind === option.kind ? '●' : '○'}
-            </Text>
-          </Pressable>
-        ))}
-
-        {kind !== 'laboratories' && (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Laboratorium Tujuan</Text>
-            {!laboratoryList.available ? (
-              <Text style={styles.description}>Sumber daftar laboratorium belum terhubung.</Text>
-            ) : laboratoryList.loading ? (
-              <Text style={styles.description}>Memuat laboratorium...</Text>
-            ) : laboratoryList.error ? (
-              <Text accessibilityRole="alert" style={styles.errorText}>{laboratoryList.error}</Text>
-            ) : (
-              <LaboratorySelector
-                laboratories={laboratoryList.data}
-                selectedLabId={effectiveDestinationId}
-                activeOnly
-                disabled={isLocked}
-                onSelect={(id) => {
-                  if (savingRef.current || fileBusyRef.current || commitResult !== null) return;
-                  if (!laboratoryList.data.some(lab => lab.id === id && lab.active)) return;
-                  setDestinationLabId(id);
-                  setCommitError(null);
-                }}
-              />
-            )}
-          </View>
-        )}
-
-        <Text style={styles.sectionTitle}>
-          02 — Template dan Impor
-        </Text>
-
-
-<View style={styles.card}>
-  <Text style={styles.cardTitle}>
-    Template CSV
-  </Text>
-
-  <Text style={styles.description}>
-    {template.fileName}
-  </Text>
-
-  <Pressable
-    accessibilityRole="button"
-    accessibilityState={{
-      disabled: isLocked,
-      busy: fileBusy,
-    }}
-    disabled={isLocked}
-    onPress={handleDownloadTemplate}
-    style={[
-      styles.primaryButton,
-      isLocked && styles.disabled,
-    ]}
-  >
-    <Text style={styles.primaryButtonText}>
-      Download Template CSV
-    </Text>
-  </Pressable>
-
-  <View style={styles.templateBox}>
-    <Text
-      selectable
-      style={styles.templateText}
-    >
-      {template.content.trim()}
-    </Text>
-  </View>
-
-  <Pressable
-    accessibilityRole="button"
-    disabled={isLocked}
-onPress={() => {
-  if (savingRef.current || fileBusyRef.current || commitResult !== null) {
-    return;
-  }
-
-  setCsvText(template.content);
-    setFileName(null);
-    setFileError(null);
-      setRows([]);
-setEditingRow(null);
-setParseError(null);
-    }}
-    style={styles.secondaryButton}
-  >
-    <Text style={styles.secondaryButtonText}>
-      Gunakan Header Template
-    </Text>
-  </Pressable>
-
-  <Text style={styles.cardTitle}>
-    Input Data CSV
-  </Text>
-
-  <Text style={styles.description}>
-    Pilih file CSV atau tempelkan isi CSV sesuai format template.
-  </Text>
-
-  <Pressable
-    accessibilityRole="button"
-    accessibilityState={{
-      disabled: isLocked || rows.length > 0,
-      busy: fileBusy,
-    }}
-    disabled={isLocked || rows.length > 0}
-    onPress={handlePickCsv}
-    style={[
-      styles.secondaryButton,
-      (isLocked || rows.length > 0) && styles.disabled,
-    ]}
-  >
-    <Text style={styles.secondaryButtonText}>
-      Pilih File CSV
-    </Text>
-  </Pressable>
-
-  <Text style={styles.description}>
-    Format .csv - maksimal 2 MB.
-  </Text>
-
-  {fileName && (
-    <Text style={styles.acceptText}>
-      File: {fileName}
-    </Text>
-  )}
-
-  {rows.length > 0 && (
-    <Text style={styles.description}>
-      Kosongkan input CSV sebelum memilih file baru.
-      Perubahan input akan menghapus hasil review.
-    </Text>
-  )}
-
-  {fileBusy && (
-    <Text
-      accessibilityLiveRegion="polite"
-      style={styles.description}
-    >
-      Memproses file...
-    </Text>
-  )}
-
-  {fileBusy && Platform.OS === 'web' && (
-    <Pressable
-      accessibilityRole="button"
-      onPress={cancelFileOperation}
-      style={styles.secondaryButton}
-    >
-      <Text style={styles.secondaryButtonText}>
-        Batalkan Operasi File
-      </Text>
-    </Pressable>
-  )}
-
-  {fileError && (
-    <Text
-      accessibilityRole="alert"
-      style={styles.errorText}
-    >
-      {fileError}
-    </Text>
-  )}
-
-  <TextInput
-    accessibilityLabel="Input data CSV"
-    editable={!isLocked}
-    multiline
-    autoCapitalize="none"
-    autoCorrect={false}
-    textAlignVertical="top"
-    placeholder="Tempelkan isi CSV di sini..."
-    value={csvText}
-    onChangeText={(text) => {
-  if (savingRef.current || fileBusyRef.current || commitResult !== null) {
-    return;
-  }
-
-  setCsvText(text);
-    setFileName(null);
-    setFileError(null);
-      setRows([]);
-setEditingRow(null);
-setParseError(null);
-    }}
-    style={styles.csvInput}
-  />
-
-  {parseError && (
-    <Text
-      accessibilityRole="alert"
-      style={styles.errorText}
-    >
-      {parseError}
-    </Text>
-  )}
-
-  <Pressable
-    accessibilityRole="button"
-    disabled={isLocked || !csvText.trim()}
-    onPress={handleParse}
-    style={[
-      styles.primaryButton,
-      (isLocked || !csvText.trim()) && styles.disabled,
-    ]}
-  >
-    <Text style={styles.primaryButtonText}>
-      Parsing dan Validasi
-    </Text>
-  </Pressable>
-</View>
-
-
-        <Text style={styles.sectionTitle}>
-          03 — Review dan Validasi
-        </Text>
-
-        <View style={styles.card}>
-  <Text style={styles.cardTitle}>
-    {rows.length > 0
-      ? 'Hasil Validasi'
-      : 'Belum Ada Data'}
-  </Text>
-
-  {rows.length > 0 ? (
-    <>
-      <Text style={styles.description}>
-        Total baris: {rows.length}
-      </Text>
-
-      <Text style={styles.description}>
-        Valid: {
-          rows.filter(
-            (row) => row.errors.length === 0,
-          ).length
-        }
-      </Text>
-
-      <Text style={styles.errorText}>
-        Tidak valid: {
-          rows.filter(
-            (row) => row.errors.length > 0,
-          ).length
-        }
-      </Text>
-      <Text style={styles.acceptText}>
-  Diterima: {
-    rows.filter(
-      (row) => row.reviewStatus === 'accepted',
-    ).length
-  }
-</Text>
-
-<Text style={styles.denyText}>
-  Ditolak: {
-    rows.filter(
-      (row) => row.reviewStatus === 'denied',
-    ).length
-  }
-</Text>
-
-<Text style={styles.description}>
-  Menunggu review: {
-    rows.filter(
-      (row) => row.reviewStatus === 'pending',
-    ).length
-  }
-</Text>
-    </>
-  ) : (
-    <Text style={styles.description}>
-      Data hasil impor akan ditampilkan
-      untuk diperiksa sebelum disimpan.
-    </Text>
-  )}
-</View>
-
-{rows.map((row) => (
-  <View
-    key={row.rowNumber}
-    style={styles.card}
-  >
-    <View style={styles.reviewHeader}>
-      <Text style={styles.cardTitle}>
-        Baris {row.rowNumber}
-      </Text>
-
-      <Text
-        style={[
-          styles.reviewStatus,
-          {
-            color:
-              row.reviewStatus === 'accepted'
-                ? '#0F766E'
-                : row.reviewStatus === 'denied'
-                  ? '#B91C1C'
-                  : '#475569',
-          },
-        ]}
-      >
-        {row.reviewStatus === 'accepted'
-          ? 'Diterima'
-          : row.reviewStatus === 'denied'
-            ? 'Ditolak'
-            : 'Menunggu review'}
-      </Text>
-    </View>
-
-    {INSERT_HEADERS[kind].map((field) => (
-      <View
-        key={field}
-        style={styles.reviewField}
-      >
-        <Text style={styles.fieldLabel}>
-          {field}
-        </Text>
-
-        {editingRow === row.rowNumber ? (
-          <TextInput
-            accessibilityLabel={field}
-            editable={!isLocked}
-            value={row.values[field] ?? ''}
-            onChangeText={(value) =>
-              updateRowValue(
-                row.rowNumber,
-                field,
-                value,
-              )
-            }
-            autoCapitalize="none"
-            style={styles.reviewInput}
-          />
-        ) : (
-          <Text style={styles.fieldValue}>
-            {row.values[field] || 'Belum diisi'}
-          </Text>
-        )}
-      </View>
-    ))}
-
-    {row.errors.length > 0 && (
-      <View style={styles.offlineCard}>
-        {row.errors.map((error, index) => (
-          <Text
-            key={`${row.rowNumber}-${index}`}
-            style={styles.errorText}
-          >
-            {error}
-          </Text>
-        ))}
-      </View>
-    )}
-
-    <View style={styles.reviewActions}>
-      <Pressable
-        accessibilityRole="button"
-        disabled={
-          isLocked ||
-          row.errors.length > 0 ||
-          editingRow === row.rowNumber
-        }
-        onPress={() =>
-          acceptRow(row.rowNumber)
-        }
-        style={[
-          styles.reviewButton,
-          styles.acceptButton,
-          (isLocked || row.errors.length > 0 ||
-            editingRow === row.rowNumber) &&
-            styles.disabled,
-        ]}
-      >
-        <Text style={styles.acceptText}>
-          Accept
-        </Text>
-      </Pressable>
-
-      <Pressable
-        accessibilityRole="button"
-        disabled={isLocked || editingRow === row.rowNumber}
-        onPress={() =>
-          denyRow(row.rowNumber)
-        }
-        style={[
-          styles.reviewButton,
-          styles.denyButton,
-          (isLocked || editingRow === row.rowNumber) &&
-            styles.disabled,
-        ]}
-      >
-        <Text style={styles.denyText}>
-          Deny
-        </Text>
-      </Pressable>
-
-      <Pressable
-        accessibilityRole="button"
-        disabled={isLocked}
-        onPress={() =>
-          setEditingRow(
-            editingRow === row.rowNumber
-              ? null
-              : row.rowNumber,
-          )
-        }
-        style={[
-          styles.reviewButton,
-          styles.editButton,
-          isLocked && styles.disabled,
-        ]}
-      >
-        <Text style={styles.editText}>
-          {editingRow === row.rowNumber
-            ? 'Selesai'
-            : 'Edit'}
-        </Text>
-      </Pressable>
-    </View>
-  </View>
-))}
-
-
-        {rows.length > 0 && (
-          <>
-            <Text style={styles.sectionTitle}>
-              04 — Penyimpanan Data
-            </Text>
-            <View style={styles.card}>
-              <Text style={styles.cardTitle}>
-                Konfirmasi Penyimpanan
-              </Text>
-              <Text style={styles.description}>
-                Data siap disimpan: {acceptedRows.length}
-              </Text>
-              {kind !== 'laboratories' && destination && (
-                <Text style={styles.description}>Tujuan: {destination.name}</Text>
-              )}
-              <Text style={styles.description}>
-                Menunggu review: {pendingRows.length}
-              </Text>
-              {pendingRows.length > 0 && (
-                <Text style={styles.errorText}>
-                  Selesaikan pemeriksaan seluruh baris sebelum menyimpan.
-                </Text>
-              )}
-              {kind !== 'laboratories' && !effectiveDestinationId && (
-                <Text style={styles.errorText}>
-                  Pilih laboratorium aktif yang masih berada dalam cakupan akses.
-                </Text>
-              )}
-              {commitError && (
-                <Text
-                  accessibilityRole="alert"
-                  style={styles.errorText}
-                >
-                  {commitError}
-                </Text>
-              )}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{
-                  disabled: !canCommit,
-                  busy: saving,
-                }}
-                disabled={!canCommit}
-                onPress={openConfirmation}
-                style={[
-                  styles.primaryButton,
-                  !canCommit && styles.disabled,
-                ]}
-              >
-                <Text style={styles.primaryButtonText}>
-                  {saving
-                    ? 'Menyimpan data...'
-                    : commitResult !== null
-                      ? 'Proses selesai'
-                      : 'Simpan Data yang Diterima'}
-                </Text>
-              </Pressable>
-            </View>
-          </>
-        )}
-        {commitResult && (
-          <>
-            <Text style={styles.sectionTitle}>05 — Hasil Penyimpanan</Text>
-            <View style={styles.card}>
-              <Text style={styles.cardTitle}>Ringkasan hasil</Text>
-              <Text style={styles.description}>Total data: {commitResult.total}</Text>
-              <Text style={styles.acceptText}>Berhasil: {commitResult.success}</Text>
-              <Text style={styles.denyText}>Gagal: {commitResult.failed}</Text>
-              <Text style={styles.description}>Dilewati: {commitResult.skipped}</Text>
-              {commitResult.failed > 0 && (
-                <Text style={styles.errorText}>
-                  Periksa data yang gagal. Jangan impor ulang baris yang sudah berhasil.
-                </Text>
-              )}
-            </View>
-            <View style={styles.card}>
-              <Text style={styles.cardTitle}>Rincian Penyimpanan</Text>
-              {commitResult.results.map((result) => (
-                <View key={result.rowNumber} style={styles.reviewField}>
-                  <Text style={styles.cardTitle}>Baris {result.rowNumber}</Text>
-                  <Text style={result.status === 'success' ? styles.acceptText : result.status === 'failed' ? styles.denyText : styles.description}>
-                    {result.status === 'success' ? 'Berhasil' : result.status === 'failed' ? 'Gagal' : 'Dilewati'}
-                  </Text>
-                  <Text style={styles.description}>{result.message}</Text>
-                </View>
-              ))}
-            </View>
-            <Text style={styles.description}>
-              Memulai batch baru akan menghapus laporan dari layar, bukan data yang telah tersimpan.
-            </Text>
-            <Pressable accessibilityRole="button" disabled={saving} onPress={startNewBatch} style={[styles.primaryButton, saving && styles.disabled]}>
-              <Text style={styles.primaryButtonText}>Mulai Bulk Insert Baru</Text>
-            </Pressable>
-          </>
-        )}
-      </ScrollView>
-      <Modal
-        visible={confirmation !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={closeConfirmation}
-      >
-        <View style={styles.confirmationBackdrop}>
-          <View style={styles.confirmationCard}>
-            <Text style={styles.cardTitle}>Konfirmasi Akhir Penyimpanan</Text>
-            <Text style={styles.description}>
-              Jenis data: {INSERT_OPTIONS.find(option => option.kind === kind)?.title}
-            </Text>
-            <Text style={styles.description}>
-              Data siap disimpan: {acceptedRows.length}
-            </Text>
-            {kind !== 'laboratories' && (
-              <Text style={styles.description}>
-                Tujuan: {destination?.name ?? 'Tidak tersedia'}
-              </Text>
-            )}
-            <Text style={styles.description}>
-              Hanya baris yang diterima dan valid akan disimpan.
-              Baris yang ditolak akan dilewati.
-            </Text>
-            {(!confirmationValid || !canCommit) && (
-              <Text accessibilityRole="alert" style={styles.errorText}>
-                Data atau kondisi penyimpanan berubah. Batalkan dan periksa kembali.
-              </Text>
-            )}
-            <Pressable
-              accessibilityRole="button"
-              onPress={closeConfirmation}
-              style={styles.secondaryButton}
-            >
-              <Text style={styles.secondaryButtonText}>Batal</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled: !confirmationValid || !canCommit }}
-              disabled={!confirmationValid || !canCommit}
-              onPress={handleCommit}
-              style={[
-                styles.primaryButton,
-                (!confirmationValid || !canCommit) && styles.disabled,
-              ]}
-            >
-              <Text style={styles.primaryButtonText}>Konfirmasi dan Simpan</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
-    </SafeAreaView>
-  );
+        {editingRow === row.rowNumber ? INSERT_HEADERS[kind].map(field => <View key={field}>
+          <Text style={sheet.label}>{fieldNames[field] ?? field}</Text>
+          <TextInput accessibilityLabel={fieldNames[field] ?? field} style={sheet.input} editable={!isLocked}
+            value={row.values[field] || ''} onChangeText={v => updateRowValue(row.rowNumber,field,v)} />
+        </View>) : <Text style={sheet.note}>{INSERT_HEADERS[kind].filter(f => f !== 'name').map(f => `${fieldNames[f] ?? f}: ${row.values[f] || 'belum diisi'}`).join(' · ')}</Text>}
+        {row.errors.map((e,i)=><Text key={i} style={sheet.alert}>{e}</Text>)}
+        <View style={{flexDirection:'row',gap:6,flexWrap:'wrap'}}><Action title="Terima" disabled={isLocked || row.errors.length>0 || editingRow===row.rowNumber} onPress={()=>acceptRow(row.rowNumber)} />
+          <Action title="Tolak" secondary disabled={isLocked || editingRow===row.rowNumber} onPress={()=>denyRow(row.rowNumber)} />
+          <Action title={editingRow===row.rowNumber?'Selesai':'Ubah'} secondary disabled={isLocked} onPress={()=>setEditingRow(editingRow===row.rowNumber?null:row.rowNumber)} /></View>
+      </View>)}
+      {kind!=='laboratories' && !effectiveDestinationId && <Text style={sheet.alert}>Pilih laboratorium aktif pada halaman impor.</Text>}
+      {!!commitError && <Text accessibilityRole="alert" style={sheet.alert}>{commitError}</Text>}
+      <Action title={`Simpan ${acceptedRows.length} baris diterima`} busy={saving} disabled={!canCommit} onPress={openConfirmation} />
+    </>}
+    <ConfirmDialogModal visible={confirmation!==null} title="Konfirmasi penyimpanan" description={`${context} · ${acceptedRows.length} baris diterima. Baris yang ditolak akan dilewati.${confirmationValid && canCommit?'':' Kondisi berubah. Periksa kembali.'}`} confirmLabel="Konfirmasi dan simpan" busy={saving} disabled={!confirmationValid || !canCommit} onConfirm={handleCommit} onCancel={closeConfirmation} />
+  </RoleScreen>;
 }
-
-const styles = StyleSheet.create({
-  confirmationBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 16,
-  },
-  confirmationCard: {
-    width: '100%',
-    maxWidth: 420,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 4,
-    padding: 18,
-    gap: 12,
-  },
-  screen: {
-    flex: 1,
-    backgroundColor: '#F6F8FB',
-  },
-
-  container: {
-    padding: 16,
-    paddingBottom: 44,
-    gap: 12,
-  },
-
-  hero: {
-    backgroundColor: '#1D2A6F',
-    borderRadius: 4,
-    padding: 18,
-    gap: 8,
-  },
-
-  eyebrow: {
-    color: '#F7E1A0',
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1,
-  },
-
-  heroTitle: {
-    color: '#FFFFFF',
-    fontSize: 22,
-    fontWeight: '700',
-  },
-
-  heroDescription: {
-    color: '#E2E8F0',
-    fontSize: 13,
-    lineHeight: 20,
-  },
-
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginTop: 4,
-  },
-
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#DCE3EC',
-    borderRadius: 4,
-    padding: 14,
-    gap: 8,
-  },
-
-  optionCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#DCE3EC',
-    borderRadius: 4,
-    padding: 14,
-    gap: 12,
-  },
-
-  selectedCard: {
-    borderColor: '#1D2A6F',
-    backgroundColor: '#EFF6FF',
-  },
-
-  optionNumber: {
-    width: 42,
-    height: 42,
-    flexShrink: 0,
-    borderRadius: 4,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  numberText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0F172A',
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 4,
-  },
-
-  optionContent: {
-    flex: 1,
-    minWidth: 0,
-    gap: 4,
-  },
-
-  cardTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-
-  description: {
-    fontSize: 13,
-    color: '#475569',
-    lineHeight: 19,
-  },
-
-  selectionText: {
-    fontSize: 20,
-    color: '#1D2A6F',
-  },
-
-  offlineCard: {
-    backgroundColor: '#FEF2F2',
-    borderWidth: 1,
-    borderColor: '#FECACA',
-    borderRadius: 4,
-    padding: 12,
-  },
-
-  errorText: {
-    fontSize: 13,
-    color: '#B91C1C',
-    lineHeight: 18,
-  },
-  templateBox: {
-  backgroundColor: '#F6F8FB',
-  borderWidth: 1,
-  borderColor: '#DCE3EC',
-  borderRadius: 4,
-  padding: 12,
-},
-
-templateText: {
-  fontSize: 12,
-  lineHeight: 19,
-  color: '#334155',
-},
-
-csvInput: {
-  minHeight: 140,
-  borderWidth: 1,
-  borderColor: '#CBD5E1',
-  borderRadius: 4,
-  padding: 12,
-  backgroundColor: '#F8FAFC',
-  color: '#0F172A',
-  fontSize: 13,
-},
-
-secondaryButton: {
-  minHeight: 44,
-  borderWidth: 1,
-  borderColor: '#1D2A6F',
-  borderRadius: 4,
-  padding: 12,
-  alignItems: 'center',
-  justifyContent: 'center',
-},
-
-secondaryButtonText: {
-  fontSize: 13,
-  fontWeight: '600',
-  color: '#1D2A6F',
-},
-
-primaryButton: {
-  minHeight: 44,
-  backgroundColor: '#1D2A6F',
-  borderRadius: 4,
-  padding: 12,
-  alignItems: 'center',
-  justifyContent: 'center',
-},
-
-primaryButtonText: {
-  fontSize: 14,
-  fontWeight: '700',
-  color: '#FFFFFF',
-},
-
-disabled: {
-  opacity: 0.5,
-},
-
-
-reviewHeader: {
-  flexDirection: 'row',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  flexWrap: 'wrap',
-  gap: 8,
-  paddingBottom: 10,
-  borderBottomWidth: 1,
-  borderBottomColor: '#DCE3EC',
-},
-
-reviewStatus: {
-  fontSize: 12,
-  fontWeight: '700',
-},
-
-reviewField: {
-  gap: 5,
-  paddingVertical: 4,
-},
-
-fieldLabel: {
-  fontSize: 12,
-  fontWeight: '600',
-  color: '#475569',
-},
-
-fieldValue: {
-  fontSize: 14,
-  color: '#0F172A',
-},
-
-reviewInput: {
-  minHeight: 44,
-  borderWidth: 1,
-  borderColor: '#CBD5E1',
-  borderRadius: 4,
-  backgroundColor: '#F8FAFC',
-  padding: 10,
-  fontSize: 13,
-  color: '#0F172A',
-},
-
-reviewActions: {
-  flexDirection: 'row',
-  gap: 8,
-  marginTop: 6,
-},
-
-reviewButton: {
-  flex: 1,
-  minWidth: 0,
-  minHeight: 44,
-  borderWidth: 1,
-  borderRadius: 4,
-  paddingVertical: 10,
-  paddingHorizontal: 6,
-  alignItems: 'center',
-  justifyContent: 'center',
-},
-
-acceptButton: {
-  borderColor: '#0F766E',
-  backgroundColor: '#F0FDFA',
-},
-
-acceptText: {
-  color: '#0F766E',
-  fontSize: 13,
-  fontWeight: '700',
-},
-
-denyButton: {
-  borderColor: '#B91C1C',
-  backgroundColor: '#FEF2F2',
-},
-
-denyText: {
-  color: '#B91C1C',
-  fontSize: 13,
-  fontWeight: '700',
-},
-
-editButton: {
-  borderColor: '#1D2A6F',
-  backgroundColor: '#EFF6FF',
-},
-
-editText: {
-  color: '#1D2A6F',
-  fontSize: 13,
-  fontWeight: '700',
-},
-
-});

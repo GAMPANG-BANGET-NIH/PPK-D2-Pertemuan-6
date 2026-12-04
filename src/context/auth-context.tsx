@@ -19,8 +19,15 @@ export function AuthProvider({ children }: PropsWithChildren) {
     let active = true;
     let stop: (() => void) | undefined;
     // No placeholder Firebase config: missing config leaves login visible with a setup notice.
-    void import('../services/auth').then((source) => {
-      if (active) stop = observeAuthSession(source, setState, setNotice);
+    void import('../services/auth').then(source => {
+      if (active) stop = observeAuthSession({ ...source, observeRegistration(uid, next, fail) {
+        // Existing profiles never load the registration transport or wait for a second read.
+        let open = true, detach: (() => void) | undefined;
+        void import('../services/registration').then(service => {
+          if (open) detach = service.observeRegistration(uid, next, fail);
+        }).catch(() => { if (open) fail('Status pendaftaran tidak dapat dimuat.'); });
+        return () => { open = false; detach?.(); };
+      } }, setState, setNotice);
     }).catch(() => {
       if (active) {
         setState({ user: null, loading: false });

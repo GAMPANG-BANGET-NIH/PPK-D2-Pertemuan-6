@@ -685,6 +685,20 @@ Branch: `feature/asprak-sesi-keterlambatan`. Kebutuhan PRD: SRS-10, SRS-11 (logi
 - Setiap listener di-`unsubscribe` saat unmount; tombol nonaktif saat proses; error via `getErrorMessage`; offline menolak aksi tulis.
 - Tes mandiri: buka → presensi praktikan → rekap berubah realtime → tutup sesi; tepat waktu vs terlambat (di/paska grace period); izin disetujui tampil "Izin" dan tidak dihitung terlambat; sesi ditutup tidak dibuka ulang; asprak menolak ditulis ke lab/distribusi (rules); lebar 360/390.
 
+## Tugas tambahan setelah audit demo
+
+### Andiny — Verifikasi akun dan input anggota Aslab
+
+- Di antrean verifikasi, tampilkan nama, email, dan peran yang diajukan. Saat menyetujui, Aslab boleh mempertahankan peran tersebut atau memilih peran akhir **Praktikan** / **Asprak**, termasuk menyetujui pengajuan Asprak sebagai Praktikan.
+- Tampilkan peran akhir saat konfirmasi. Jika peran akhir Praktikan, wajib pilih kelas yang valid; jika Asprak, tidak perlu kelas. Backend memeriksa kewenangan dan menolak pilihan Aslab atau nilai lain. Simpan peran akhir ke profil; jangan timpa peran yang diajukan. Penolakan tidak membuat profil.
+- Untuk penambahan satu anggota lab, gunakan email akun, bukan UID. Setelah akun ditemukan, tampilkan nama dan kelas untuk konfirmasi. Pertahankan pengecekan peran, cakupan lab, dan anggota ganda. Audit juga simpan konfigurasi lab yang masih memakai pembacaan seluruh koleksi.
+- Tambahkan notifikasi kepada Aslab yang berwenang ketika ada pendaftaran baru menunggu persetujuan. Uji notifikasi terpisah dari pembaruan daftar realtime.
+
+### Moses — Presensi GPS dan UI peta
+
+- Lanjutkan presensi GPS dan UI Peta Lab sesuai SRS-01, SRS-02, dan SRS-04. Pastikan peta membedakan penanda lokasi perangkat, penanda lab, dan radius presensi. Tampilkan nama lab, jarak jika lokasi tersedia, serta status apakah pengguna berada di dalam radius.
+- Uji di perangkat: izin lokasi ditolak, GPS tidak tersedia atau kurang akurat, posisi di dalam dan di luar radius, serta kondisi offline. Validasi presensi tetap dari backend; tampilan peta tidak boleh dianggap sebagai bukti presensi berhasil.
+
 ## Aturan kerja (mewarisi Sprint 2–3)
 
 - Edit **hanya file milik sendiri**. Jangan `npm install`/`expo install` (hanya Dewa). Agent DILARANG `git add/commit/push`; developer manual setelah memeriksa diff. Tidak force-push, tidak push ke branch teman, tidak push langsung ke `main`/`dev`.
