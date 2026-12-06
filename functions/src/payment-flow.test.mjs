@@ -46,6 +46,7 @@ function fixture() {
     }
     control.gets.push(url);
     if (control.failGet) throw Error('network unavailable');
+    if (control.failGetCode) return Response.json({}, { status: control.failGetCode });
     if (control.status === '404') return Response.json({ status_code: '404' }, { status: 404 });
     return Response.json({ order_id: url.split('/').at(-2), transaction_status: control.status, transaction_id: 'attempt',
       gross_amount: control.amount, payment_type: 'qris', status_code: '200', currency: 'IDR', ...control.times });
@@ -56,7 +57,7 @@ function fixture() {
     'firebase-functions/v2': { setGlobalOptions() {} }, 'firebase-functions/v2/https': { HttpsError, onCall: register, onRequest: register },
     'firebase-functions/v2/firestore': new Proxy({}, { get: () => register }),
     'firebase-functions/params': { defineSecret: name => ({ name, value: () => control.key }) },
-    './attendance': { recomputeFinesAggregate: async () => {} }, './helpers': { buildPushMessage: (type) => ({ type }) },
+    './attendance': { refreshLabFineDay: async () => {} }, './helpers': { buildPushMessage: (type) => ({ type }) },
     './notifications': { sendUserPush: async (_, uid, msg, key) => { control.pushes.push({ uid, type: msg.type, key }); } },
     './registration': {}, './midtrans': midtrans, 'node:crypto': require('node:crypto'),
   };
@@ -112,14 +113,15 @@ test('signed notification uses GET status, not return/body; duplicate and stale 
   assert.deepEqual(f.control.pushes.map(p => [p.uid, p.type]), [['student', 'payment.success']]);
 });
 
-test('checking status or reopening an expired checkout cannot finalize an order before webhook', async () => {
+test('local expiry never finalizes an order; only the verified provider answer does', async () => {
   const f = fixture();
   await f.pay();
   const id = f.fine().activeOrderId;
   const order = f.rows.get(`payments/${id}`);
+  f.control.status = 'pending';
   assert.deepEqual(await f.check(), { status: 'pending' });
   order.expiresAt = Timestamp.fromMillis(1);
-  for (const providerStatus of ['settlement', 'expire', '404']) {
+  for (const providerStatus of ['pending', '404']) {
     f.control.status = providerStatus;
     await assert.rejects(f.pay(), hasCode('failed-precondition'));
     assert.deepEqual(await f.check(), { status: 'pending' });
@@ -127,8 +129,59 @@ test('checking status or reopening an expired checkout cannot finalize an order 
     assert.equal(f.fine().activeOrderId, id);
   }
   assert.equal(f.control.posts.length, 1);
-  assert.equal(f.control.gets.length, 0);
   assert.deepEqual(f.control.pushes, []);
+  // A verified terminal answer is the only thing that finalizes an expired order.
+  f.control.status = 'expire';
+  assert.deepEqual(await f.check(), { status: 'failed' });
+  assert.equal(f.rows.get(`payments/${id}`).status, 'failed');
+  assert.equal(f.fine().activeOrderId, null);
+  assert.deepEqual(f.control.pushes.map(p => p.type), ['payment.failed']);
+});
+
+test('checkPaymentStatus recovers a lost webhook from GET status and notifies the owner exactly once', async () => {
+  const f = fixture(); await f.pay(); const id = f.fine().activeOrderId;
+  f.control.status = 'pending';
+  assert.deepEqual(await f.check(), { status: 'pending' });
+  assert.equal(f.control.gets.at(-1), `https://api.sandbox.midtrans.com/v2/${id}/status`);
+  // Local expiry never overrides a verified settlement.
+  f.rows.get(`payments/${id}`).expiresAt = Timestamp.fromMillis(1);
+  f.control.status = 'settlement';
+  assert.deepEqual(await f.check(), { status: 'paid' });
+  assert.equal(f.rows.get(`payments/${id}`).status, 'success');
+  // A webhook that arrives afterwards is a no-op: one transaction, one deliveryKey.
+  assert.equal(await f.notice(id), 200);
+  assert.deepEqual(await f.check(), { status: 'paid' });
+  assert.deepEqual(f.control.pushes.map(p => [p.uid, p.type, p.key]), [['student', 'payment.success', `payment_payment.success_${id}`]]);
+});
+
+test('a fine marked failed still settles once Midtrans verifies settlement', async () => {
+  const f = fixture(); await f.pay(); const id = f.fine().activeOrderId;
+  Object.assign(f.fine(), { status: 'failed' }); // Local attempt bookkeeping, provider later confirms payment.
+  f.control.status = 'settlement';
+  assert.deepEqual(await f.check(), { status: 'paid' });
+  assert.equal(f.rows.get(`payments/${id}`).status, 'success');
+  assert.equal(f.fine().activeOrderId, null);
+});
+
+test('offline or mismatched provider answers fall back to the stored status without failing the client', async () => {
+  const f = fixture(); await f.pay(); const id = f.fine().activeOrderId;
+  const stored = { status: 'pending' };
+  f.control.status = 'settlement';
+  f.control.failGet = true; assert.deepEqual(await f.check(), stored);
+  f.control.failGet = false; f.control.amount = '19999.00'; assert.deepEqual(await f.check(), stored);
+  f.control.amount = '20000.00';
+  for (const code of [500, 503]) {
+    f.control.failGetCode = code;
+    assert.deepEqual(await f.check(), stored);
+  }
+  f.control.failGetCode = 0;
+  assert.equal(f.rows.get(`payments/${id}`).status, 'pending');
+  assert.equal(f.fine().activeOrderId, id);
+  assert.deepEqual(f.control.pushes, []);
+  // Unconfigured secret means no network call at all.
+  const calls = f.control.gets.length; f.control.key = '';
+  assert.deepEqual(await f.check(), stored); assert.equal(f.control.gets.length, calls);
+  f.control.key = secret;
 });
 
 test('webhook alone settles the order and notifies only its owner once', async () => {

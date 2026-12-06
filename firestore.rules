@@ -155,7 +155,11 @@ service cloud.firestore {
 
     match /schedules/{scheduleId} {
       allow read: if canReadClass();
-      allow create, update, delete: if isAsprak();
+      // Write tetap milik Asprak, tetapi jadwal ber-labId hanya boleh untuk lab yang diampu.
+      allow create, update: if isAsprak()
+        && (!('labId' in request.resource.data) || isAsprakForLab(request.resource.data.labId));
+      allow delete: if isAsprak()
+        && (!('labId' in resource.data) || isAsprakForLab(resource.data.labId));
     }
 
     match /sessions/{sessionId} {

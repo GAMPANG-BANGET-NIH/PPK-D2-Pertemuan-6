@@ -10,7 +10,7 @@ import {
 } from 'firebase-functions/v2/firestore';
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 
-import { recomputeFinesAggregate, recordTrustedAttendance, refreshLabFineDay } from './attendance';
+import { recordTrustedAttendance, refreshLabFineDay } from './attendance';
 import {
   buildPushMessage,
   evaluateAttendanceLateness,
@@ -199,7 +199,6 @@ export const onAttendanceCreated = onDocumentCreated(
     });
 
     if (created) {
-      await recomputeFinesAggregate(db).catch(() => undefined);
       await sendTargetedUserPush(
         db,
         uid,
@@ -306,11 +305,11 @@ export const onPermissionUpdated = onDocumentUpdated('permissions/{permissionId}
 
   if (before.status !== 'disetujui' && after.status === 'disetujui' && sessionId && uid) {
     const fineRef = db.collection('fines').doc(`${sessionId}_${uid}`);
-    const canceled = await db.runTransaction(async (tx) => {
+    await db.runTransaction(async (tx) => {
       const fineSnap = await tx.get(fineRef);
-      if (!fineSnap.exists) return false;
+      if (!fineSnap.exists) return;
       const fineData = fineSnap.data();
-      if (fineData?.status !== 'pending' && fineData?.status !== 'failed') return false;
+      if (fineData?.status !== 'pending' && fineData?.status !== 'failed') return;
       tx.update(fineRef, {
         status: 'dibatalkan',
         canceledReason: 'Izin disetujui oleh Asprak',
@@ -318,11 +317,7 @@ export const onPermissionUpdated = onDocumentUpdated('permissions/{permissionId}
         paymentLock: null,
         updatedAt: FieldValue.serverTimestamp(),
       });
-      return true;
     });
-    if (canceled) {
-      await recomputeFinesAggregate(db).catch(() => undefined);
-    }
   }
 
   if (
@@ -503,11 +498,8 @@ async function reconcileWebhook(order: Order, key: string) {
       title: String(fine.sessionTitle || 'Sesi Praktikum') };
   });
   if (change.event) {
-    await Promise.all([
-      recomputeFinesAggregate(db).catch(() => undefined),
-      sendTargetedUserPush(db, order.uid, buildPushMessage(change.event, change.title, order.amount, order.orderId),
-        `payment_${change.event}_${order.orderId}`).catch(() => undefined),
-    ]);
+    await sendTargetedUserPush(db, order.uid, buildPushMessage(change.event, change.title, order.amount, order.orderId),
+      `payment_${change.event}_${order.orderId}`).catch(() => undefined);
   }
   return change.status;
 }
@@ -541,8 +533,12 @@ export const checkPaymentStatus = onCall(paymentOptions, async (request) => {
   const orderId = fine.activeOrderId;
   if (orderId == null) return { status: fine.status === 'failed' ? 'failed' : 'no-session' };
   if (!isOrderId(orderId) || !isAmount(fine.amount)) throw mismatch();
-  const order = { uid, fineId, orderId, amount: fine.amount };
+  const order: Order = { uid, fineId, orderId, amount: fine.amount };
   const payment = (await db.collection('payments').doc(orderId).get()).data();
   if (!matchesOrder(payment, order)) throw mismatch();
-  return { status: fine.status };
+  // Notifications can be lost, so ask Midtrans directly. Only its verified answer can settle the
+  // order (same transaction as the webhook, same deliveryKey). Offline gateway => stored status.
+  const key = midtransKey.value()?.trim() ?? '';
+  if (payable(fine.status) && isSandboxKey(key)) await reconcileWebhook(order, key).catch(() => undefined);
+  return { status: (await fineRef.get()).data()?.status ?? fine.status };
 });
