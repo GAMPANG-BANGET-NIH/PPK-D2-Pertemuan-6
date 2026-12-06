@@ -14,8 +14,8 @@ export function redirectFor(
   if (!role && registering) return path === '/status-pendaftaran' ? null : '/status-pendaftaran';
   if (!role) return path === '/login' || path === '/daftar' ? null : '/login';
   const allowedByRole: Record<Role, string[]> = {
-    asprak: ['/asisten', '/kelola', '/rekap', '/pindah-kelas', '/asisten-izin', '/laboratorium', '/asprak-sesi'],
-    aslab: ['/aslab', '/aslab-lab', '/aslab-bulk', '/aslab-dashboard', '/aslab-verifikasi'],
+    asprak: ['/asisten', '/kelola', '/rekap', '/asisten-izin', '/asprak-sesi', '/maps'],
+    aslab: ['/aslab', '/aslab-lab', '/aslab-bulk', '/aslab-dashboard', '/aslab-verifikasi', '/maps'],
     praktikan: ['/praktikan', '/izin', '/presensi-lokasi', '/maps', '/tagihan', '/riwayat-pembayaran'],
   };
   return allowedByRole[role].includes(path) ? null : homeForRole(role);

@@ -67,6 +67,9 @@ export type Laboratory = {
   active: boolean;
   createdAt: Date | null;
   updatedAt: Date | null;
+  mataKuliah?: string;
+  gracePeriodMinutes?: number | null;
+  lateFineAmount?: number | null;
 };
 
 export type PushTokenDoc = {

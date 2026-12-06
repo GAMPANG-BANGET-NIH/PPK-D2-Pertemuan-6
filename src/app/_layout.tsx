@@ -4,6 +4,7 @@ import { ActivityIndicator, useColorScheme, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
+import { InAppNotificationBanner } from '@/components/in-app-notification-banner';
 import { OfflineBanner } from '@/components/offline-banner';
 import { NotificationPermissionNotice } from '@/components/notification-permission-notice';
 import { AuthProvider, useAuth } from '@/context/auth-context';
@@ -40,7 +41,7 @@ const AppDarkTheme = {
 
 function AuthenticatedNavigator() {
   const { user, loading, registration } = useAuth();
-  const { permissionGranted, canAskAgain, requestPermission } = useNotifications(user);
+  const { permissionGranted, canAskAgain, requestPermission, lastNotification } = useNotifications(user);
 
   if (loading) {
     return <View style={{ flex: 1, justifyContent: 'center' }}><ActivityIndicator accessibilityLabel="Memuat akun" /></View>;
@@ -64,8 +65,6 @@ function AuthenticatedNavigator() {
           <Stack.Screen name="asisten-izin" options={{ title: 'Review izin' }} />
           <Stack.Screen name="kelola" />
           <Stack.Screen name="rekap" />
-          <Stack.Screen name="pindah-kelas" />
-          <Stack.Screen name="laboratorium" options={{ title: 'Laboratorium' }} />
           <Stack.Screen name="asprak-sesi" options={{ title: 'Kelola Sesi' }} />
         </Stack.Protected>
         <Stack.Protected guard={user?.role === 'aslab'}>
@@ -79,14 +78,15 @@ function AuthenticatedNavigator() {
           <Stack.Screen name="praktikan" options={{ title: 'Praktikan' }} />
           <Stack.Screen name="izin" />
           <Stack.Screen name="presensi-lokasi" options={{ title: 'Presensi Lokasi' }} />
-          <Stack.Screen name="maps" options={{ title: 'Peta Lab' }} />
           <Stack.Screen name="tagihan" options={{ title: 'Tagihan Denda' }} />
           <Stack.Screen name="riwayat-pembayaran" options={{ title: 'Riwayat Pembayaran' }} />
         </Stack.Protected>
-        <Stack.Protected guard={false}>
-          <Stack.Screen name="explore" />
+        <Stack.Protected guard={user?.role === 'praktikan' || user?.role === 'asprak' || user?.role === 'aslab'}>
+          <Stack.Screen name="maps" options={{ title: 'Peta Lab' }} />
         </Stack.Protected>
       </Stack>
+      {/* Overlay notifikasi in-app: dirender setelah Stack agar berada di atas semua layar. */}
+      {user && <InAppNotificationBanner notification={lastNotification} />}
     </>
   );
 }
