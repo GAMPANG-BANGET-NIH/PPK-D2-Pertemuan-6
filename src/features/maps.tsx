@@ -30,9 +30,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { RoleScreen } from '../components/role-screen';
 import { LabRadiusDiagram } from '../components/lab-radius-diagram';
-import { SurfaceCard } from '../components/presensi-ui';
+import { SurfaceCard, type StatusTone } from '../components/presensi-ui';
 import { useWatchLocation } from '../hooks/use-lokasi';
 import { useNetwork } from '../hooks/use-network';
+import { calculateHaversineDistanceMeters } from '../services/attendance-verification';
 import {
   subscribeLabActivity,
   subscribeLaboratories,
@@ -47,6 +48,7 @@ import {
   evaluateLabProximity,
   formatCoordinates,
   formatDistanceMeters,
+  isLabLocationConfigured,
   openAppLocationSettings,
 } from '../services/lokasi';
 import { subscribeMySessions } from '../services/presensi';
@@ -344,8 +346,10 @@ export default function MapsScreen({ user, initialLabId }: Props) {
   const activityError = activityCurrent ? activityState.error : null;
 
   /* ---- Perhitungan jarak ke lab terpilih ---- */
+  const selectedLabConfigured = isLabLocationConfigured(selectedLab);
+
   const selectedProximity = useMemo(() => {
-    if (!userLocation || !selectedLab) {
+    if (!userLocation || !selectedLab || !selectedLabConfigured) {
       return null;
     }
     return evaluateLabProximity(userLocation, selectedLab, {
@@ -353,12 +357,34 @@ export default function MapsScreen({ user, initialLabId }: Props) {
       maxAgeMs: MAX_LOCATION_AGE_MS,
       nowMs: userLocation.timestamp,
     });
-  }, [userLocation, selectedLab]);
+  }, [userLocation, selectedLab, selectedLabConfigured]);
+
+  const selectedStatusBadge = useMemo<{ label: string; tone: StatusTone }>(() => {
+    if (!selectedLab) {
+      return { label: 'Pilih lab', tone: 'neutral' };
+    }
+    if (!selectedLabConfigured) {
+      return { label: 'Radius belum diatur', tone: 'warning' };
+    }
+    if (!selectedLab.active) {
+      return { label: 'Lab nonaktif', tone: 'neutral' };
+    }
+    if (!selectedProximity) {
+      return { label: 'Menunggu lokasi', tone: 'neutral' };
+    }
+    if (selectedProximity.reason === 'accuracy_too_low') {
+      return { label: 'Akurasi GPS kurang', tone: 'warning' };
+    }
+    if (selectedProximity.withinRadius) {
+      return { label: 'Di dalam radius', tone: 'success' };
+    }
+    return { label: 'Di luar radius', tone: 'danger' };
+  }, [selectedLab, selectedLabConfigured, selectedProximity]);
 
   function handleSelectLab(labId: string) {
     setManualLabId(labId);
     const target = allLabs.find((lab) => lab.id === labId);
-    if (target) {
+    if (target && isLabLocationConfigured(target)) {
       setFocusTarget({
         latitude: target.latitude,
         longitude: target.longitude,
@@ -379,7 +405,7 @@ export default function MapsScreen({ user, initialLabId }: Props) {
   }
 
   function handleFocusSelectedLab() {
-    if (!selectedLab) {
+    if (!selectedLab || !selectedLabConfigured) {
       return;
     }
     setFocusTarget({
@@ -408,8 +434,24 @@ export default function MapsScreen({ user, initialLabId }: Props) {
     );
   }
 
+  const selectedLabSummarySubtitle = selectedLab
+    ? [
+        selectedLabConfigured
+          ? `Radius ${selectedLab.radiusMeters} m`
+          : 'Koordinat & radius belum diatur Aslab',
+        selectedProximity && Number.isFinite(selectedProximity.distanceMeters)
+          ? `Jarak ${formatDistanceMeters(selectedProximity.distanceMeters)}`
+          : selectedLabConfigured
+            ? 'Lokasi perangkat belum tersedia'
+            : null,
+        userLocation ? `Akurasi ±${Math.round(userLocation.accuracy)} m` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
+
   return (
-    <RoleScreen role="praktikan" title="Peta Lab" active="home" back scroll={false}>
+    <RoleScreen role={user.role} title="Peta Lab" active="home" back scroll={false}>
       <ScrollView contentContainerStyle={styles.container}>
         {!isOnline && (
           <View style={styles.warnCard} accessibilityRole="alert">
@@ -421,23 +463,127 @@ export default function MapsScreen({ user, initialLabId }: Props) {
           </View>
         )}
 
-        {!labsLoading && !labsError && <>
-          {Platform.OS === 'web'
-            ? selectedLab && <LabRadiusDiagram lab={selectedLab} position={userLocation} distance={selectedProximity?.distanceMeters} />
-            : <MapsCanvas
-              labs={visibleLabs}
-              selectedLabId={selectedLabId}
-              userLocation={userLocation}
-              onSelectLab={handleSelectLab}
-              focusTarget={focusTarget}
-            />}
-          {selectedLab && <SurfaceCard icon="pin" title={selectedLab.name} subtitle={`Radius ${selectedLab.radiusMeters} m · ${formatCoordinates(selectedLab.latitude, selectedLab.longitude)}`}
-            pillLabel={selectedLab.active ? 'Aktif' : 'Nonaktif'} pillTone={selectedLab.active ? 'success' : 'neutral'} />}
-          {activity && !activityError && <SurfaceCard title="Aktivitas lab" icon="calendar" subtitle={[
-            ...activity.berlangsung.map(s => `Berlangsung: ${s.title} · ${s.startTime}–${s.endTime}`),
-            activity.berikutnya && `Berikutnya: ${activity.berikutnya.title} · ${activity.berikutnya.date} ${activity.berikutnya.startTime}`,
-          ].filter(Boolean).join('\n') || 'Tidak ada sesi berlangsung atau berikutnya.'} />}
-        </>}
+        {/* Kanvas peta & ringkasan status radius lab terpilih */}
+        {labsLoading ? (
+          <View style={styles.infoCard}>
+            <ActivityIndicator color="#1E53A9" />
+            <Text style={styles.bodyText}>Memuat marker laboratorium dari Firestore...</Text>
+          </View>
+        ) : labsError ? (
+          <View style={styles.errorCard} accessibilityRole="alert">
+            <Text style={styles.errorTitle}>Gagal Memuat Laboratorium</Text>
+            <Text style={styles.errorText}>{labsError}</Text>
+            <Pressable
+              accessibilityRole="button"
+              style={styles.secondaryButton}
+              onPress={() => setLabsAttempt((n) => n + 1)}
+            >
+              <Text style={styles.secondaryButtonText}>Muat Ulang</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <>
+            {Platform.OS === 'web' ? (
+              <>
+                {selectedLab && selectedLabConfigured && (
+                  <LabRadiusDiagram
+                    lab={selectedLab}
+                    position={userLocation}
+                    distance={selectedProximity?.distanceMeters}
+                  />
+                )}
+                <MapsCanvas
+                  labs={visibleLabs}
+                  selectedLabId={selectedLabId}
+                  userLocation={userLocation}
+                  onSelectLab={handleSelectLab}
+                  focusTarget={focusTarget}
+                />
+              </>
+            ) : (
+              <MapsCanvas
+                labs={visibleLabs}
+                selectedLabId={selectedLabId}
+                userLocation={userLocation}
+                onSelectLab={handleSelectLab}
+                focusTarget={focusTarget}
+              />
+            )}
+
+            {selectedLab && (
+              <SurfaceCard
+                icon="pin"
+                title={selectedLab.name}
+                subtitle={selectedLabSummarySubtitle}
+                pillLabel={selectedStatusBadge.label}
+                pillTone={selectedStatusBadge.tone}
+              />
+            )}
+
+            {selectedLab && selectedProximity && (
+              <View
+                style={[
+                  styles.proximityPill,
+                  selectedProximity.eligible
+                    ? styles.proximityInside
+                    : selectedProximity.reason === 'accuracy_too_low'
+                      ? styles.proximityWarn
+                      : styles.proximityOutside,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.proximityText,
+                    {
+                      color: selectedProximity.eligible
+                        ? '#166534'
+                        : selectedProximity.reason === 'accuracy_too_low'
+                          ? '#92400E'
+                          : '#991B1B',
+                    },
+                  ]}
+                >
+                  {!selectedLab.active
+                    ? '■ Laboratorium sedang nonaktif'
+                    : selectedProximity.reason === 'accuracy_too_low'
+                      ? `⚠ Akurasi GPS terlalu rendah (±${Math.round(userLocation?.accuracy ?? 0)} m > ${MAX_ACCURACY_METERS} m). ${selectedProximity.withinRadius ? 'Jarak sementara di dalam radius' : `Jarak sementara di luar radius (+${formatDistanceMeters(selectedProximity.overflowMeters)})`}.`
+                      : selectedProximity.withinRadius
+                        ? `✓ Anda berada di dalam radius ${selectedLab.name} (${formatDistanceMeters(selectedProximity.distanceMeters)} / ${selectedLab.radiusMeters} m — umpan balik lokal).`
+                        : `✕ Anda berada di luar radius ${selectedLab.name} (+${formatDistanceMeters(selectedProximity.overflowMeters)} di luar batas ${selectedLab.radiusMeters} m).`}
+                </Text>
+              </View>
+            )}
+
+            {Platform.OS !== 'web' && (
+              <View style={styles.mapActionRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: !userLocation }}
+                  disabled={!userLocation}
+                  style={[styles.secondaryButton, !userLocation && styles.disabledButton]}
+                  onPress={handleFocusUser}
+                >
+                  <Text style={styles.secondaryButtonText}>Pusatkan ke Posisi Saya</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: !selectedLabConfigured }}
+                  disabled={!selectedLabConfigured}
+                  style={[styles.secondaryButton, !selectedLabConfigured && styles.disabledButton]}
+                  onPress={handleFocusSelectedLab}
+                >
+                  <Text style={styles.secondaryButtonText}>Pusatkan ke Lab</Text>
+                </Pressable>
+              </View>
+            )}
+
+            <Text style={styles.captionNote}>
+              Tampilan peta, lingkaran radius, dan jarak di layar hanya umpan balik lokal — bukan
+              bukti presensi berhasil. Validasi presensi tetap dilakukan oleh backend.
+            </Text>
+          </>
+        )}
+
         {/* Status pemantauan lokasi perangkat */}
         <View style={styles.statusStrip}>
           <View style={styles.statusLeft}>
@@ -512,62 +658,6 @@ export default function MapsScreen({ user, initialLabId }: Props) {
           })}
         </View>
 
-        {/* Kanvas peta */}
-        {labsLoading ? (
-          <View style={styles.infoCard}>
-            <ActivityIndicator color="#1E53A9" />
-            <Text style={styles.bodyText}>Memuat marker laboratorium dari Firestore...</Text>
-          </View>
-        ) : labsError ? (
-          <View style={styles.errorCard} accessibilityRole="alert">
-            <Text style={styles.errorTitle}>Gagal Memuat Laboratorium</Text>
-            <Text style={styles.errorText}>{labsError}</Text>
-            <Pressable
-              accessibilityRole="button"
-              style={styles.secondaryButton}
-              onPress={() => setLabsAttempt((n) => n + 1)}
-            >
-              <Text style={styles.secondaryButtonText}>Muat Ulang</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <>
-            {Platform.OS === 'web' && (<MapsCanvas
-              labs={visibleLabs}
-              selectedLabId={selectedLabId}
-              userLocation={userLocation}
-              onSelectLab={handleSelectLab}
-              focusTarget={focusTarget}
-            />)}
-
-            <View style={styles.mapActionRow}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ disabled: !userLocation }}
-                disabled={!userLocation}
-                style={[styles.secondaryButton, !userLocation && styles.disabledButton]}
-                onPress={handleFocusUser}
-              >
-                <Text style={styles.secondaryButtonText}>Pusatkan ke Posisi Saya</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ disabled: !selectedLab }}
-                disabled={!selectedLab}
-                style={[styles.secondaryButton, !selectedLab && styles.disabledButton]}
-                onPress={handleFocusSelectedLab}
-              >
-                <Text style={styles.secondaryButtonText}>Pusatkan ke Lab</Text>
-              </Pressable>
-            </View>
-
-            <Text style={styles.captionNote}>
-              Lingkaran radius pada peta hanya visualisasi area laboratorium, bukan mekanisme
-              otorisasi presensi.
-            </Text>
-          </>
-        )}
-
         {/* Daftar cepat marker lab (memudahkan pemilihan pada layar kecil 360px) */}
         {!labsLoading && !labsError && visibleLabs.length === 0 && (
           <View style={styles.infoCard}>
@@ -588,6 +678,16 @@ export default function MapsScreen({ user, initialLabId }: Props) {
             >
               {visibleLabs.map((lab) => {
                 const selected = lab.id === selectedLabId;
+                const configured = isLabLocationConfigured(lab);
+                const chipDistance =
+                  userLocation && configured
+                    ? calculateHaversineDistanceMeters(
+                        userLocation.latitude,
+                        userLocation.longitude,
+                        lab.latitude,
+                        lab.longitude,
+                      )
+                    : null;
                 return (
                   <Pressable
                     key={lab.id}
@@ -601,7 +701,9 @@ export default function MapsScreen({ user, initialLabId }: Props) {
                       {lab.name}
                     </Text>
                     <Text style={[styles.labChipSub, selected && styles.labChipSubSelected]}>
-                      Radius {lab.radiusMeters} m
+                      {configured
+                        ? `Radius ${lab.radiusMeters} m${chipDistance !== null ? ` · ${formatDistanceMeters(chipDistance)}` : ''}`
+                        : 'Radius belum diatur'}
                     </Text>
                   </Pressable>
                 );
@@ -635,50 +737,31 @@ export default function MapsScreen({ user, initialLabId }: Props) {
             <View style={styles.detailRow}>
               <Text style={styles.detailKey}>Koordinat</Text>
               <Text style={styles.detailVal}>
-                {formatCoordinates(selectedLab.latitude, selectedLab.longitude)}
+                {selectedLabConfigured
+                  ? formatCoordinates(selectedLab.latitude, selectedLab.longitude)
+                  : 'Belum diatur Aslab'}
               </Text>
             </View>
             <View style={styles.detailRow}>
               <Text style={styles.detailKey}>Radius Lab</Text>
-              <Text style={styles.detailVal}>{selectedLab.radiusMeters} meter</Text>
+              <Text style={styles.detailVal}>
+                {selectedLabConfigured ? `${selectedLab.radiusMeters} meter` : 'Belum diatur Aslab'}
+              </Text>
             </View>
             <View style={styles.detailRow}>
               <Text style={styles.detailKey}>Jarak Anda</Text>
               <Text style={styles.detailVal}>
-                {selectedProximity
-                  ? formatDistanceMeters(selectedProximity.distanceMeters)
-                  : 'Lokasi perangkat belum tersedia'}
+                {!selectedLabConfigured
+                  ? 'Koordinat lab belum diatur'
+                  : selectedProximity
+                    ? formatDistanceMeters(selectedProximity.distanceMeters)
+                    : 'Lokasi perangkat belum tersedia'}
               </Text>
             </View>
-
-            {selectedProximity && (
-              <View
-                style={[
-                  styles.proximityPill,
-                  selectedProximity.withinRadius && selectedLab.active
-                    ? styles.proximityInside
-                    : styles.proximityOutside,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.proximityText,
-                    {
-                      color:
-                        selectedProximity.withinRadius && selectedLab.active
-                          ? '#166534'
-                          : '#991B1B',
-                    },
-                  ]}
-                >
-                  {!selectedLab.active
-                    ? '■ Laboratorium sedang nonaktif'
-                    : selectedProximity.withinRadius
-                      ? '✓ Posisi Anda berada di dalam radius lab (umpan balik lokal)'
-                      : `✕ Posisi Anda di luar radius lab (+${formatDistanceMeters(selectedProximity.overflowMeters)})`}
-                </Text>
-              </View>
-            )}
+            <View style={styles.detailRow}>
+              <Text style={styles.detailKey}>Status Radius</Text>
+              <Text style={styles.detailVal}>{selectedStatusBadge.label}</Text>
+            </View>
 
             <View style={styles.divider} />
             <Text style={styles.sectionHeading}>Aktivitas Laboratorium (Realtime)</Text>
@@ -1014,6 +1097,10 @@ const styles = StyleSheet.create({
   proximityInside: {
     backgroundColor: '#F0FDF4',
     borderColor: '#86EFAC',
+  },
+  proximityWarn: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#FCD34D',
   },
   proximityOutside: {
     backgroundColor: '#FEF2F2',

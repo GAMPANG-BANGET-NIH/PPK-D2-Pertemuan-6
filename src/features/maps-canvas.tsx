@@ -1,17 +1,26 @@
 /**
- * Kanvas Maps Native (Android/iOS) — Sprint 3, SRS-04 (Moses).
+ * Kanvas Maps Native (Android/iOS) — Sprint 3 & 4, SRS-04 (Moses).
  *
- * Menampilkan `<MapView>`, `<Marker>` untuk setiap laboratorium & posisi
- * pengguna, serta `<Circle>` untuk visualisasi radius lab (visualisasi saja,
- * bukan mekanisme otorisasi presensi). Dilengkapi Error Boundary agar gagal
- * muat peta menampilkan pesan status yang jelas.
+ * Menampilkan `<MapView>` dengan pembeda visual yang tegas antara:
+ * 1. Penanda lokasi perangkat (titik bulat biru dengan ring putih),
+ * 2. Penanda laboratorium (lencana kotak oranye untuk lab terpilih, hijau
+ *    untuk lab aktif lainnya, abu-abu untuk lab nonaktif), dan
+ * 3. Lingkaran radius presensi (`<Circle>` — hanya visualisasi area, bukan
+ *    mekanisme otorisasi atau bukti presensi berhasil).
+ *
+ * Dilengkapi legenda ringkas dan Error Boundary agar gagal muat peta tetap
+ * menampilkan status yang jelas.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import MapView, { Circle, Marker, type Region } from 'react-native-maps';
 
 import type { Laboratorium } from '../services/laboratorium';
-import { isValidCoordinatePair, type LocationReading } from '../services/lokasi';
+import {
+  isLabLocationConfigured,
+  isValidCoordinatePair,
+  type LocationReading,
+} from '../services/lokasi';
 
 export type MapFocusTarget = {
   latitude: number;
@@ -33,6 +42,20 @@ const FALLBACK_REGION: Region = {
   latitudeDelta: 0.015,
   longitudeDelta: 0.015,
 };
+
+export const MAP_MARKER_PALETTE = {
+  deviceFill: '#2563EB',
+  deviceHalo: 'rgba(37, 99, 235, 0.22)',
+  selectedLabFill: '#EA580C',
+  selectedRadiusStroke: 'rgba(234, 88, 12, 0.92)',
+  selectedRadiusFill: 'rgba(234, 88, 12, 0.16)',
+  activeLabFill: '#15803D',
+  activeRadiusStroke: 'rgba(21, 128, 61, 0.78)',
+  activeRadiusFill: 'rgba(21, 128, 61, 0.12)',
+  inactiveLabFill: '#64748B',
+  inactiveRadiusStroke: 'rgba(100, 116, 139, 0.7)',
+  inactiveRadiusFill: 'rgba(100, 116, 139, 0.12)',
+} as const;
 
 type BoundaryState = { hasError: boolean };
 
@@ -75,13 +98,21 @@ export function MapsCanvas({
   const mapRef = useRef<MapView | null>(null);
   const [mapReady, setMapReady] = useState(false);
 
-  const validLabs = useMemo(
-    () => labs.filter((lab) => isValidCoordinatePair(lab.latitude, lab.longitude)),
+  const configuredLabs = useMemo(
+    () => labs.filter((lab) => isLabLocationConfigured(lab)),
     [labs],
+  );
+  const unconfiguredCount = labs.length - configuredLabs.length;
+  const hasOtherActiveLabs = useMemo(
+    () => configuredLabs.some((lab) => lab.id !== selectedLabId && lab.active),
+    [configuredLabs, selectedLabId],
+  );
+  const hasValidUserLocation = Boolean(
+    userLocation && isValidCoordinatePair(userLocation.latitude, userLocation.longitude),
   );
 
   const initialRegion = useMemo<Region>(() => {
-    const selected = validLabs.find((lab) => lab.id === selectedLabId);
+    const selected = configuredLabs.find((lab) => lab.id === selectedLabId);
     if (selected) {
       return {
         latitude: selected.latitude,
@@ -90,7 +121,7 @@ export function MapsCanvas({
         longitudeDelta: 0.005,
       };
     }
-    const firstActive = validLabs.find((lab) => lab.active) ?? validLabs[0];
+    const firstActive = configuredLabs.find((lab) => lab.active) ?? configuredLabs[0];
     if (firstActive) {
       return {
         latitude: firstActive.latitude,
@@ -108,7 +139,7 @@ export function MapsCanvas({
       };
     }
     return FALLBACK_REGION;
-  }, [validLabs, selectedLabId, userLocation]);
+  }, [configuredLabs, selectedLabId, userLocation]);
 
   useEffect(() => {
     if (!mapReady || !focusTarget || !mapRef.current) {
@@ -130,62 +161,82 @@ export function MapsCanvas({
 
   return (
     <MapErrorBoundary>
-      <View style={styles.mapFrame}>
-        <MapView
-          ref={mapRef}
-          style={styles.map}
-          initialRegion={initialRegion}
-          showsUserLocation={userLocation !== null}
-          showsMyLocationButton={false}
-          showsCompass
-          onMapReady={() => setMapReady(true)}
-        >
-          {userLocation &&
-            isValidCoordinatePair(userLocation.latitude, userLocation.longitude) && (
+      <View style={styles.wrapper}>
+        <View style={styles.mapFrame}>
+          <MapView
+            ref={mapRef}
+            style={styles.map}
+            initialRegion={initialRegion}
+            showsUserLocation={false}
+            showsMyLocationButton={false}
+            showsCompass
+            onMapReady={() => setMapReady(true)}
+          >
+            {hasValidUserLocation && userLocation && (
               <Marker
                 identifier="user-current-location"
                 coordinate={{
                   latitude: userLocation.latitude,
                   longitude: userLocation.longitude,
                 }}
-                title="Posisi Anda"
+                title="Lokasi Perangkat Anda"
                 description={`Akurasi GPS ±${Math.round(userLocation.accuracy)} m`}
-                pinColor="#2563EB"
-              />
+                anchor={{ x: 0.5, y: 0.5 }}
+                zIndex={3}
+                pinColor={MAP_MARKER_PALETTE.deviceFill}
+                tracksViewChanges={!mapReady}
+              >
+                <View style={styles.deviceMarkerHalo} accessible accessibilityLabel="Penanda lokasi perangkat Anda">
+                  <View style={styles.deviceMarkerCore} />
+                </View>
+              </Marker>
             )}
 
-          {validLabs.map((lab) => {
-            const isSelected = lab.id === selectedLabId;
-            const pinColor = isSelected
-              ? '#1D4ED8'
-              : lab.active
-                ? '#16A34A'
-                : '#64748B';
-            const strokeColor = !lab.active
-              ? 'rgba(100, 116, 139, 0.7)'
-              : isSelected
-                ? 'rgba(29, 78, 216, 0.95)'
-                : 'rgba(22, 163, 74, 0.75)';
-            const fillColor = !lab.active
-              ? 'rgba(100, 116, 139, 0.12)'
-              : isSelected
-                ? 'rgba(37, 99, 235, 0.22)'
-                : 'rgba(22, 163, 74, 0.12)';
+            {configuredLabs.map((lab) => {
+              const isSelected = lab.id === selectedLabId;
+              const markerBg = !lab.active
+                ? MAP_MARKER_PALETTE.inactiveLabFill
+                : isSelected
+                  ? MAP_MARKER_PALETTE.selectedLabFill
+                  : MAP_MARKER_PALETTE.activeLabFill;
+              const strokeColor = !lab.active
+                ? MAP_MARKER_PALETTE.inactiveRadiusStroke
+                : isSelected
+                  ? MAP_MARKER_PALETTE.selectedRadiusStroke
+                  : MAP_MARKER_PALETTE.activeRadiusStroke;
+              const fillColor = !lab.active
+                ? MAP_MARKER_PALETTE.inactiveRadiusFill
+                : isSelected
+                  ? MAP_MARKER_PALETTE.selectedRadiusFill
+                  : MAP_MARKER_PALETTE.activeRadiusFill;
 
-            return (
-              <React.Fragment key={lab.id}>
-                <Marker
-                  identifier={lab.id}
-                  coordinate={{
-                    latitude: lab.latitude,
-                    longitude: lab.longitude,
-                  }}
-                  title={lab.name}
-                  description={`${lab.active ? 'Aktif' : 'Nonaktif'} · Radius ${lab.radiusMeters} m`}
-                  pinColor={pinColor}
-                  onPress={() => onSelectLab(lab.id)}
-                />
-                {lab.radiusMeters > 0 && (
+              return (
+                <React.Fragment key={lab.id}>
+                  <Marker
+                    identifier={lab.id}
+                    coordinate={{
+                      latitude: lab.latitude,
+                      longitude: lab.longitude,
+                    }}
+                    title={lab.name}
+                    description={`${lab.active ? 'Aktif' : 'Nonaktif'} · Radius ${lab.radiusMeters} m`}
+                    pinColor={markerBg}
+                    zIndex={isSelected ? 2 : 1}
+                    tracksViewChanges={!mapReady}
+                    onPress={() => onSelectLab(lab.id)}
+                  >
+                    <View
+                      style={[
+                        styles.labMarkerBadge,
+                        { backgroundColor: markerBg },
+                        isSelected && styles.labMarkerSelected,
+                      ]}
+                      accessible
+                      accessibilityLabel={`Penanda laboratorium ${lab.name}`}
+                    >
+                      <Text style={styles.labMarkerText}>LAB</Text>
+                    </View>
+                  </Marker>
                   <Circle
                     center={{
                       latitude: lab.latitude,
@@ -196,17 +247,46 @@ export function MapsCanvas({
                     strokeColor={strokeColor}
                     fillColor={fillColor}
                   />
-                )}
-              </React.Fragment>
-            );
-          })}
-        </MapView>
+                </React.Fragment>
+              );
+            })}
+          </MapView>
 
-        {!mapReady && (
-          <View style={styles.loadingOverlay}>
-            <ActivityIndicator size="small" color="#2563EB" />
-            <Text style={styles.loadingText}>Memuat peta interaktif...</Text>
+          {!mapReady && (
+            <View style={styles.loadingOverlay}>
+              <ActivityIndicator size="small" color="#1E53A9" />
+              <Text style={styles.loadingText}>Memuat peta interaktif...</Text>
+            </View>
+          )}
+        </View>
+
+        {/* Legenda visual pembeda lokasi perangkat, penanda lab, dan radius */}
+        <View style={styles.legendBar} accessibilityLabel="Keterangan simbol peta">
+          <View style={styles.legendItem}>
+            <View style={styles.legendDeviceDot} />
+            <Text style={styles.legendText}>Lokasi perangkat</Text>
           </View>
+          <View style={styles.legendItem}>
+            <View style={[styles.legendLabSquare, { backgroundColor: MAP_MARKER_PALETTE.selectedLabFill }]} />
+            <Text style={styles.legendText}>Lab terpilih</Text>
+          </View>
+          {hasOtherActiveLabs && (
+            <View style={styles.legendItem}>
+              <View style={[styles.legendLabSquare, { backgroundColor: MAP_MARKER_PALETTE.activeLabFill }]} />
+              <Text style={styles.legendText}>Lab aktif lain</Text>
+            </View>
+          )}
+          <View style={styles.legendItem}>
+            <View style={styles.legendRadiusRing} />
+            <Text style={styles.legendText}>Radius presensi</Text>
+          </View>
+        </View>
+
+        {unconfiguredCount > 0 && (
+          <Text style={styles.unconfiguredNote}>
+            Info: {unconfiguredCount} laboratorium belum memiliki koordinat/radius dari Aslab sehingga
+            tidak ditampilkan di peta.
+          </Text>
         )}
       </View>
     </MapErrorBoundary>
@@ -214,6 +294,9 @@ export function MapsCanvas({
 }
 
 const styles = StyleSheet.create({
+  wrapper: {
+    gap: 8,
+  },
   mapFrame: {
     height: 300,
     borderRadius: 14,
@@ -226,6 +309,93 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
     height: '100%',
+  },
+  deviceMarkerHalo: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: MAP_MARKER_PALETTE.deviceHalo,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deviceMarkerCore: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: MAP_MARKER_PALETTE.deviceFill,
+    borderWidth: 2.5,
+    borderColor: '#FFFFFF',
+  },
+  labMarkerBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  labMarkerSelected: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderWidth: 2.5,
+  },
+  labMarkerText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+  },
+  legendBar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#DCE5F3',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  legendDeviceDot: {
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+    backgroundColor: MAP_MARKER_PALETTE.deviceFill,
+    borderWidth: 2,
+    borderColor: '#BFDBFE',
+  },
+  legendLabSquare: {
+    width: 11,
+    height: 11,
+    borderRadius: 3,
+  },
+  legendRadiusRing: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: MAP_MARKER_PALETTE.selectedLabFill,
+    backgroundColor: MAP_MARKER_PALETTE.selectedRadiusFill,
+  },
+  legendText: {
+    fontSize: 12,
+    color: '#334155',
+    fontWeight: '600',
+  },
+  unconfiguredNote: {
+    fontSize: 12,
+    color: '#92400E',
+    backgroundColor: '#FEF3C7',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    lineHeight: 17,
   },
   loadingOverlay: {
     position: 'absolute',

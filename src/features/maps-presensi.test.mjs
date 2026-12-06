@@ -1,0 +1,527 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
+
+const requireForUi = createRequire(import.meta.url);
+const React = requireForUi('react');
+const { renderToStaticMarkup } = requireForUi('react-dom/server');
+const native = requireForUi('react-native-web');
+
+function loadTsx(relativePath, mocks = {}) {
+  const fullUrl = new URL(relativePath, import.meta.url);
+  const code = ts.transpileModule(readFileSync(fullUrl, 'utf8'), {
+    fileName: relativePath,
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+      esModuleInterop: true,
+      jsx: ts.JsxEmit.ReactJSX,
+    },
+  }).outputText;
+
+  const baseMocks = {
+    react: React,
+    'react/jsx-runtime': requireForUi('react/jsx-runtime'),
+    'react-native': native,
+    'react-native-safe-area-context': {
+      SafeAreaView: native.View,
+      useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+    },
+    '../../assets/images/hero-statue.png': { uri: 'hero-statue.png' },
+    '../../../assets/images/hero-statue.png': { uri: 'hero-statue.png' },
+    '../../assets/images/semester-rider.png': { uri: 'semester-rider.png' },
+    'expo-router': {
+      Stack: { Screen: () => null },
+      usePathname: () => '/maps',
+      useFocusEffect: () => {},
+      router: { push: () => {}, back: () => {}, replace: () => {}, canGoBack: () => true },
+      useRouter: () => ({ push: () => {}, back: () => {}, replace: () => {}, canGoBack: () => true }),
+      useLocalSearchParams: () => ({}),
+    },
+    ...mocks,
+  };
+
+  const module = { exports: {} };
+  runInNewContext(code, {
+    module,
+    exports: module.exports,
+    setInterval: () => 0,
+    clearInterval: () => {},
+    require: (id) => {
+      if (!(id in baseMocks)) {
+        throw new Error(`Unexpected import in ${relativePath}: ${id}`);
+      }
+      return baseMocks[id];
+    },
+  });
+  return module.exports;
+}
+
+const uiMod = loadTsx('../components/presensi-ui.tsx');
+const roleScreenMod = loadTsx('../components/role-screen.tsx', { './presensi-ui': uiMod });
+const labDiagramMod = loadTsx('../components/lab-radius-diagram.tsx', { './presensi-ui': uiMod });
+const errorsMod = loadTsx('../utils/errors.ts');
+const attendanceVerifMod = loadTsx('../services/attendance-verification.ts', {
+  'firebase/functions': { httpsCallable: () => async () => ({ data: { success: true } }) },
+  '../lib/firebase': { functions: {} },
+  '../utils/errors': errorsMod,
+});
+const lokasiMod = loadTsx('../services/lokasi.ts', {
+  'expo-location': { Accuracy: { High: 4 } },
+  'react-native': { Platform: { OS: 'android' }, Linking: { openSettings: async () => {} } },
+  './attendance-verification': attendanceVerifMod,
+});
+const mapsCanvasWebMod = loadTsx('./maps-canvas.web.tsx', {
+  '../services/attendance-verification': attendanceVerifMod,
+  '../services/lokasi': lokasiMod,
+});
+
+const praktikanUser = {
+  uid: 'u-andi',
+  name: 'Andi',
+  email: 'andi@praktikum.test',
+  role: 'praktikan',
+  classId: 'SI-5B',
+};
+
+const labA = {
+  id: 'lab-a',
+  name: 'Lab Basis Data',
+  latitude: -6.2,
+  longitude: 106.816666,
+  radiusMeters: 50,
+  active: true,
+  createdAt: null,
+  updatedAt: null,
+};
+
+const labB = {
+  id: 'lab-b',
+  name: 'Lab Jaringan',
+  latitude: -6.202,
+  longitude: 106.818,
+  radiusMeters: 60,
+  active: true,
+  createdAt: null,
+  updatedAt: null,
+};
+
+const unconfiguredLab = {
+  id: 'lab-unconf',
+  name: 'Lab Baru Bulk',
+  latitude: 0,
+  longitude: 0,
+  radiusMeters: 0,
+  active: true,
+  createdAt: null,
+  updatedAt: null,
+};
+
+const insideReading = {
+  latitude: -6.20005,
+  longitude: 106.816666,
+  accuracy: 12,
+  timestamp: Date.now(),
+};
+
+const outsideReading = {
+  latitude: -6.2015,
+  longitude: 106.816666,
+  accuracy: 15,
+  timestamp: Date.now(),
+};
+
+const lowAccuracyReading = {
+  latitude: -6.20005,
+  longitude: 106.816666,
+  accuracy: 650,
+  timestamp: Date.now(),
+};
+
+test('Native MapsCanvas distinguishes device marker, lab markers, and radius circle, and skips unconfigured labs', () => {
+  const captured = { mapProps: null, markers: [], circles: [] };
+  const reactNativeMapsMock = {
+    __esModule: true,
+    default: (props) => {
+      captured.mapProps = props;
+      return React.createElement(native.View, { testID: 'mock-map' }, props.children);
+    },
+    Marker: (props) => {
+      captured.markers.push(props);
+      return React.createElement(native.View, { testID: `marker-${props.identifier}` }, props.children);
+    },
+    Circle: (props) => {
+      captured.circles.push(props);
+      return React.createElement(native.View, { testID: 'mock-circle' });
+    },
+  };
+
+  const { MapsCanvas, MAP_MARKER_PALETTE } = loadTsx('./maps-canvas.tsx', {
+    'react-native-maps': reactNativeMapsMock,
+    '../services/lokasi': lokasiMod,
+  });
+
+  const html = renderToStaticMarkup(
+    React.createElement(MapsCanvas, {
+      labs: [labA, labB, unconfiguredLab],
+      selectedLabId: labA.id,
+      userLocation: insideReading,
+      onSelectLab: () => {},
+      focusTarget: null,
+    }),
+  );
+
+  assert.equal(captured.mapProps.showsUserLocation, false);
+  const deviceMarker = captured.markers.find((m) => m.identifier === 'user-current-location');
+  const selectedLabMarker = captured.markers.find((m) => m.identifier === labA.id);
+  const otherLabMarker = captured.markers.find((m) => m.identifier === labB.id);
+  const skippedMarker = captured.markers.find((m) => m.identifier === unconfiguredLab.id);
+
+  assert.ok(deviceMarker);
+  assert.ok(selectedLabMarker);
+  assert.ok(otherLabMarker);
+  assert.equal(skippedMarker, undefined);
+  assert.notEqual(deviceMarker.pinColor, selectedLabMarker.pinColor);
+  assert.equal(deviceMarker.pinColor, MAP_MARKER_PALETTE.deviceFill);
+  assert.equal(selectedLabMarker.pinColor, MAP_MARKER_PALETTE.selectedLabFill);
+  assert.equal(otherLabMarker.pinColor, MAP_MARKER_PALETTE.activeLabFill);
+  assert.equal(captured.circles.length, 2);
+  assert.equal(captured.circles[0].radius, 50);
+  assert.match(html, /Lokasi perangkat/);
+  assert.match(html, /Lab terpilih/);
+  assert.match(html, /Lab aktif lain/);
+  assert.match(html, /Radius presensi/);
+  assert.match(html, /1 laboratorium belum memiliki koordinat\/radius/);
+});
+
+test('Web MapsCanvas renders legend, device coordinates, lab distance, and in/out radius status', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(mapsCanvasWebMod.MapsCanvas, {
+      labs: [labA, labB, unconfiguredLab],
+      selectedLabId: labA.id,
+      userLocation: insideReading,
+      onSelectLab: () => {},
+      focusTarget: null,
+    }),
+  );
+
+  assert.match(html, /Lokasi perangkat/);
+  assert.match(html, /Lab terpilih/);
+  assert.match(html, /Radius presensi/);
+  assert.match(html, /Lab Basis Data/);
+  assert.match(html, /Di dalam radius/);
+  assert.match(html, /Di luar radius/);
+  assert.match(html, /Radius belum diatur/);
+});
+
+function renderMapsScreen({
+  labs = [labA],
+  locationState = {},
+  isOnline = true,
+  initialLabId = labA.id,
+  platform = 'android',
+} = {}) {
+  // Use a lightweight stateful wrapper to exercise effects synchronously
+  let stateIndex = 0;
+  const states = [];
+  const effects = [];
+  const reactHarness = {
+    ...React,
+    useState: (initial) => {
+      const idx = stateIndex++;
+      if (!(idx in states)) {
+        states[idx] = typeof initial === 'function' ? initial() : initial;
+      }
+      return [
+        states[idx],
+        (next) => {
+          states[idx] = typeof next === 'function' ? next(states[idx]) : next;
+        },
+      ];
+    },
+    useMemo: (fn) => fn(),
+    useRef: (initial) => ({ current: initial }),
+    useEffect: (fn) => {
+      effects.push(fn);
+    },
+  };
+
+  const platformNative = {
+    ...native,
+    Platform: { ...native.Platform, OS: platform },
+  };
+
+  const { default: MapsScreen } = loadTsx('./maps.tsx', {
+    react: reactHarness,
+    'react-native': platformNative,
+    '../components/role-screen': roleScreenMod,
+    '../components/lab-radius-diagram': labDiagramMod,
+    '../components/presensi-ui': uiMod,
+    '../hooks/use-lokasi': {
+      useWatchLocation: () => ({
+        reading: insideReading,
+        loading: false,
+        watching: true,
+        error: null,
+        errorCode: null,
+        lastUpdatedAt: new Date('2026-12-04T09:00:00Z'),
+        retry: () => {},
+        ...locationState,
+      }),
+    },
+    '../hooks/use-network': { useNetwork: () => ({ isOnline }) },
+    '../services/attendance-verification': attendanceVerifMod,
+    '../services/laboratorium': {
+      subscribeLaboratories: (cb) => {
+        cb(labs);
+        return () => {};
+      },
+      subscribeLabActivity: (_labId, cb) => {
+        cb({ labId: initialLabId, berlangsung: [], berikutnya: null });
+        return () => {};
+      },
+      todayInLabTimezone: () => '2026-12-04',
+    },
+    '../services/lokasi': lokasiMod,
+    '../services/presensi': { subscribeMySessions: () => () => {} },
+    '../utils/errors': errorsMod,
+    './maps-canvas': {
+      MapsCanvas: (props) =>
+        React.createElement(
+          native.View,
+          { testID: 'maps-canvas-stub' },
+          React.createElement(native.Text, null, `Canvas labs:${props.labs.length}`),
+        ),
+    },
+  });
+
+  // Pass 1: mount & run subscription effects; Pass 2: render populated UI
+  stateIndex = 0;
+  effects.length = 0;
+  MapsScreen({ user: praktikanUser, initialLabId });
+  for (const fx of effects.splice(0)) fx();
+  stateIndex = 0;
+  const el = MapsScreen({ user: praktikanUser, initialLabId });
+  return renderToStaticMarkup(el);
+}
+
+test('MapsScreen shows lab name, distance, inside/outside radius status, and backend validation disclaimer', () => {
+  const insideHtml = renderMapsScreen({ labs: [labA], locationState: { reading: insideReading } });
+  assert.match(insideHtml, /Lab Basis Data/);
+  assert.match(insideHtml, /Jarak 6 m/);
+  assert.match(insideHtml, /Di dalam radius/);
+  assert.match(insideHtml, /bukan bukti presensi berhasil/);
+  assert.match(insideHtml, /Validasi presensi tetap dilakukan oleh backend/);
+
+  const outsideHtml = renderMapsScreen({ labs: [labA], locationState: { reading: outsideReading } });
+  assert.match(outsideHtml, /Lab Basis Data/);
+  assert.match(outsideHtml, /Di luar radius/);
+  assert.match(outsideHtml, /Jarak 167 m/);
+
+  const deniedHtml = renderMapsScreen({
+    labs: [labA],
+    locationState: {
+      reading: null,
+      watching: false,
+      error: 'Izin lokasi ditolak permanen.',
+      errorCode: 'permission_blocked',
+    },
+  });
+  assert.match(deniedHtml, /Menunggu lokasi/);
+  assert.match(deniedHtml, /Lokasi Perangkat Tidak Tersedia/);
+  assert.match(deniedHtml, /Buka Pengaturan/);
+
+  const unconfHtml = renderMapsScreen({
+    labs: [unconfiguredLab],
+    initialLabId: unconfiguredLab.id,
+    locationState: { reading: insideReading },
+  });
+  assert.match(unconfHtml, /Lab Baru Bulk/);
+  assert.match(unconfHtml, /Radius belum diatur/);
+  assert.match(unconfHtml, /Belum diatur Aslab/);
+
+  const offlineHtml = renderMapsScreen({ labs: [labA], isOnline: false });
+  assert.match(offlineHtml, /Mode Offline/);
+});
+
+function renderPresensiLokasiScreen({
+  session = {
+    id: 's2',
+    classId: 'SI-5B',
+    scheduleId: 'sch2',
+    title: 'Basis Data',
+    date: '2026-12-04',
+    startTime: '10:00',
+    endTime: '11:40',
+    status: 'dibuka',
+    labId: labA.id,
+    openedAt: null,
+    closedAt: null,
+  },
+  lab = labA,
+  attendance = null,
+  locationState = {},
+  isOnline = true,
+} = {}) {
+  let stateIndex = 0;
+  const states = [];
+  const effects = [];
+  const reactHarness = {
+    ...React,
+    useState: (initial) => {
+      const idx = stateIndex++;
+      if (!(idx in states)) {
+        states[idx] = typeof initial === 'function' ? initial() : initial;
+      }
+      return [
+        states[idx],
+        (next) => {
+          states[idx] = typeof next === 'function' ? next(states[idx]) : next;
+        },
+      ];
+    },
+    useMemo: (fn) => fn(),
+    useRef: (initial) => ({ current: initial }),
+    useEffect: (fn) => {
+      effects.push(fn);
+    },
+  };
+
+  const { default: PresensiLokasiScreen } = loadTsx('./presensi-lokasi.tsx', {
+    react: reactHarness,
+    'react-native': { ...native, Platform: { ...native.Platform, OS: 'android' } },
+    '../components/user-header': { UserHeader: () => null },
+    '../components/role-screen': roleScreenMod,
+    '../components/lab-radius-diagram': labDiagramMod,
+    '../components/presensi-ui': uiMod,
+    './maps-canvas': {
+      MapsCanvas: (props) =>
+        React.createElement(
+          native.View,
+          { testID: 'presensi-map-stub' },
+          React.createElement(native.Text, null, `PresensiMap labs:${props.labs.length}`),
+        ),
+    },
+    '../hooks/use-lokasi': {
+      useCurrentLocation: () => ({
+        reading: insideReading,
+        loading: false,
+        error: null,
+        errorCode: null,
+        lastUpdatedAt: new Date('2026-12-04T09:00:00Z'),
+        refresh: async () => insideReading,
+        ...locationState,
+      }),
+    },
+    '../hooks/use-network': { useNetwork: () => ({ isOnline }) },
+    '../services/lokasi': lokasiMod,
+    '../services/presensi': {
+      mapAttendanceError: (e) => (e instanceof Error ? e.message : String(e)),
+      markAttendanceWithLocation: async () => ({
+        success: true,
+        distanceMeters: 6,
+        message: 'ok',
+        onTime: true,
+        lateMinutes: 0,
+      }),
+      subscribeLaboratoryById: (_id, cb) => {
+        cb(lab);
+        return () => {};
+      },
+      subscribeMySessionAttendance: (_sid, _uid, cb) => {
+        cb(attendance);
+        return () => {};
+      },
+      subscribeMySessions: (_cid, cb) => {
+        cb(session ? [session] : []);
+        return () => {};
+      },
+      subscribeSessionById: (_id, cb) => {
+        cb(session);
+        return () => {};
+      },
+    },
+  });
+
+  // Pass 1: mount session + attendance listeners -> Pass 2: mount lab listener -> Pass 3: render
+  for (let pass = 0; pass < 2; pass++) {
+    stateIndex = 0;
+    effects.length = 0;
+    PresensiLokasiScreen({ user: praktikanUser, initialSessionId: session.id });
+    for (const fx of effects.splice(0)) fx();
+  }
+  stateIndex = 0;
+  return renderToStaticMarkup(
+    PresensiLokasiScreen({ user: praktikanUser, initialSessionId: session.id }),
+  );
+}
+
+test('PresensiLokasiScreen handles inside/outside radius, low accuracy, denied GPS, offline, unconfigured lab, and late attendance', () => {
+  const insideHtml = renderPresensiLokasiScreen({ locationState: { reading: insideReading } });
+  assert.match(insideHtml, /Lab Basis Data/);
+  assert.match(insideHtml, /Di dalam radius/);
+  assert.match(insideHtml, /Jarak 6 m/);
+  assert.match(insideHtml, /Konfirmasi presensi/);
+  assert.match(insideHtml, /bukan bukti presensi berhasil/);
+
+  const outsideHtml = renderPresensiLokasiScreen({ locationState: { reading: outsideReading } });
+  assert.match(outsideHtml, /Di luar radius/);
+  assert.match(outsideHtml, /aria-disabled="true"/);
+
+  const lowAccHtml = renderPresensiLokasiScreen({ locationState: { reading: lowAccuracyReading } });
+  assert.match(lowAccHtml, /Akurasi GPS kurang/);
+  assert.match(lowAccHtml, /Akurasi GPS Terlalu Rendah/);
+
+  const deniedHtml = renderPresensiLokasiScreen({
+    locationState: {
+      reading: null,
+      error: 'Izin lokasi ditolak.',
+      errorCode: 'permission_blocked',
+    },
+  });
+  assert.match(deniedHtml, /Lokasi Belum Tersedia/);
+  assert.match(deniedHtml, /Coba Ambil Lokasi Lagi/);
+  assert.match(deniedHtml, /Buka Pengaturan/);
+
+  const offlineHtml = renderPresensiLokasiScreen({ isOnline: false });
+  assert.match(offlineHtml, /Perangkat Sedang Offline/);
+  assert.match(offlineHtml, /tidak akan dinyatakan berhasil sebelum server mengonfirmasi/);
+
+  const unconfHtml = renderPresensiLokasiScreen({
+    lab: unconfiguredLab,
+    session: {
+      id: 's2',
+      classId: 'SI-5B',
+      scheduleId: 'sch2',
+      title: 'Basis Data',
+      date: '2026-12-04',
+      startTime: '10:00',
+      endTime: '11:40',
+      status: 'dibuka',
+      labId: unconfiguredLab.id,
+      openedAt: null,
+      closedAt: null,
+    },
+  });
+  assert.match(unconfHtml, /Radius belum diatur/);
+  assert.match(unconfHtml, /belum dilengkapi oleh Aslab/);
+  assert.doesNotMatch(unconfHtml, /PresensiMap labs:/);
+
+  const lateHtml = renderPresensiLokasiScreen({
+    attendance: {
+      uid: 'u-andi',
+      name: 'Andi',
+      classId: 'SI-5B',
+      attendedAt: new Date('2026-12-04T03:20:00Z'),
+      verificationMethod: 'geolocation',
+      distanceMeters: 14,
+      onTime: false,
+      lateMinutes: 7,
+    },
+  });
+  assert.match(lateHtml, /Terlambat 7 menit/);
+  assert.match(lateHtml, /Lihat Tagihan Denda/);
+});

@@ -48,6 +48,8 @@ export type AttendanceLocationResult = {
   success: boolean;
   distanceMeters: number;
   message: string;
+  onTime?: boolean;
+  lateMinutes?: number;
 };
 
 export type MarkAttendanceLocationOptions = {
@@ -126,6 +128,11 @@ function mapAttendance(data: DocumentData): Attendance {
       ? data.distanceMeters
       : undefined;
   const validatedAt = toDate(data.validatedAt);
+  const onTime = typeof data.onTime === 'boolean' ? data.onTime : undefined;
+  const lateMinutes =
+    typeof data.lateMinutes === 'number' && Number.isFinite(data.lateMinutes) && data.lateMinutes >= 0
+      ? Math.round(data.lateMinutes)
+      : undefined;
 
   return {
     uid: typeof data.uid === 'string' ? data.uid : '',
@@ -135,6 +142,8 @@ function mapAttendance(data: DocumentData): Attendance {
     ...(method ? { verificationMethod: method } : {}),
     ...(distanceMeters !== undefined ? { distanceMeters } : {}),
     ...(validatedAt !== null ? { validatedAt } : {}),
+    ...(onTime !== undefined ? { onTime } : {}),
+    ...(lateMinutes !== undefined ? { lateMinutes } : {}),
   };
 }
 

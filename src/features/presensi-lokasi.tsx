@@ -32,7 +32,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { UserHeader } from '../components/user-header';
 import { RoleScreen } from '../components/role-screen';
 import { LabRadiusDiagram } from '../components/lab-radius-diagram';
-import { SurfaceCard } from '../components/presensi-ui';
+import { SurfaceCard, type StatusTone } from '../components/presensi-ui';
 import { MapsCanvas } from './maps-canvas';
 import { useCurrentLocation } from '../hooks/use-lokasi';
 import { useNetwork } from '../hooks/use-network';
@@ -42,6 +42,7 @@ import {
   evaluateLabProximity,
   formatCoordinates,
   formatDistanceMeters,
+  isLabLocationConfigured,
   openAppLocationSettings,
   type LocationErrorCode,
 } from '../services/lokasi';
@@ -284,8 +285,10 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
     };
   }, [reading]);
 
+  const labLocationConfigured = isLabLocationConfigured(lab);
+
   const proximity = useMemo(() => {
-    if (!reading || !lab) {
+    if (!reading || !lab || !labLocationConfigured) {
       return null;
     }
     return evaluateLabProximity(reading, lab, {
@@ -293,7 +296,35 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
       maxAgeMs: MAX_LOCATION_AGE_MS,
       nowMs,
     });
-  }, [reading, lab, nowMs]);
+  }, [reading, lab, labLocationConfigured, nowMs]);
+
+  const proximityPill = useMemo<{ label: string; tone: StatusTone }>(() => {
+    if (!lab) {
+      return { label: 'Lab tidak ditemukan', tone: 'neutral' };
+    }
+    if (!labLocationConfigured) {
+      return { label: 'Radius belum diatur', tone: 'warning' };
+    }
+    if (!lab.active) {
+      return { label: 'Lab nonaktif', tone: 'neutral' };
+    }
+    if (!proximity) {
+      return { label: 'Menunggu lokasi', tone: 'neutral' };
+    }
+    if (proximity.eligible) {
+      return { label: 'Di dalam radius', tone: 'success' };
+    }
+    if (proximity.reason === 'outside_radius') {
+      return { label: 'Di luar radius', tone: 'danger' };
+    }
+    if (proximity.reason === 'accuracy_too_low') {
+      return { label: 'Akurasi GPS kurang', tone: 'warning' };
+    }
+    if (proximity.reason === 'stale_location') {
+      return { label: 'Lokasi kedaluwarsa', tone: 'warning' };
+    }
+    return { label: 'Menunggu lokasi valid', tone: 'warning' };
+  }, [lab, labLocationConfigured, proximity]);
 
   /* ---- Aksi kirim presensi terverifikasi (cegah klik ganda dengan ref + state) ---- */
   const submittingRef = useRef(false);
@@ -325,6 +356,9 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
     if (labLoading) return 'Memuat konfigurasi laboratorium...';
     if (!lab) return 'Data laboratorium tidak ditemukan di sistem.';
     if (!lab.active) return 'Laboratorium sedang nonaktif.';
+    if (!labLocationConfigured) {
+      return 'Konfigurasi koordinat atau radius laboratorium belum dilengkapi oleh Aslab.';
+    }
     if (!isOnline) {
       return 'Perangkat sedang offline. Presensi membutuhkan koneksi internet untuk verifikasi server.';
     }
@@ -341,6 +375,7 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
     sessionOpen,
     labLoading,
     lab,
+    labLocationConfigured,
     isOnline,
     locLoading,
     reading,
@@ -401,6 +436,10 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
     }
     if (!lab || !lab.active) {
       setSubmitError('Laboratorium sesi tidak tersedia atau sedang nonaktif.');
+      return;
+    }
+    if (!labLocationConfigured) {
+      setSubmitError('Konfigurasi koordinat atau radius laboratorium belum dilengkapi oleh Aslab.');
       return;
     }
     if (!reading) {
@@ -611,15 +650,90 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
 
         {session && (
           <>
-            {lab && <>
-              {Platform.OS === 'web' ? <LabRadiusDiagram lab={lab} position={reading} distance={proximity?.distanceMeters} /> :
-                <MapsCanvas key={lab.id} labs={[lab]} selectedLabId={lab.id} userLocation={reading}
-                  focusTarget={null} onSelectLab={() => router.push({ pathname: '/maps', params: { labId: lab.id } })} />}
-              <SurfaceCard icon="pin" title={lab.name}
-                subtitle={[`Radius ${lab.radiusMeters} m`, proximity && Number.isFinite(proximity.distanceMeters) && `Jarak ${formatDistanceMeters(proximity.distanceMeters)}`, reading && `akurasi ${Math.round(reading.accuracy)} m`].filter(Boolean).join(' · ')}
-                pillLabel={proximity?.eligible ? 'Dalam radius' : !lab.active ? 'Lab nonaktif' : proximity?.reason === 'outside_radius' ? 'Di luar radius' : 'Menunggu lokasi valid'}
-                pillTone={proximity?.eligible ? 'success' : 'warning'} />
-            </>}
+            {lab && (
+              <>
+                {labLocationConfigured ? (
+                  Platform.OS === 'web' ? (
+                    <LabRadiusDiagram
+                      lab={lab}
+                      position={reading}
+                      distance={proximity?.distanceMeters}
+                    />
+                  ) : (
+                    <MapsCanvas
+                      key={lab.id}
+                      labs={[lab]}
+                      selectedLabId={lab.id}
+                      userLocation={reading}
+                      focusTarget={null}
+                      onSelectLab={() =>
+                        router.push({ pathname: '/maps', params: { labId: lab.id } })
+                      }
+                    />
+                  )
+                ) : (
+                  <View style={styles.inlineWarningBox}>
+                    <Text style={styles.inlineWarning}>
+                      ⚠ Koordinat atau radius {lab.name} belum diatur oleh Aslab sehingga peta
+                      radius belum dapat ditampilkan.
+                    </Text>
+                  </View>
+                )}
+
+                <SurfaceCard
+                  icon="pin"
+                  title={lab.name}
+                  subtitle={[
+                    labLocationConfigured
+                      ? `Radius ${lab.radiusMeters} m`
+                      : 'Koordinat & radius belum diatur Aslab',
+                    proximity && Number.isFinite(proximity.distanceMeters)
+                      ? `Jarak ${formatDistanceMeters(proximity.distanceMeters)}`
+                      : labLocationConfigured
+                        ? 'Lokasi perangkat belum tersedia'
+                        : null,
+                    reading ? `Akurasi ±${Math.round(reading.accuracy)} m` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  pillLabel={proximityPill.label}
+                  pillTone={proximityPill.tone}
+                />
+              </>
+            )}
+
+            {/* Peringatan cepat jika izin lokasi ditolak / GPS mati / timeout */}
+            {locError && (
+              <View style={styles.errorCard} accessibilityRole="alert">
+                <Text style={styles.errorTitle}>⚠ Lokasi Belum Tersedia</Text>
+                <Text style={styles.errorText}>{locError}</Text>
+                <Text style={styles.guidanceText}>{locationGuidance(locErrorCode)}</Text>
+                {settingsNotice && <Text style={styles.inlineWarning}>{settingsNotice}</Text>}
+                <View style={styles.buttonRow}>
+                  <Pressable
+                    accessibilityRole="button"
+                    style={styles.secondaryButton}
+                    onPress={() => {
+                      void handleRefreshLocation();
+                    }}
+                  >
+                    <Text style={styles.secondaryButtonText}>Coba Ambil Lokasi Lagi</Text>
+                  </Pressable>
+                  {(locErrorCode === 'permission_blocked' || locErrorCode === 'gps_disabled') && (
+                    <Pressable
+                      accessibilityRole="button"
+                      style={styles.secondaryButton}
+                      onPress={() => {
+                        void handleOpenSettings();
+                      }}
+                    >
+                      <Text style={styles.secondaryButtonText}>Buka Pengaturan</Text>
+                    </Pressable>
+                  )}
+                </View>
+              </View>
+            )}
+
             {/* Error kirim presensi */}
             {submitError && (
               <View style={styles.errorCard} accessibilityRole="alert">
@@ -716,10 +830,27 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
                       ? attendanceRecord.attendedAt.toLocaleString('id-ID')
                       : 'Tercatat di server'}
                   </Text>
+                  {typeof attendanceRecord.onTime === 'boolean' && (
+                    <Text style={styles.successBoxText}>
+                      Status:{' '}
+                      {attendanceRecord.onTime
+                        ? '✔ Hadir tepat waktu'
+                        : `⏱ Terlambat ${Math.max(1, attendanceRecord.lateMinutes ?? 1)} menit`}
+                    </Text>
+                  )}
                   {typeof attendanceRecord.distanceMeters === 'number' && (
                     <Text style={styles.successBoxText}>
                       Jarak terverifikasi: {formatDistanceMeters(attendanceRecord.distanceMeters)}
                     </Text>
+                  )}
+                  {attendanceRecord.onTime === false && (
+                    <Pressable
+                      accessibilityRole="button"
+                      style={styles.mapShortcutButton}
+                      onPress={() => router.push('/tagihan' as Href)}
+                    >
+                      <Text style={styles.mapShortcutText}>Lihat Tagihan Denda →</Text>
+                    </Pressable>
                   )}
                 </View>
               )}
@@ -770,13 +901,17 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
                     </Text>
                   </View>
                   <View style={styles.detailRow}>
-                    <Text style={styles.detailKey}>Radius Presensi</Text>
-                    <Text style={styles.detailVal}>{lab.radiusMeters} meter</Text>
+                    <Text style={styles.detailKey}>Radius Area Lab</Text>
+                    <Text style={styles.detailVal}>
+                      {labLocationConfigured ? `${lab.radiusMeters} meter` : 'Belum diatur Aslab'}
+                    </Text>
                   </View>
                   <View style={styles.detailRow}>
                     <Text style={styles.detailKey}>Koordinat Lab</Text>
                     <Text style={styles.detailVal}>
-                      {formatCoordinates(lab.latitude, lab.longitude)}
+                      {labLocationConfigured
+                        ? formatCoordinates(lab.latitude, lab.longitude)
+                        : 'Belum diatur Aslab'}
                     </Text>
                   </View>
 
@@ -819,37 +954,6 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
                 <View style={styles.inlineRow}>
                   <ActivityIndicator size="small" color="#1E53A9" />
                   <Text style={styles.bodyText}>Mengambil koordinat & akurasi GPS perangkat...</Text>
-                </View>
-              )}
-
-              {locError && (
-                <View style={styles.errorCard} accessibilityRole="alert">
-                  <Text style={styles.errorTitle}>⚠ Lokasi Belum Tersedia</Text>
-                  <Text style={styles.errorText}>{locError}</Text>
-                  <Text style={styles.guidanceText}>{locationGuidance(locErrorCode)}</Text>
-                  {settingsNotice && <Text style={styles.inlineWarning}>{settingsNotice}</Text>}
-                  <View style={styles.buttonRow}>
-                    <Pressable
-                      accessibilityRole="button"
-                      style={styles.secondaryButton}
-                      onPress={() => {
-                        void handleRefreshLocation();
-                      }}
-                    >
-                      <Text style={styles.secondaryButtonText}>Coba Ambil Lokasi Lagi</Text>
-                    </Pressable>
-                    {(locErrorCode === 'permission_blocked' || locErrorCode === 'gps_disabled') && (
-                      <Pressable
-                        accessibilityRole="button"
-                        style={styles.secondaryButton}
-                        onPress={() => {
-                          void handleOpenSettings();
-                        }}
-                      >
-                        <Text style={styles.secondaryButtonText}>Buka Pengaturan</Text>
-                      </Pressable>
-                    )}
-                  </View>
                 </View>
               )}
 
@@ -913,8 +1017,8 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
                                 : '■ Lokasi Belum Memenuhi Syarat'}
                       </Text>
                       <Text style={styles.proximityDistance}>
-                        Jarak ke {lab.name}: {formatDistanceMeters(proximity.distanceMeters)} / batas{' '}
-                        {lab.radiusMeters} m
+                        Jarak ke {lab.name}: {formatDistanceMeters(proximity.distanceMeters)}{' '}
+                        (radius area lab {lab.radiusMeters} m)
                       </Text>
                       <Text style={styles.proximityMessage}>{proximity.message}</Text>
                     </View>
@@ -929,9 +1033,12 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
               )}
 
               <Text style={styles.policyNote}>
-                Catatan: Hasil perhitungan jarak di layar hanya umpan balik lokal. Verifikasi akhir
-                radius, status sesi, dan keanggotaan dilakukan secara atomik saat pengiriman. GPS
-                perangkat tidak menjamin anti-spoofing penuh.
+                Keterangan: Tampilan peta dan perhitungan jarak di layar hanya umpan balik lokal —
+                bukan bukti presensi berhasil. Akurasi sinyal GPS (galat maks. {MAX_ACCURACY_METERS}{' '}
+                m) mengukur ketepatan sinyal perangkat, sedangkan radius area lab (
+                {labLocationConfigured && lab ? `${lab.radiusMeters} m` : 'sesuai pengaturan Aslab'}
+                ) adalah batas jarak maksimal dari titik laboratorium. Verifikasi akhir dilakukan
+                secara atomik oleh backend; GPS perangkat tidak menjamin anti-spoofing penuh.
               </Text>
             </View>
 
@@ -994,6 +1101,27 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
               <Text style={styles.modalMeta}>
                 Jarak terverifikasi: {formatDistanceMeters(successResult.distanceMeters)}
               </Text>
+            )}
+            {successResult && typeof successResult.onTime === 'boolean' && (
+              <Text style={styles.modalMeta}>
+                Status kehadiran:{' '}
+                {successResult.onTime
+                  ? '✔ Hadir tepat waktu'
+                  : `⏱ Terlambat ${Math.max(1, successResult.lateMinutes ?? 1)} menit (tagihan denda diproses sistem)`}
+              </Text>
+            )}
+
+            {successResult?.onTime === false && (
+              <Pressable
+                accessibilityRole="button"
+                style={styles.secondaryButton}
+                onPress={() => {
+                  setSuccessResult(null);
+                  router.push('/tagihan' as Href);
+                }}
+              >
+                <Text style={styles.secondaryButtonText}>Lihat Tagihan Denda</Text>
+              </Pressable>
             )}
 
             <Pressable
@@ -1158,6 +1286,10 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#7F1D1D',
     lineHeight: 18,
+  },
+  inlineWarningBox: {
+    borderRadius: 10,
+    overflow: 'hidden',
   },
   inlineWarning: {
     fontSize: 13,
