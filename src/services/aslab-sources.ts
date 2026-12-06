@@ -4,7 +4,7 @@ import type { AslabLaboratoriesSubscription } from '../hooks/use-aslab';
 import { createDashboardSubscription, getDashboardDateRange, type DashboardSubscription } from '../hooks/use-dashboard';
 import { db } from '../lib/firebase';
 import { subscribeLabMembers } from './aslab';
-import { subscribeCourseLaboratories, subscribeScopedLabSessions, type AslabLaboratorium } from './laboratorium';
+import { subscribeCourseLaboratories, subscribeScopedLabSchedules, subscribeScopedLabSessions, type AslabLaboratorium } from './laboratorium';
 
 export function aslabLaboratories(uid: string, onInvalidate?: () => void): AslabLaboratoriesSubscription {
   return (onData, onError) => {
@@ -44,6 +44,7 @@ export function aslabDashboard(uid: string): DashboardSubscription {
     createDashboardSubscription({
       laboratories: aslabLaboratories(uid, onInvalidate),
       sessions: subscribeScopedLabSessions,
+      schedules: subscribeScopedLabSchedules,
       members: (labId, onMembers, onFailure) => subscribeLabMembers(labId, 'praktikan', (members) => onMembers(members.map(({ uid }) => uid)), onFailure, true),
       fines: (labId, period, onSummary, onFailure) => {
         const { startDate, endDate } = getDashboardDateRange(period);

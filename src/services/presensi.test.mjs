@@ -123,6 +123,11 @@ const freshReading = () => ({
   timestamp: Date.now(),
 });
 
+test('markAttendance legacy direct client write is removed', () => {
+  const { mod } = loadPresensi();
+  assert.equal('markAttendance' in mod, false);
+});
+
 test('markAttendanceWithLocation delegates to verifyAndRecordAttendance on valid input', async () => {
   const { mod, calls } = loadPresensi();
   const res = await mod.markAttendanceWithLocation(praktikanUser, 's2', freshReading(), {
@@ -259,6 +264,8 @@ test('subscribeMySessions and subscribeMyAttendance preserve Sprint 3 labId and 
           verificationMethod: 'geolocation',
           distanceMeters: 22,
           validatedAt: new FakeTimestamp(now),
+          onTime: false,
+          lateMinutes: 12,
         }),
       },
     ],
@@ -271,4 +278,6 @@ test('subscribeMySessions and subscribeMyAttendance preserve Sprint 3 labId and 
   assert.equal(attendance[0].sessionId, 's2');
   assert.equal(attendance[0].verificationMethod, 'geolocation');
   assert.equal(attendance[0].distanceMeters, 22);
+  assert.equal(attendance[0].onTime, false);
+  assert.equal(attendance[0].lateMinutes, 12);
 });

@@ -61,6 +61,7 @@ function AslabHomeContent({ subscribeLaboratories = null, scopeKey = null }: Asl
         labs.data[0] ? <FeaturedLab key={labs.data[0].id} lab={labs.data[0]} onPress={() => go({ pathname: '/aslab-lab', params: { labId: labs.data[0].id } })} /> :
         <SurfaceCard icon="lab" title="Laboratorium" subtitle="Belum ada laboratorium dalam penugasan." onPress={() => go('/aslab-lab')} />}
       <SurfaceCard title="Distribusi anggota" icon="user" subtitle="Praktikan dan asprak per laboratorium" onPress={members} />
+      <SurfaceCard title="Peta Lab" icon="pin" subtitle="Pantau posisi marker, radius, dan aktivitas lab" onPress={() => go('/maps' as Href)} />
       <SurfaceCard title="Dashboard keberlangsungan" icon="chart" subtitle="Aktivitas praktikum dan agregasi denda" onPress={() => go('/aslab-dashboard')} />
       <SurfaceCard title="Verifikasi pendaftaran" icon="doc" subtitle="Tinjau permohonan akun praktikum" onPress={() => go('/aslab-verifikasi' as Href)} />
     </>}

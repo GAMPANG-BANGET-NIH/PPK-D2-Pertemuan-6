@@ -13,10 +13,14 @@ import {
     collection,
     doc,
     getDocFromServer,
+    getDocsFromServer,
+    limit,
     onSnapshot,
+    query,
     runTransaction,
     serverTimestamp,
     Timestamp,
+    where,
     type Unsubscribe,
 } from 'firebase/firestore';
 
@@ -36,25 +40,43 @@ export type LabMemberInput = {
   uid: string;
   name: string;
   classId?: string;
+  email?: string;
 };
 
-export type PresensiConfig = {
-  latitude: number;
-  longitude: number;
-  radiusMeters: number;
-  gracePeriodMinutes: number;
-  lateFineAmount: number;
+export type ResolvedLabMemberCandidate = {
+  uid: string;
+  email: string;
+  name: string;
+  role: LabMemberRole;
+  classId?: string;
+  className?: string;
 };
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function isValidEmail(email: string): boolean {
+  return EMAIL_PATTERN.test(email.trim().toLowerCase());
+}
 
 export function validateLabMemberInput(
   input: LabMemberInput,
   role: LabMemberRole,
 ): string | null {
-  if (!input.uid.trim()) {
+  const email = input.email?.trim().toLowerCase() ?? '';
+  const uid = input.uid.trim();
+
+  if (email && !uid) {
+    if (!isValidEmail(email)) {
+      return 'Format email tidak valid.';
+    }
+    return null;
+  }
+
+  if (!uid) {
     return 'UID anggota tidak boleh kosong.';
   }
 
-  if (input.uid.includes('/')) {
+  if (uid.includes('/')) {
     return 'UID anggota tidak valid.';
   }
 
@@ -68,6 +90,101 @@ export function validateLabMemberInput(
 
   return null;
 }
+
+/**
+ * Mencari akun pengguna berdasarkan email untuk konfirmasi sebelum ditambahkan
+ * ke laboratorium (Single Insert maupun Bulk Insert CSV).
+ */
+export async function lookupUserByEmail(
+  rawEmail: string,
+  expectedRole: LabMemberRole,
+): Promise<ResolvedLabMemberCandidate> {
+  const normalizedEmail = rawEmail.trim().toLowerCase();
+
+  if (!normalizedEmail) {
+    throw new Error('Email pengguna wajib diisi.');
+  }
+
+  if (!isValidEmail(normalizedEmail)) {
+    throw new Error('Format email tidak valid.');
+  }
+
+  const snapshot = await getDocsFromServer(
+    query(
+      collection(db, 'users'),
+      where('email', '==', normalizedEmail),
+      limit(2),
+    ),
+  );
+
+  if (snapshot.empty) {
+    throw new Error('Pengguna dengan email tersebut tidak ditemukan.');
+  }
+
+  if (snapshot.size > 1) {
+    throw new Error('Email terdaftar pada lebih dari satu profil.');
+  }
+
+  const userDoc = snapshot.docs[0];
+  const profile = userDoc.data();
+
+  if (profile.role !== expectedRole) {
+    throw new Error(
+      `Role pengguna tidak sesuai. Pilih email ${
+        expectedRole === 'praktikan' ? 'Praktikan' : 'Asprak'
+      }.`,
+    );
+  }
+
+  const name = typeof profile.name === 'string' ? profile.name.trim() : '';
+  if (!name) {
+    throw new Error('Nama pengguna belum lengkap pada profil akun.');
+  }
+
+  if (expectedRole === 'praktikan') {
+    const classId =
+      typeof profile.classId === 'string' ? profile.classId.trim() : '';
+
+    if (!classId) {
+      throw new Error('Akun praktikan ini belum memiliki kelas terdaftar.');
+    }
+
+    let className = classId;
+    try {
+      const classSnap = await getDocFromServer(doc(db, 'classes', classId));
+      const fetchedName = classSnap.exists() ? classSnap.data().name : null;
+      if (typeof fetchedName === 'string' && fetchedName.trim()) {
+        className = fetchedName.trim();
+      }
+    } catch {
+      // Gunakan classId sebagai fallback nama kelas.
+    }
+
+    return {
+      uid: userDoc.id,
+      email: normalizedEmail,
+      name,
+      role: expectedRole,
+      classId,
+      className,
+    };
+  }
+
+  return {
+    uid: userDoc.id,
+    email: normalizedEmail,
+    name,
+    role: expectedRole,
+  };
+}
+
+export type PresensiConfig = {
+  latitude: number;
+  longitude: number;
+  radiusMeters: number;
+  gracePeriodMinutes: number;
+  lateFineAmount: number;
+};
 
 /**
  * Membaca anggota laboratorium secara realtime.
@@ -143,6 +260,10 @@ export async function addLabMember(
   role: LabMemberRole,
   input: LabMemberInput,
 ): Promise<void> {
+  if (!input.uid.trim()) {
+    throw new Error('UID anggota tidak boleh kosong.');
+  }
+
   const error = validateLabMemberInput(input, role);
 
   if (error) {
@@ -439,14 +560,16 @@ export async function bulkAddMembers(
   };
 
   for (const row of rows) {
-    const uid = row.input.uid.trim();
+    const rawUid = row.input.uid.trim();
+    const rawEmail = row.input.email?.trim().toLowerCase() ?? '';
+    const identifier = rawUid || rawEmail;
 
     if (!row.accepted) {
       result.skipped++;
 
       result.results.push({
         rowNumber: row.rowNumber,
-        uid,
+        uid: identifier,
         status: 'skipped',
         message: 'Baris tidak diterima.',
       });
@@ -455,22 +578,46 @@ export async function bulkAddMembers(
     }
 
     try {
-      await addLabMember(labId, role, row.input);
+      let resolvedInput: LabMemberInput = row.input;
+
+      if (!rawUid && rawEmail) {
+        const candidate = await lookupUserByEmail(rawEmail, role);
+        const csvClassId = row.input.classId?.trim();
+        if (
+          role === 'praktikan' &&
+          csvClassId &&
+          candidate.classId &&
+          csvClassId !== candidate.classId
+        ) {
+          throw new Error(
+            `Kelas CSV (${csvClassId}) tidak cocok dengan kelas akun (${candidate.classId}).`,
+          );
+        }
+
+        resolvedInput = {
+          uid: candidate.uid,
+          email: candidate.email,
+          name: row.input.name.trim() || candidate.name,
+          ...(role === 'praktikan' ? { classId: candidate.classId } : {}),
+        };
+      }
+
+      await addLabMember(labId, role, resolvedInput);
 
       result.success++;
 
       result.results.push({
         rowNumber: row.rowNumber,
-        uid,
+        uid: resolvedInput.uid.trim(),
         status: 'success',
-        message: 'Anggota berhasil ditambahkan.',
+        message: `Anggota (${resolvedInput.name || resolvedInput.email || resolvedInput.uid}) berhasil ditambahkan.`,
       });
     } catch (error) {
       result.failed++;
 
       result.results.push({
         rowNumber: row.rowNumber,
-        uid,
+        uid: identifier,
         status: 'failed',
         message:
           error instanceof Error

@@ -12,7 +12,7 @@ export function shiftMonth(month: string, offset: number) {
   const [y,m] = month.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1 + offset, 1)).toISOString().slice(0,7);
 }
-const sessionColors = [UI.primary, UI.successFg, UI.warnFg];
+const sessionColors = [UI.accent, UI.primary, UI.sky];
 
 export function MonthCalendar({ month, dates, sessionCounts, selected, onChangeMonth, onDay }: {
   month: string; dates: ReadonlySet<string>; sessionCounts?: ReadonlyMap<string, number>; selected?: string;

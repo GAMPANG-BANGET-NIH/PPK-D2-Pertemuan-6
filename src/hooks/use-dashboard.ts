@@ -3,6 +3,7 @@ import { getErrorMessage } from '../utils/errors';
 
 import type {
   AslabLaboratorium,
+  ScheduleLabInfo,
   SessionLabInfo,
 } from '../services/laboratorium';
 
@@ -17,6 +18,7 @@ export type DashboardLabItem = {
   status: 'aktif' | 'nonaktif' | 'berlangsung';
   berlangsung: SessionLabInfo[];
   berikutnya: SessionLabInfo | null;
+  schedules: ScheduleLabInfo[];
 };
 
 export type DashboardFineSummary = {
@@ -122,6 +124,8 @@ export type DashboardStats = {
   inactiveLaboratories: number;
   totalPraktikan: number | null;
   ongoingSessions: number;
+  upcomingSessions: SessionLabInfo[];
+  schedules: ScheduleLabInfo[];
   laboratories: DashboardLabItem[];
   activityHistory: SessionLabInfo[];
   fines: DashboardFineSummary | null;
@@ -130,6 +134,7 @@ export type DashboardStats = {
 export type DashboardInput = {
   laboratories: AslabLaboratorium[];
   sessions: SessionLabInfo[];
+  schedules?: ScheduleLabInfo[];
   memberUidsByLab: ReadonlyMap<string, readonly string[]>;
   filter: DashboardFilter;
   fines?: DashboardFineSummary | null;
@@ -210,6 +215,7 @@ export function buildDashboardStats(
   const {
     laboratories,
     sessions,
+    schedules = [],
     memberUidsByLab,
     filter,
     fines = null,
@@ -232,6 +238,19 @@ export function buildDashboardStats(
       labIds.has(session.labId),
   );
 
+  const scopedSchedules = schedules
+    .filter(
+      (schedule) =>
+        schedule.labId !== null &&
+        labIds.has(schedule.labId),
+    )
+    .sort(
+      (a, b) =>
+        a.dayOfWeek - b.dayOfWeek ||
+        a.startTime.localeCompare(b.startTime) ||
+        a.course.localeCompare(b.course, 'id'),
+    );
+
   const uniquePraktikan = new Set<string>();
 
   let allMembersLoaded = true;
@@ -241,6 +260,10 @@ export function buildDashboardStats(
       const labSessions = scopedSessions.filter(
         (session) =>
           session.labId === laboratory.id,
+      );
+
+      const labSchedules = scopedSchedules.filter(
+        (schedule) => schedule.labId === laboratory.id,
       );
 
       const berlangsung = labSessions
@@ -285,6 +308,7 @@ export function buildDashboardStats(
         status,
         berlangsung,
         berikutnya,
+        schedules: labSchedules,
       };
     });
 
@@ -294,6 +318,14 @@ export function buildDashboardStats(
       'id',
     ),
   );
+
+  const upcomingSessions = scopedSessions
+    .filter(
+      (session) =>
+        session.status === 'belum_dibuka' &&
+        session.date >= today,
+    )
+    .sort(compareSessionDate);
 
   const activityHistory = scopedSessions
     .filter(
@@ -324,6 +356,10 @@ export function buildDashboardStats(
     ongoingSessions: scopedSessions.filter(
       (session) => session.status === 'dibuka',
     ).length,
+
+    upcomingSessions,
+
+    schedules: scopedSchedules,
 
     laboratories: laboratoryItems,
 
@@ -392,9 +428,12 @@ export function useDashboard(
     filters,
   } = useDashboardFilter();
 
+  const [attempt, setAttempt] = useState(0);
+
   const [snapshot, setSnapshot] = useState<{
     source: DashboardSubscription;
     filter: DashboardFilter;
+    attempt: number;
     state: DashboardQueryState;
   } | null>(null);
 
@@ -403,17 +442,20 @@ export function useDashboard(
       enabled,
       subscribe,
       filter,
+      attempt,
     });
 
   if (
     subscriptionIdentity.enabled !== enabled ||
     subscriptionIdentity.subscribe !== subscribe ||
-    subscriptionIdentity.filter !== filter
+    subscriptionIdentity.filter !== filter ||
+    subscriptionIdentity.attempt !== attempt
   ) {
     setSubscriptionIdentity({
       enabled,
       subscribe,
       filter,
+      attempt,
     });
 
     setSnapshot(null);
@@ -433,6 +475,7 @@ export function useDashboard(
       setSnapshot({
         source: subscribe,
         filter,
+        attempt,
         state,
       });
     };
@@ -480,14 +523,15 @@ export function useDashboard(
       active = false;
       unsubscribe?.();
     };
-  }, [enabled, subscribe, filter]);
+  }, [enabled, subscribe, filter, attempt]);
 
   const ready = enabled && subscribe !== null;
 
   const state: DashboardQueryState =
     ready &&
     snapshot?.source === subscribe &&
-    snapshot.filter === filter
+    snapshot.filter === filter &&
+    snapshot.attempt === attempt
       ? snapshot.state
       : {
           data: null,
@@ -501,6 +545,7 @@ export function useDashboard(
     setFilter,
     dateRange,
     filters,
+    retry: () => setAttempt((n) => n + 1),
     available: ready,
     isEmpty:
       state.data !== null &&
@@ -521,6 +566,12 @@ export type DashboardSources = {
   sessions: (
     labId: string,
     onData: (data: SessionLabInfo[]) => void,
+    onError: (error: unknown) => void,
+  ) => () => void;
+
+  schedules?: (
+    labId: string,
+    onData: (data: ScheduleLabInfo[]) => void,
     onError: (error: unknown) => void,
   ) => () => void;
 
@@ -547,6 +598,7 @@ export function createDashboardSubscription(
 
     type LabListener = {
       sessions: SessionLabInfo[] | null;
+      schedules: ScheduleLabInfo[] | null;
       members: readonly string[] | null;
       fines: DashboardFineSummary | null;
       stops: (() => void)[];
@@ -594,6 +646,7 @@ export function createDashboardSubscription(
       }
 
       const sessions: SessionLabInfo[] = [];
+      const schedules: ScheduleLabInfo[] = [];
       const fineSummary = sources.fines ? { totalAmount: 0, paidAmount: 0, pendingAmount: 0, totalCount: 0 } : null;
 
       const memberUidsByLab = new Map<
@@ -607,6 +660,7 @@ export function createDashboardSubscription(
         if (
           !listener ||
           listener.sessions === null ||
+          (sources.schedules && listener.schedules === null) ||
           listener.members === null ||
           (sources.fines && listener.fines === null)
         ) {
@@ -618,6 +672,14 @@ export function createDashboardSubscription(
         );
 
         sessions.push(...labSessions);
+
+        if (listener.schedules) {
+          schedules.push(
+            ...listener.schedules.filter(
+              (schedule) => schedule.labId === lab.id,
+            ),
+          );
+        }
 
         memberUidsByLab.set(
           lab.id,
@@ -638,6 +700,7 @@ export function createDashboardSubscription(
         buildDashboardStats({
           laboratories,
           sessions,
+          schedules,
           memberUidsByLab,
           filter,
           fines: fineSummary,
@@ -687,6 +750,7 @@ export function createDashboardSubscription(
 
           const listener: LabListener = {
             sessions: null,
+            schedules: sources.schedules ? null : [],
             members: null,
             fines: null,
             stops: [],
@@ -722,6 +786,23 @@ export function createDashboardSubscription(
               handleError,
             ),
           );
+
+          if (!isCurrent()) continue;
+
+          if (sources.schedules) {
+            register(
+              sources.schedules(
+                lab.id,
+                (data) => {
+                  if (!isCurrent()) return;
+
+                  listener.schedules = data;
+                  emit();
+                },
+                handleError,
+              ),
+            );
+          }
 
           if (!isCurrent()) continue;
 

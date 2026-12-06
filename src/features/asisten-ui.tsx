@@ -390,9 +390,9 @@ export function ConfirmModal({
 /* ------------------------------------------------------------------ */
 
 const badgeStyles = StyleSheet.create({
-  belum_dibuka: { backgroundColor: UI.neutralBg, borderColor: UI.border },
-  dibuka: { backgroundColor: UI.successBg, borderColor: UI.border },
-  ditutup: { backgroundColor: UI.surfaceMuted, borderColor: UI.border },
+  belum_dibuka: { backgroundColor: UI.skyTint, borderColor: UI.skyBorder },
+  dibuka: { backgroundColor: UI.accentTint, borderColor: UI.accentBorder },
+  ditutup: { backgroundColor: UI.surfaceMuted, borderColor: UI.borderInput },
 });
 
 export const styles = StyleSheet.create({
@@ -428,11 +428,11 @@ export const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'transparent',
   },
-  buttonPrimary: { backgroundColor: UI.primary },
-  buttonSecondary: { backgroundColor: UI.softBlue },
-  buttonDanger: { backgroundColor: UI.dangerFg },
-  buttonDisabled: { backgroundColor: UI.border, borderColor: 'transparent' },
-  buttonText: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: UI.surface, textAlign: 'center' },
+  buttonPrimary: { backgroundColor: UI.accent },
+  buttonSecondary: { backgroundColor: UI.surfaceMuted },
+  buttonDanger: { backgroundColor: UI.primary },
+  buttonDisabled: { backgroundColor: UI.surfaceMuted, borderColor: 'transparent' },
+  buttonText: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: UI.surface, textAlign: 'center' },
   buttonTextSecondary: { color: UI.primary },
   buttonTextDisabled: { color: UI.inkSubtle },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -476,7 +476,9 @@ export const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     color: UI.ink,
-    backgroundColor: UI.border,
+    backgroundColor: UI.accentTint,
+    borderWidth: 1,
+    borderColor: UI.accentBorder,
     padding: 12,
     borderRadius: 12,
   },
@@ -484,7 +486,9 @@ export const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     color: UI.ink,
-    backgroundColor: UI.softBlue,
+    backgroundColor: UI.skyTint,
+    borderWidth: 1,
+    borderColor: UI.skyBorder,
     padding: 12,
     borderRadius: 12,
   },
@@ -497,7 +501,7 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  errorBox: { borderColor: UI.border, backgroundColor: UI.border },
+  errorBox: { borderColor: UI.accentBorder, backgroundColor: UI.accentTint },
   errorTitle: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: UI.ink },
   stateText: { fontSize: 13, lineHeight: 18, color: UI.inkMuted, textAlign: 'center' },
   empty: {

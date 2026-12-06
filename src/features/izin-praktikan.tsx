@@ -6,10 +6,10 @@ import { longDate } from '../components/month-calendar';
 import { useIzin } from '../hooks/use-izin';
 import type { AppUser, Session } from '../types';
 
-type Props = { user: AppUser | null; session: Session | null };
+type Props = { user: AppUser | null; session: Session | null; onChangeSession?: () => void };
 const statusText = { menunggu: 'Menunggu', disetujui: 'Disetujui', ditolak: 'Ditolak' };
 
-export default function IzinPraktikan({ user, session }: Props) {
+export default function IzinPraktikan({ user, session, onChangeSession }: Props) {
   const [reason, setReason] = useState('');
   const { permission, permissions, loading, submitting, error, requestPermission } = useIzin(user, session);
   const length = reason.trim().length;
@@ -33,8 +33,11 @@ export default function IzinPraktikan({ user, session }: Props) {
     if (await requestPermission(reason)) setReason('');
   }
 
-  return <RoleScreen role="praktikan" title="Ajukan izin" active="jadwal" back>
+  return <RoleScreen role="praktikan" title="Ajukan izin" active="jadwal" back={onChangeSession ?? true}>
     <FieldRow label="Sesi" value={session ? `${session.title} · ${longDate(session.date)} · ${session.startTime}` : 'Belum ada sesi dipilih'} />
+    {onChangeSession && (
+      <Action title="← Ganti Sesi" secondary onPress={onChangeSession} />
+    )}
     <View style={sheet.panel}><Text style={sheet.label}>Alasan izin</Text>
       <TextInput accessibilityLabel="Alasan izin" multiline maxLength={300} placeholder="Tulis alasan ketidakhadiran" placeholderTextColor={UI.inkMuted}
         style={{minHeight:64,color:UI.ink,fontSize:15,textAlignVertical:'top'}} value={reason} onChangeText={setReason} editable={!submitting && !permission} />

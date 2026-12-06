@@ -126,7 +126,7 @@ test('PraktikanScreen renders hero CTA Presensi GPS, 4 quick actions, summary ca
   );
 
   assert.ok(requestedAssets.has('../../assets/images/semester-rider.png'));
-  for (const expected of ['Semester ', 'Beranda', 'Presensi GPS', 'Presensi', 'Izin', 'Tagihan', 'Lainnya', 'Jadwal', 'Rekap', 'Profil', 'Basis Data — Pertemuan 2', '20.000']) {
+  for (const expected of ['Semester ', 'Beranda', 'Presensi GPS', 'Presensi', 'Izin', 'Tagihan', 'Lainnya', 'Jadwal', 'Rekap', 'Profil', 'Basis Data — Pertemuan 2', '20.000', '1 belum dibayar', 'Peta Lab']) {
     assert.ok(html.includes(expected), `Expected PraktikanScreen to include ${expected}`);
   }
   assert.equal((html.match(/role="tab"/g) || []).length, 5);
@@ -385,7 +385,7 @@ test('AsprakSesiScreen renders hero CTA Lihat sesi, quick actions, and 4 bottom 
   const user = { uid: 'as1', name: 'Asisten Rina', email: 'rina@praktikum.test', role: 'asprak', classId: null };
   const html = renderToStaticMarkup(React.createElement(AsprakSesiScreen, { user }));
   assert.ok(requestedAssets.has('../../assets/images/semester-rider.png'));
-  for (const expected of ['Semester ', 'Lihat sesi', 'Review Izin', 'Rekap', 'Profil']) {
+  for (const expected of ['Semester ', 'Lihat sesi', 'Review Izin', 'Rekap', 'Peta Lab', 'Profil']) {
     assert.ok(html.includes(expected), `Expected AsprakScreen to include ${expected}`);
   }
   assert.doesNotMatch(html, /Tutup sesi praktikum|Bulk Insert/);
@@ -434,7 +434,7 @@ test('AslabScreen shows scoped labs and links to management, bulk insert, and da
   });
 
   const html = renderToStaticMarkup(React.createElement(AslabScreen, { subscribeLaboratories: () => () => {}, scopeKey: 'al1' }));
-  for (const expected of ['Kelola lab', 'Bulk Insert', 'Dashboard keberlangsungan', 'Lab Basis Data', 'Verifikasi pendaftaran']) {
+  for (const expected of ['Kelola lab', 'Bulk Insert', 'Peta Lab', 'Dashboard keberlangsungan', 'Lab Basis Data', 'Verifikasi pendaftaran']) {
     assert.ok(html.includes(expected), `Expected AslabScreen to include ${expected}`);
   }
   assert.equal((html.match(/role="tab"/g) || []).length, 4);
@@ -508,4 +508,132 @@ test('TagihanScreen and RiwayatPembayaranScreen render simulation badge, back he
   assert.ok(riwayatHtml.includes('aria-label="Kembali"'));
   assert.ok(riwayatHtml.includes('Berhasil'));
   assert.ok(riwayatHtml.includes('MOCK-1'));
+});
+
+test('Bulk CSV parser supports email primary headers and legacy uid headers for praktikan/asprak, plus 3 templates', () => {
+  const aslabMod = loadTsx('../services/aslab.ts', {
+    'firebase/firestore': {},
+    '@/lib/firebase': { auth: {}, db: {} },
+  });
+  const labMod = loadTsx('../services/laboratorium.ts', {
+    'firebase/firestore': {},
+    '@/lib/firebase': { db: {} },
+    '@/services/praktikum': { ValidationError: Error },
+  });
+  const bulkMod = loadTsx('../services/bulk-insert.ts', {
+    'expo-document-picker': {},
+    'expo-file-system': { File: class {} },
+    './aslab': aslabMod,
+    './laboratorium': labMod,
+  });
+  const templateMod = loadTsx('../utils/template.ts', {
+    'expo-file-system': { File: class {}, Paths: { cache: '' } },
+    'expo-sharing': {},
+    '../services/bulk-insert': bulkMod,
+  });
+
+  const labTpl = templateMod.buildTemplate('laboratories');
+  const praktikanTpl = templateMod.buildTemplate('praktikan');
+  const asprakTpl = templateMod.buildTemplate('asprak');
+  assert.equal(labTpl.fileName, 'template_laboratorium.csv');
+  assert.equal(praktikanTpl.fileName, 'template_praktikan.csv');
+  assert.equal(asprakTpl.fileName, 'template_asprak.csv');
+  assert.match(praktikanTpl.content, /^(\uFEFF)?email,name,classId\r\n$/);
+  assert.match(asprakTpl.content, /^(\uFEFF)?email,name\r\n$/);
+
+  const emailRows = bulkMod.parseAndValidateInsertText(
+    'email,name,classId\nandi@praktikum.test,,\nbukan-email,,\n',
+    'praktikan',
+  );
+  assert.equal(emailRows.length, 2);
+  assert.equal(emailRows[0].errors.length, 0);
+  assert.equal(bulkMod.toMemberInput(emailRows[0], 'praktikan').email, 'andi@praktikum.test');
+  assert.match(emailRows[1].errors[0], /Format email tidak valid/);
+
+  const legacyRows = bulkMod.parseAndValidateInsertText(
+    'uid,name,classId\nu1,Andi,SI-5B\nu2,Budi,\n',
+    'praktikan',
+  );
+  assert.equal(legacyRows.length, 2);
+  assert.equal(legacyRows[0].errors.length, 0);
+  assert.match(legacyRows[1].errors[0], /Kelas praktikan wajib diisi/);
+  assert.deepEqual(Array.from(bulkMod.getRowEditableFields(legacyRows[0], 'praktikan')), ['uid', 'name', 'classId']);
+  assert.deepEqual(Array.from(bulkMod.getRowEditableFields(emailRows[0], 'praktikan')), ['email', 'name', 'classId']);
+});
+
+test('buildDashboardStats aggregates schedules, upcomingSessions, and lab items cleanly', () => {
+  const dashMod = loadTsx('../hooks/use-dashboard.ts', {
+    '../utils/errors': { getErrorMessage: () => 'err' },
+  });
+
+  const stats = dashMod.buildDashboardStats({
+    laboratories: [
+      {
+        id: 'lab-1',
+        name: 'Lab Basis Data',
+        mataKuliah: 'Basis Data',
+        latitude: -7.05,
+        longitude: 110.44,
+        radiusMeters: 50,
+        gracePeriodMinutes: 10,
+        lateFineAmount: 15000,
+        active: true,
+        createdAt: null,
+        updatedAt: null,
+      },
+    ],
+    sessions: [
+      { id: 's-open', classId: 'SI-5A', title: 'Sesi Live', date: '2026-12-07', startTime: '08:00', endTime: '09:40', status: 'dibuka', labId: 'lab-1' },
+      { id: 's-next', classId: 'SI-5B', title: 'Sesi Besok', date: '2026-12-08', startTime: '10:00', endTime: '11:40', status: 'belum_dibuka', labId: 'lab-1' },
+      { id: 's-done', classId: 'SI-5A', title: 'Sesi Selesai', date: '2026-12-07', startTime: '07:00', endTime: '07:50', status: 'ditutup', labId: 'lab-1' },
+    ],
+    schedules: [
+      { id: 'sch-1', classId: 'SI-5A', course: 'Basis Data', dayOfWeek: 1, startTime: '08:00', endTime: '09:40', room: 'Lab 1', labId: 'lab-1' },
+    ],
+    memberUidsByLab: new Map([['lab-1', ['u1', 'u2']]]),
+    filter: 'hari',
+    fines: { totalAmount: 30000, paidAmount: 15000, pendingAmount: 15000, totalCount: 2 },
+    now: new Date('2026-12-07T02:00:00Z'),
+  });
+
+  assert.equal(stats.totalLaboratories, 1);
+  assert.equal(stats.totalPraktikan, 2);
+  assert.equal(stats.ongoingSessions, 1);
+  assert.equal(stats.upcomingSessions.length, 1);
+  assert.equal(stats.upcomingSessions[0].id, 's-next');
+  assert.equal(stats.schedules.length, 1);
+  assert.equal(stats.laboratories[0].schedules.length, 1);
+  assert.equal(stats.activityHistory.length, 1);
+  assert.equal(stats.fines.paidAmount, 15000);
+});
+
+test('IzinPage renders RoleScreen session picker and clean UTF-8 Ganti Sesi button', () => {
+  const izinPageSource = readFileSync(new URL('../app/izin.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(izinPageSource, /â†/);
+  assert.match(izinPageSource, /RoleScreen/);
+
+  const { default: IzinPage } = loadTsx('../app/izin.tsx', {
+    ...shared,
+    '../context/auth-context': {
+      useAuth: () => ({
+        user: { uid: 'u1', name: 'Andi', email: 'andi@praktikum.test', role: 'praktikan', classId: 'SI-5B' },
+        loading: false,
+      }),
+    },
+    '../features/izin-praktikan': { default: () => null },
+    '../hooks/use-presensi': {
+      usePresensi: () => ({
+        sessions: [calendarSession()],
+        schedules: [],
+        attendance: [],
+        loading: false,
+        error: null,
+      }),
+    },
+  });
+
+  const html = renderToStaticMarkup(React.createElement(IzinPage));
+  assert.match(html, /Pilih Sesi Izin/);
+  assert.match(html, /Sesi Basis Data/);
+  assert.match(html, /aria-label="Kembali"/);
 });

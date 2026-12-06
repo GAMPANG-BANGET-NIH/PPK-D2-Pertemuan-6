@@ -17,40 +17,50 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 export const HERO_STATUE_IMAGE: ImageSourcePropType = require('../../assets/images/hero-statue.png');
 
 export const UI = {
-  canvas: '#F5F7FD',
+  canvas: '#F6F7FB',
   surface: '#FFFFFF',
-  surfaceMuted: '#F2F5F9',
-  border: '#DCE5F3',
-  borderInput: '#CBD5E1',
-  heroTop: '#2F67BE',
-  heroMid: '#1E4D9C',
-  heroBottom: '#16386B',
-  primary: '#1E53A9',
-  primaryDark: '#163C7C',
-  softBlue: '#E8F0FD',
-  softBlueBorder: '#D2E3FC',
-  ink: '#122441',
-  inkNavy: '#16295A',
-  inkMuted: '#465D7B',
-  inkSubtle: '#64748B',
-  successBg: '#DCFCE7',
-  successFg: '#166534',
-  warnBg: '#FEF3C7',
-  warnFg: '#92400E',
-  dangerBg: '#FEE2E2',
-  dangerFg: '#991B1B',
-  neutralBg: '#F1F5F9',
-  neutralFg: '#334155',
-  creamBg: '#FCF9EE',
+  surfaceMuted: '#EDEEF3',
+  border: '#EDEEF3',
+  borderInput: '#DDE0EE',
+  heroTop: '#3D4883',
+  heroMid: '#1D2A6F',
+  heroBottom: '#162053',
+  primary: '#1D2A6F',
+  primaryDark: '#162053',
+  accent: '#FF4F20',
+  accentDark: '#E0461C',
+  accentTint: '#FFEDE9',
+  accentBorder: '#FFD3C7',
+  sky: '#34B7F1',
+  skyTint: '#E7F6FD',
+  skyBorder: '#C2E9FF',
+  yellow: '#F7E1A0',
+  yellowTint: '#FCF3D9',
+  yellowBorder: '#FBEECB',
+  softBlue: '#E7F6FD',
+  softBlueBorder: '#C2E9FF',
+  ink: '#1D2A6F',
+  inkNavy: '#1D2A6F',
+  inkMuted: '#6A72A0',
+  inkSubtle: '#A5AAC5',
+  successBg: '#FFEDE9',
+  successFg: '#E0461C',
+  warnBg: '#FCF3D9',
+  warnFg: '#1D2A6F',
+  dangerBg: '#FFEDE9',
+  dangerFg: '#E0461C',
+  neutralBg: '#EDEEF3',
+  neutralFg: '#6A72A0',
+  creamBg: '#FCF3D9',
 } as const;
 
 export type StatusTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
 
 const TONE_MAP: Record<StatusTone, { bg: string; fg: string }> = {
-  success: { bg: UI.successBg, fg: UI.successFg },
-  warning: { bg: UI.warnBg, fg: UI.warnFg },
-  danger: { bg: UI.dangerBg, fg: UI.dangerFg },
-  info: { bg: UI.softBlue, fg: UI.primary },
+  success: { bg: UI.accent, fg: UI.surface },
+  warning: { bg: UI.yellowTint, fg: UI.primary },
+  danger: { bg: UI.primary, fg: UI.surface },
+  info: { bg: UI.skyTint, fg: UI.primary },
   neutral: { bg: UI.neutralBg, fg: UI.neutralFg },
 };
 
@@ -340,7 +350,7 @@ function gradient(top: string, bottom: string): ViewStyle {
 }
 
 export function HeroBackdrop() {
-  return <View pointerEvents="none" style={[StyleSheet.absoluteFill, gradient('#426EA8', '#203F72')]} />;
+  return <View pointerEvents="none" style={[StyleSheet.absoluteFill, gradient(UI.heroMid, UI.heroBottom)]} />;
 }
 
 function currentSemester() {
@@ -375,8 +385,8 @@ export function SubpageHeader({ title, subtitle, onBack, rightActionLabel, onRig
   rightActionLabel?: string; onRightAction?: () => void;
 }) {
   const { top } = useSafeAreaInsets();
-  return <View style={{ paddingTop: top, backgroundColor: UI.canvas }}>
-    <View style={[styles.subHeaderWrap, gradient('#3867A5', '#2B548F')]}>
+  return <View style={{ paddingTop: top, backgroundColor: UI.heroMid }}>
+    <View style={[styles.subHeaderWrap, gradient(UI.heroMid, UI.heroBottom)]}>
       <Text accessibilityRole="header" style={styles.subTitle}>{title}</Text>
       {onBack && <Pressable accessibilityRole="button" accessibilityLabel="Kembali" onPress={onBack} style={styles.backBtn}>
         <View style={styles.backArrow} />
@@ -393,28 +403,43 @@ export type QuickActionItem = {
   key: string;
   label: string;
   icon: IconKind;
+  accent?: boolean;
+  badge?: string | number;
   onPress: () => void;
 };
 
 export function QuickActionsRow({ items }: { items: QuickActionItem[] }) {
   return (
     <View style={styles.quickRow}>
-      {items.map((item) => (
-        <Pressable
-          key={item.key}
-          accessibilityRole="button"
-          accessibilityLabel={item.label}
-          onPress={item.onPress}
-          style={({ pressed }) => [styles.quickItem, pressed && { opacity: 0.82 }]}
-        >
-          <View style={styles.quickBadge}>
-            <NavGlyph kind={item.icon} color={UI.primary} size={22} />
-          </View>
-          <Text style={styles.quickLabel}>
-            {item.label}
-          </Text>
-        </Pressable>
-      ))}
+      {items.map((item) => {
+        const hasBadge = item.badge !== undefined && item.badge !== null && item.badge !== '' && item.badge !== 0;
+        const badgeLabel = hasBadge ? String(item.badge) : '';
+        return (
+          <Pressable
+            key={item.key}
+            accessibilityRole="button"
+            accessibilityLabel={hasBadge ? `${item.label}, ${badgeLabel}` : item.label}
+            onPress={item.onPress}
+            style={({ pressed }) => [styles.quickItem, pressed && { opacity: 0.82 }]}
+          >
+            <View style={[styles.quickBadge, item.accent && styles.quickBadgeAccent]}>
+              <NavGlyph
+                kind={item.icon}
+                color={item.accent ? UI.accent : UI.primary}
+                size={22}
+              />
+              {hasBadge && (
+                <View style={styles.quickBadgeCount}>
+                  <Text style={styles.quickBadgeCountText}>{badgeLabel}</Text>
+                </View>
+              )}
+            </View>
+            <Text style={styles.quickLabel}>
+              {item.label}
+            </Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -453,11 +478,24 @@ export function SurfaceCard({
   rightSlot?: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
+  const iconBg =
+    icon === 'check'
+      ? UI.accentTint
+      : icon === 'pin' || icon === 'lab'
+        ? UI.skyTint
+        : UI.surfaceMuted;
+  const iconColor =
+    icon === 'check'
+      ? UI.accent
+      : icon === 'pin'
+        ? UI.sky
+        : UI.primary;
+
   const inner = (
     <View style={[styles.card, style]}>
       {icon ? (
-        <View style={styles.cardIcon}>
-          <NavGlyph kind={icon} color={UI.primary} size={20} />
+        <View style={[styles.cardIcon, { backgroundColor: iconBg }]}>
+          <NavGlyph kind={icon} color={iconColor} size={20} />
         </View>
       ) : null}
       <View style={styles.cardBody}>
@@ -517,7 +555,7 @@ export function BottomNavBar({ items }: { items: BottomNavItem[] }) {
           <View style={[styles.bottomPill, item.active && styles.bottomPillActive]}>
             <NavGlyph
               kind={item.icon}
-              color={item.active ? UI.primary : UI.inkMuted}
+              color={item.active ? UI.accent : UI.inkSubtle}
               size={22}
             />
           </View>
@@ -623,20 +661,20 @@ export function ConfirmDialogModal({
 }
 
 const styles = StyleSheet.create({
-  heroWrap: { minHeight: 148, padding: 16, justifyContent: 'center', borderRadius: 14, overflow: 'hidden' },
-  heroStatue: { position: 'absolute', right: '3%', width: '37%', height: '90%', bottom: '5%' },
+  heroWrap: { minHeight: 148, padding: 16, justifyContent: 'center', borderRadius: 16, overflow: 'hidden' },
+  heroStatue: { position: 'absolute', right: '3%', width: '37%', height: '90%', bottom: '5%', opacity: 0.35 },
   heroLeftCol: { maxWidth: '62%', gap: 2 },
-  heroTitle: { color: '#FFFFFF', fontSize: 28, fontWeight: '700', lineHeight: 34 },
-  heroSubtitle: { color: '#FFFFFF', fontSize: 17, fontWeight: '600' },
-  heroCta: { alignSelf: 'flex-start', minHeight: 44, marginTop: 12, paddingHorizontal: 17, justifyContent: 'center', borderRadius: 10, backgroundColor: '#DFEAFC' },
-  heroCtaText: { color: UI.primaryDark, fontSize: 14, fontWeight: '700' },
+  heroTitle: { color: UI.surface, fontSize: 28, fontWeight: '700', lineHeight: 34 },
+  heroSubtitle: { color: 'rgba(255,255,255,0.82)', fontSize: 16, fontWeight: '600' },
+  heroCta: { alignSelf: 'flex-start', minHeight: 44, marginTop: 12, paddingHorizontal: 20, justifyContent: 'center', borderRadius: 999, backgroundColor: UI.accent },
+  heroCtaText: { color: UI.surface, fontSize: 14, fontWeight: '700' },
   subHeaderWrap: { minHeight: 53, justifyContent: 'center', paddingHorizontal: 50, paddingVertical: 10 },
-  subTitle: { color: 'white', fontSize: 20, lineHeight: 25, fontWeight: '700', textAlign: 'center' },
-  subSubtitle: { color: UI.inkMuted, paddingHorizontal: 16, paddingTop: 10 },
+  subTitle: { color: UI.surface, fontSize: 18, lineHeight: 24, fontWeight: '600', textAlign: 'center' },
+  subSubtitle: { color: UI.inkMuted, backgroundColor: UI.canvas, paddingHorizontal: 16, paddingTop: 10 },
   backBtn: { position: 'absolute', left: 4, width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
-  backArrow: { width: 12, height: 12, borderLeftWidth: 2.5, borderBottomWidth: 2.5, borderColor: '#FFF', transform: [{ rotate: '45deg' }] },
+  backArrow: { width: 12, height: 12, borderLeftWidth: 2.5, borderBottomWidth: 2.5, borderColor: UI.surface, transform: [{ rotate: '45deg' }] },
   rightBtn: { position: 'absolute', right: 8, minHeight: 44, justifyContent: 'center' },
-  actionText: { color: 'white', fontWeight: '600' },
+  actionText: { color: UI.surface, fontWeight: '600' },
   quickRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -650,35 +688,57 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   quickBadge: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: UI.softBlue,
+    width: 52,
+    height: 52,
+    borderRadius: 14,
+    backgroundColor: UI.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  quickBadgeAccent: {
+    backgroundColor: UI.accentTint,
+  },
+  quickBadgeCount: {
+    position: 'absolute',
+    top: -4,
+    right: -6,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 999,
+    paddingHorizontal: 5,
+    backgroundColor: UI.accent,
+    borderWidth: 2,
+    borderColor: UI.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickBadgeCountText: {
+    color: UI.surface,
+    fontSize: 10,
+    fontWeight: '700',
+  },
   quickLabel: {
-    color: UI.ink,
+    color: UI.inkMuted,
     fontSize: 12,
     fontWeight: '600',
     textAlign: 'center',
   },
   card: {
     backgroundColor: UI.surface,
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: UI.border,
-    padding: 12,
+    padding: 14,
     minHeight: 72,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
   },
   cardIcon: {
-    width: 42,
-    height: 42,
+    width: 44,
+    height: 44,
     borderRadius: 12,
-    backgroundColor: UI.softBlue,
+    backgroundColor: UI.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -688,9 +748,9 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     color: UI.ink,
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
-    lineHeight: 21,
+    lineHeight: 20,
   },
   cardSubtitle: {
     color: UI.inkMuted,
@@ -698,7 +758,7 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   chevron: {
-    color: '#94A3B8',
+    color: UI.inkSubtle,
     fontSize: 22,
     fontWeight: '500',
     paddingLeft: 4,
@@ -733,22 +793,22 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   bottomPillActive: {
-    backgroundColor: '#E6EFFC',
+    backgroundColor: UI.accentTint,
   },
   bottomLabel: {
     fontSize: 11,
   },
   bottomLabelActive: {
-    color: UI.primary,
+    color: UI.accent,
     fontWeight: '700',
   },
   bottomLabelInactive: {
-    color: UI.inkMuted,
+    color: UI.inkSubtle,
     fontWeight: '500',
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.48)',
+    backgroundColor: 'rgba(22, 32, 83, 0.52)',
   },
   modalBackdropCenter: {
     justifyContent: 'center',
@@ -766,8 +826,8 @@ const styles = StyleSheet.create({
     borderRadius: 18,
   },
   modalSheetCard: {
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     paddingBottom: 24,
   },
   sheetHandle: {
@@ -775,7 +835,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#CBD5E1',
+    backgroundColor: UI.borderInput,
     marginBottom: 4,
   },
   modalTitle: {
@@ -800,7 +860,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: UI.borderInput,
-    backgroundColor: UI.surface,
+    backgroundColor: UI.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 12,
@@ -814,13 +874,13 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 48,
     borderRadius: 12,
-    backgroundColor: UI.primary,
+    backgroundColor: UI.accent,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 12,
   },
   modalConfirmText: {
-    color: '#FFFFFF',
+    color: UI.surface,
     fontSize: 14,
     fontWeight: '700',
   },
@@ -831,11 +891,18 @@ const styles = StyleSheet.create({
 export function Action({ title, onPress, secondary, disabled = false, busy = false }: {
   title: string; onPress: () => void; secondary?: boolean; disabled?: boolean; busy?: boolean;
 }) {
+  const inactive = disabled || busy;
   return <Pressable accessibilityRole="button" accessibilityLabel={title}
-    accessibilityState={{ disabled: disabled || busy, busy }} disabled={disabled || busy} onPress={onPress}
-    style={({ pressed }) => [sheet.action, secondary && { backgroundColor: UI.softBlue }, (pressed || disabled || busy) && { opacity: 0.55 }]}>
-    {busy && <ActivityIndicator color={secondary ? UI.primary : '#FFF'} />}
-    <Text style={{ fontSize: 15, fontWeight: '700', textAlign: 'center', color: secondary ? UI.primary : '#FFF' }}>{title}</Text>
+    accessibilityState={{ disabled: inactive, busy }} disabled={inactive} onPress={onPress}
+    style={({ pressed }) => [
+      sheet.action,
+      secondary && { backgroundColor: UI.surfaceMuted },
+      inactive && !secondary && { backgroundColor: UI.surfaceMuted },
+      pressed && !inactive && { backgroundColor: secondary ? UI.borderInput : UI.accentDark },
+      inactive && secondary && { opacity: 0.55 },
+    ]}>
+    {busy && <ActivityIndicator color={secondary || inactive ? UI.primary : UI.surface} />}
+    <Text style={{ fontSize: 15, fontWeight: '700', textAlign: 'center', color: inactive && !secondary ? UI.inkSubtle : secondary ? UI.primary : UI.surface }}>{title}</Text>
   </Pressable>;
 }
 
@@ -848,7 +915,7 @@ export function Chips<T extends string>({ items, value, onChange }: {
 }) {
   return <View style={sheet.chips}>{items.map(item => <Pressable key={item.key} accessibilityRole="button"
     accessibilityState={{ selected: value === item.key }} onPress={() => onChange(item.key)}
-    style={[sheet.chip, item.key === value && { backgroundColor: '#E5EDFC' }]}>
+    style={[sheet.chip, item.key === value && { backgroundColor: UI.skyTint, borderWidth: 1, borderColor: UI.skyBorder }]}>
     <Text style={{ fontSize: 13, fontWeight: value === item.key ? '700' : '600', color: value === item.key ? UI.primary : UI.inkMuted }}>{item.label}</Text>
   </Pressable>)}</View>;
 }
@@ -856,7 +923,7 @@ export function Chips<T extends string>({ items, value, onChange }: {
 export function Metrics({ items }: { items: readonly [string, string | number][] }) {
   return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{items.map(([label, value]) => {
     const amount = typeof value === 'string' && value.startsWith('Rp');
-    return <View key={label} style={[sheet.panel, { flexGrow: 1, flexBasis: 0, minWidth: amount ? 20 + value.length * 11 : 80, maxWidth: '100%', paddingHorizontal: 10, backgroundColor: '#E2ECFC', borderWidth: 0 }]}>
+    return <View key={label} style={[sheet.panel, { flexGrow: 1, flexBasis: 0, minWidth: amount ? 20 + value.length * 11 : 80, maxWidth: '100%', paddingHorizontal: 10, backgroundColor: UI.skyTint, borderColor: UI.skyBorder }]}>
       <Text style={[sheet.count, { color: UI.primary }, amount && { fontSize: 18 }]}>{value}</Text>
       <Text style={sheet.note}>{label}</Text>
     </View>;
@@ -865,14 +932,14 @@ export function Metrics({ items }: { items: readonly [string, string | number][]
 
 export const sheet = StyleSheet.create({
   screen: { flex: 1, backgroundColor: UI.canvas },
-  content: { width: '100%', alignSelf: 'center', maxWidth: 720, padding: 15, gap: 10, paddingBottom: 24 },
-  panel: { padding: 13, gap: 5, borderWidth: 1, borderColor: UI.border, backgroundColor: UI.surface, borderRadius: 13 },
+  content: { width: '100%', alignSelf: 'center', maxWidth: 720, padding: 16, gap: 12, paddingBottom: 24 },
+  panel: { padding: 14, gap: 6, borderWidth: 1, borderColor: UI.border, backgroundColor: UI.surface, borderRadius: 16 },
   field: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, gap: 12 },
   label: { fontSize: 14, color: UI.inkMuted }, value: { flexShrink: 1, fontSize: 15, fontWeight: '700', textAlign: 'right', color: UI.ink },
   heading: { fontSize: 16, fontWeight: '700', color: UI.ink }, note: { color: UI.inkMuted, fontSize: 13, lineHeight: 19 },
-  alert: { color: UI.dangerFg, fontSize: 14, paddingVertical: 4 }, count: { fontSize: 22, color: UI.ink, fontWeight: '700' },
-  action: { backgroundColor: UI.primary, borderRadius: 11, paddingHorizontal: 12, paddingVertical: 10, minHeight: 46, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
-  chips: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
-  chip: { paddingHorizontal: 13, minHeight: 42, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E9EEF6' },
-  input: { backgroundColor: 'white', color: UI.ink, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: UI.borderInput, minHeight: 44 },
+  alert: { color: UI.dangerFg, fontSize: 14, fontWeight: '600', paddingVertical: 4 }, count: { fontSize: 22, color: UI.ink, fontWeight: '700' },
+  action: { backgroundColor: UI.accent, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, minHeight: 48, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
+  chips: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  chip: { paddingHorizontal: 14, minHeight: 42, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: UI.surfaceMuted },
+  input: { backgroundColor: UI.surface, color: UI.ink, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: UI.borderInput, minHeight: 46 },
 });

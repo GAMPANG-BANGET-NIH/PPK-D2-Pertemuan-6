@@ -26,12 +26,12 @@ export function LabRadiusDiagram({ lab, position, distance }: {
 }
 
 const s = StyleSheet.create({
-  frame: { height: 212, borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: UI.border, backgroundColor: '#E7EFEF', alignItems: 'center', justifyContent: 'center' },
-  circle: { width: R*2, height: R*2, borderRadius: R, borderWidth: 1.5, borderColor: '#6293D6', backgroundColor: 'rgba(79,147,227,0.15)', alignItems: 'center', justifyContent: 'center' },
-  pin: { width: 13, height: 13, borderWidth: 3, borderColor: 'white', backgroundColor: '#1E4781', borderRadius: 3 },
-  device: { position: 'absolute', width: 13, height: 13, borderRadius: 7, borderWidth: 2, borderColor: 'white', backgroundColor: '#2770D5' },
-  horizontal: { position: 'absolute', width: '100%', height: 1, backgroundColor: '#C8DADA' },
-  vertical: { position: 'absolute', height: '100%', width: 1, backgroundColor: '#C8DADA' },
+  frame: { height: 212, borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: UI.border, backgroundColor: UI.canvas, alignItems: 'center', justifyContent: 'center' },
+  circle: { width: R*2, height: R*2, borderRadius: R, borderWidth: 2, borderColor: UI.accent, backgroundColor: 'rgba(255, 79, 32, 0.14)', alignItems: 'center', justifyContent: 'center' },
+  pin: { width: 13, height: 13, borderWidth: 3, borderColor: UI.surface, backgroundColor: UI.primary, borderRadius: 3 },
+  device: { position: 'absolute', width: 13, height: 13, borderRadius: 7, borderWidth: 2, borderColor: UI.surface, backgroundColor: UI.sky },
+  horizontal: { position: 'absolute', width: '100%', height: 1, backgroundColor: UI.borderInput },
+  vertical: { position: 'absolute', height: '100%', width: 1, backgroundColor: UI.borderInput },
   caption: { position: 'absolute', top: 9, left: 12, fontSize: 12, color: UI.inkMuted },
   key: { position: 'absolute', bottom: 8, fontSize: 12, color: UI.inkMuted },
 });
