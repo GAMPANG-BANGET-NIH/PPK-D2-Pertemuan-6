@@ -31,6 +31,35 @@ setGlobalOptions({ region: 'asia-southeast2' });
 
 export { submitRegistration, reviewRegistration } from './registration';
 
+export const onRegistrationRequested = onDocumentCreated(
+  'registrationRequests/{uid}',
+  async (event) => {
+    const data = event.data?.data();
+    if (!data || data.status !== 'pending') return;
+
+    const { uid } = event.params;
+    if (data.uid !== uid) return;
+    if (data.requestedRole !== 'praktikan' && data.requestedRole !== 'asprak') return;
+
+    const aslabSnap = await db.collection('users').where('role', '==', 'aslab').get();
+    const recipientUids = aslabSnap.docs.map((docSnap) => docSnap.id);
+
+    await sendTargetedGroupPush(
+      db,
+      recipientUids,
+      {
+        title: 'Pengajuan Registrasi Baru',
+        body: 'Terdapat pengajuan akun baru yang menunggu verifikasi.',
+        data: {
+          type: 'registration_requested',
+          registrationUid: uid,
+        },
+      },
+      `registration_requested_${uid}`,
+    );
+  },
+);
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }

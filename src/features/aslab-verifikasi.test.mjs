@@ -44,7 +44,7 @@ test('Aslab cancel writes nothing; approval requires a selected class and double
   h.classes([{ id: 'B', name: 'Kelas B' }]); h.button('Kelas B (B)').onPress();
   const confirm = h.confirm(); assert.equal(confirm.disabled, false);
   confirm.onConfirm(); confirm.onConfirm(); await flush();
-  assert.deepEqual(h.calls, [['lab','student','approved','B']]); assert.equal(h.confirm(), undefined); assert.equal(h.cleanup(), 2);
+  assert.deepEqual(h.calls, [['lab','student','approved','B','praktikan']]); assert.equal(h.confirm(), undefined); assert.equal(h.cleanup(), 2);
 });
 
 test('stale or offline confirmation cannot send a review; rejection needs no class', async () => {
@@ -52,7 +52,7 @@ test('stale or offline confirmation cannot send a review; rejection needs no cla
     const h = screen(); h.render(); await flush(); h.rows([row]); h.button('Tolak').onPress();
     if (mode === 'removed') h.rows([]); else if (mode === 'offline') h.offline();
     const confirm = h.confirm(); assert.equal(confirm.disabled, mode !== 'reject'); confirm.onConfirm(); await flush();
-    assert.deepEqual(h.calls, mode === 'reject' ? [['lab','student','rejected',undefined]] : []);
+    assert.deepEqual(h.calls, mode === 'reject' ? [['lab','student','rejected',undefined,undefined]] : []);
     h.cleanup();
   }
 });

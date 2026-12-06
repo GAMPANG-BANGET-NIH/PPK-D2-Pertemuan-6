@@ -20,6 +20,7 @@ import { UserHeader } from '../components/user-header';
 import { useAuth } from '../context/auth-context';
 
 import {
+    useAslabCourses,
     useAslabLaboratories,
     useAslabLaboratorium,
     useAslabMutation,
@@ -40,6 +41,9 @@ type LabFormProps = {
   initial?: AslabLaboratorium;
   saving: boolean;
   isOnline: boolean;
+  courses: readonly string[];
+  coursesLoading: boolean;
+  coursesError: string | null;
   onSubmit: (
     input: AslabLaboratoriumInput
   ) => Promise<void>;
@@ -62,13 +66,14 @@ export function LabForm({
   initial,
   saving,
   isOnline,
+  courses,
+  coursesLoading,
+  coursesError,
   onSubmit,
   onCancel,
 }: LabFormProps) {
   const [name, setName] = useState(initial?.name ?? '');
-  const [mataKuliah, setMataKuliah] = useState(
-    initial?.mataKuliah ?? ''
-  );
+  const [selectedCourse, setSelectedCourse] = useState('');
 
   const [latitude, setLatitude] = useState(
     String(initial?.latitude ?? '')
@@ -92,7 +97,14 @@ export function LabForm({
 
   const [error, setError] = useState<string | null>(null);
 
-  const disabled = saving || !isOnline;
+  const mataKuliah = initial
+    ? initial.mataKuliah
+    : courses.length === 1
+      ? courses[0]
+      : courses.includes(selectedCourse) ? selectedCourse : '';
+  const courseAllowed = !coursesLoading && !coursesError &&
+    Boolean(mataKuliah) && courses.includes(mataKuliah);
+  const disabled = saving || !isOnline || !courseAllowed;
 
   async function handleSubmit() {
     if (disabled) return;
@@ -101,7 +113,7 @@ export function LabForm({
 
     const input: AslabLaboratoriumInput = {
       name: name.trim(),
-      mataKuliah: mataKuliah.trim(),
+      mataKuliah,
       latitude: parseNumber(latitude),
       longitude: parseNumber(longitude),
       radiusMeters: parseNumber(radius),
@@ -127,7 +139,7 @@ export function LabForm({
   }
 
   const fields = [
-    ['Nama laboratorium', name, setName], ['Mata kuliah', mataKuliah, setMataKuliah],
+    ['Nama laboratorium', name, setName],
     ['Latitude', latitude, setLatitude], ['Longitude', longitude, setLongitude],
     ['Radius GPS (m)', radius, setRadius], ['Toleransi (menit)', gracePeriod, setGracePeriod],
     ['Denda tetap (Rp)', fineAmount, setFineAmount],
@@ -135,6 +147,48 @@ export function LabForm({
 
   return (
     <View style={{ gap: 10 }}>
+      <View style={styles.card}>
+        <Text style={sheet.label}>Mata kuliah</Text>
+        {coursesLoading ? (
+          <>
+            <ActivityIndicator color={UI.primary} />
+            <Text style={sheet.note}>Memuat penugasan mata kuliah...</Text>
+          </>
+        ) : coursesError ? (
+          <Text accessibilityRole="alert" style={styles.errorText}>{coursesError}</Text>
+        ) : courses.length === 0 ? (
+          <Text accessibilityRole="alert" style={styles.errorText}>Belum ada mata kuliah yang ditugaskan kepada Aslab.</Text>
+        ) : initial ? (
+          <>
+            <Text style={sheet.value}>{initial.mataKuliah}</Text>
+            <Text style={sheet.note}>Mata kuliah tidak dapat diubah.</Text>
+            {!courseAllowed && <Text accessibilityRole="alert" style={styles.errorText}>Laboratorium berada di luar penugasan Aslab.</Text>}
+          </>
+        ) : courses.length === 1 ? (
+          <>
+            <Text style={sheet.value}>{mataKuliah}</Text>
+            <Text style={sheet.note}>Dipilih otomatis sesuai penugasan Aslab.</Text>
+          </>
+        ) : (
+          <>
+            <Text style={sheet.note}>Pilih mata kuliah sesuai penugasan Aslab.</Text>
+            {courses.map((course) => {
+              const selected = mataKuliah === course;
+              return (
+                <Pressable key={course} accessibilityRole="radio"
+                  accessibilityState={{ checked: selected, disabled: saving || !isOnline }}
+                  disabled={saving || !isOnline}
+                  onPress={() => { setSelectedCourse(course); setError(null); }}
+                  style={[selectorStyles.option, selected && selectorStyles.selected,
+                    (saving || !isOnline) && styles.disabledButton]}>
+                  <Text style={selectorStyles.name}>{course}</Text>
+                  {selected && <Text style={selectorStyles.selectedText}>Mata kuliah terpilih</Text>}
+                </Pressable>
+              );
+            })}
+          </>
+        )}
+      </View>
       {fields.map(([label, value, onChangeText]) => (
         <View key={label} style={[sheet.panel, sheet.field, { paddingVertical: 2 }]}>
           <Text style={sheet.label}>{label}</Text>
@@ -179,13 +233,22 @@ export function LabEditor({
   onSaved,
   onCancel,
 }: LabEditorProps) {
+  const { user } = useAuth();
+  const uid = user?.role === 'aslab' ? user.uid : null;
+  const courses = useAslabCourses(uid);
   const mutation = useAslabMutation();
 
   async function handleSave(
     input: AslabLaboratoriumInput,
   ): Promise<void> {
     const labId = await mutation.execute(async () => {
+      if (!uid || courses.loading || courses.error || !courses.data.includes(input.mataKuliah)) {
+        throw new Error('Mata kuliah berada di luar penugasan Aslab.');
+      }
       if (lab) {
+        if (input.mataKuliah !== lab.mataKuliah) {
+          throw new Error('Mata kuliah laboratorium tidak dapat diubah.');
+        }
         await updateAslabLaboratorium(lab.id, input);
         return lab.id;
       }
@@ -210,10 +273,13 @@ export function LabEditor({
       )}
 
       <LabForm
-        key={lab?.id ?? 'new'}
+        key={JSON.stringify([uid, lab?.id ?? 'new'])}
         initial={lab}
         saving={mutation.saving}
         isOnline={mutation.isOnline}
+        courses={courses.data}
+        coursesLoading={courses.loading}
+        coursesError={courses.error}
         onSubmit={handleSave}
         onCancel={onCancel}
       />

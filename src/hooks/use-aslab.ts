@@ -1,23 +1,26 @@
 
 import {
-    useCallback,
-    useEffect,
-    useRef,
-    useState,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
 } from 'react';
 
+import { doc, onSnapshot } from 'firebase/firestore';
+
+import { db } from '../lib/firebase';
 import { getErrorMessage } from '../utils/errors';
 import { useNetwork } from './use-network';
 
 import {
-    subscribeLabMembers,
-    type LabMember,
-    type LabMemberRole,
+  subscribeLabMembers,
+  type LabMember,
+  type LabMemberRole,
 } from '../services/aslab';
 
 import {
-    subscribeAslabLaboratorium,
-    type AslabLaboratorium,
+  subscribeAslabLaboratorium,
+  type AslabLaboratorium,
 } from '../services/laboratorium';
 
 type QueryState<T> = {
@@ -249,6 +252,7 @@ export function useAslabMutation() {
     clearError,
   };
 }
+
 export type AslabLaboratoriesSubscription = (
   onData: (laboratories: AslabLaboratorium[]) => void,
   onError: (error: unknown) => void,
@@ -269,27 +273,27 @@ export function useAslabLaboratories(
   scopeKey: string | null,
 ) {
   const [snapshot, setSnapshot] =
-  useState<LaboratoriesSnapshot | null>(null);
+    useState<LaboratoriesSnapshot | null>(null);
 
-const [subscriptionIdentity, setSubscriptionIdentity] =
-  useState({
-    subscribe,
-    scopeKey,
-  });
+  const [subscriptionIdentity, setSubscriptionIdentity] =
+    useState({
+      subscribe,
+      scopeKey,
+    });
 
-if (
-  subscriptionIdentity.subscribe !== subscribe ||
-  subscriptionIdentity.scopeKey !== scopeKey
-) {
-  setSubscriptionIdentity({
-    subscribe,
-    scopeKey,
-  });
+  if (
+    subscriptionIdentity.subscribe !== subscribe ||
+    subscriptionIdentity.scopeKey !== scopeKey
+  ) {
+    setSubscriptionIdentity({
+      subscribe,
+      scopeKey,
+    });
 
-  setSnapshot(null);
-}
+    setSnapshot(null);
+  }
 
-useEffect(() => {
+  useEffect(() => {
     if (!subscribe || !scopeKey) return;
 
     let active = true;
@@ -349,7 +353,8 @@ useEffect(() => {
   }, [subscribe, scopeKey]);
 
   const available =
-  subscribe !== null && Boolean(scopeKey);
+    subscribe !== null && Boolean(scopeKey);
+
   const state: QueryState<AslabLaboratorium[]> =
     available &&
     snapshot?.source === subscribe &&
@@ -369,5 +374,144 @@ useEffect(() => {
       !state.loading &&
       !state.error &&
       state.data.length === 0,
+  };
+}
+
+/**
+ * Mengambil assignment mata kuliah Aslab secara realtime.
+ *
+ * Sumber data:
+ * users/{uid}.aslabCourses
+ *
+ * Assignment tidak diturunkan dari daftar laboratorium,
+ * karena mata kuliah yang ditugaskan kepada Aslab
+ * belum tentu memiliki laboratorium.
+ *
+ * Data cache tidak digunakan untuk menentukan scope.
+ */
+export function useAslabCourses(
+  uid: string | null,
+): QueryState<string[]> {
+  const [snapshot, setSnapshot] = useState<
+    QuerySnapshot<string[]> | null
+  >(null);
+
+  const [currentUid, setCurrentUid] = useState(uid);
+
+  // Mencegah penggunaan assignment akun sebelumnya.
+  if (currentUid !== uid) {
+    setCurrentUid(uid);
+    setSnapshot(null);
+  }
+
+  useEffect(() => {
+    if (!uid) return;
+
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+
+    function publish(state: QueryState<string[]>) {
+      if (!active || !uid) return;
+
+      setSnapshot({
+        key: uid,
+        state,
+      });
+    }
+
+    function publishError(error: unknown) {
+      publish({
+        data: [],
+        loading: false,
+        error: resolveError(error),
+      });
+    }
+
+    try {
+      unsubscribe = onSnapshot(
+        doc(db, 'users', uid),
+        { includeMetadataChanges: true },
+
+        (snap) => {
+          if (!active) return;
+
+          // Tunggu assignment yang dikonfirmasi server.
+          if (
+            snap.metadata.fromCache ||
+            snap.metadata.hasPendingWrites
+          ) {
+            publish({
+              data: [],
+              loading: true,
+              error: null,
+            });
+
+            return;
+          }
+
+          const data = snap.data();
+
+          // Pastikan profil tersedia dan role masih Aslab.
+          if (!snap.exists() || data?.role !== 'aslab') {
+            publish({
+              data: [],
+              loading: false,
+              error: 'Akses Aslab tidak tersedia.',
+            });
+
+            return;
+          }
+
+          // Pertahankan string assignment persis seperti
+          // yang digunakan oleh Firestore Security Rules.
+          const courses = Array.isArray(data.aslabCourses)
+            ? [
+                ...new Set(
+                  data.aslabCourses.filter(
+                    (value): value is string =>
+                      typeof value === 'string' &&
+                      value.length > 0,
+                  ),
+                ),
+              ].sort()
+            : [];
+
+          publish({
+            data: courses,
+            loading: false,
+            error: null,
+          });
+        },
+
+        publishError,
+      );
+    } catch (error) {
+      publishError(error);
+    }
+
+    // Hentikan listener saat akun berubah
+    // atau halaman tidak lagi digunakan.
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [uid]);
+
+  if (!uid) {
+    return {
+      data: [],
+      loading: false,
+      error: null,
+    };
+  }
+
+  if (snapshot?.key === uid) {
+    return snapshot.state;
+  }
+
+  return {
+    data: [],
+    loading: true,
+    error: null,
   };
 }
