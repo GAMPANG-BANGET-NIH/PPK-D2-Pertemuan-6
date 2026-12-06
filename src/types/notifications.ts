@@ -5,7 +5,8 @@ export type NotificationEventType =
   | 'permission_decided'
   | 'fine.created'
   | 'payment.success'
-  | 'payment.failed';
+  | 'payment.failed'
+  | 'registration_requested';
 
 export interface NotificationPayload {
   title: string;

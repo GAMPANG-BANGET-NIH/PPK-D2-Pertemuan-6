@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { RoleScreen } from '../components/role-screen';
 import { Action, ConfirmDialogModal, FieldRow, Metrics, StatusPill, SurfaceCard, UI, sheet } from '../components/presensi-ui';
 import { useEffect, useRef, useState } from 'react';
-import { useAslabLaboratories, type AslabLaboratoriesSubscription } from '../hooks/use-aslab';
+import { useAslabCourses, useAslabLaboratories, type AslabLaboratoriesSubscription } from '../hooks/use-aslab';
 import { LaboratorySelector } from './aslab-lab';
 
 import {
@@ -176,6 +176,28 @@ const [confirmation, setConfirmation] = useState<{
 const [destinationLabId, setDestinationLabId] =
   useState<string | null>(null);
 const authorized = !!user && String(user.role) === 'aslab';
+const courseScope = useAslabCourses(authorized ? user.uid : null);
+const courseScopeReady = authorized && !courseScope.loading && !courseScope.error && courseScope.data.length > 0;
+const courseScopeMessage = courseScope.loading
+  ? 'Memuat penugasan mata kuliah Aslab...'
+  : courseScope.error || 'Penugasan mata kuliah Aslab belum tersedia.';
+
+function validateScopedRow(row: ParsedRow): ParsedRow {
+  const validated = validateParsedRow(row, kind);
+  if (kind !== 'laboratories') return validated;
+
+  const errors = [...validated.errors];
+  const course = toLaboratoryInput(validated).mataKuliah;
+  if (!courseScopeReady) {
+    errors.push(courseScopeMessage);
+  } else if (!course) {
+    if (!errors.length) errors.push('Mata kuliah wajib diisi.');
+  } else if (!courseScope.data.includes(course)) {
+    errors.push(`Mata kuliah "${course}" berada di luar penugasan Aslab.`);
+  }
+  return { ...validated, errors, accepted: validated.accepted && errors.length === 0 };
+}
+
 const laboratoryList = useAslabLaboratories(
   authorized ? subscribeLaboratories : null,
   authorized ? scopeKey : null,
@@ -191,18 +213,27 @@ if (destinationLabId !== null && effectiveDestinationId === null) {
 const template = buildTemplate(kind);
 const isLocked =
   saving || fileBusy || commitResult !== null;
-const acceptedRows = rows.filter(
+const scopedRows: ReviewRow[] = rows.map(row => {
+  const validated = validateScopedRow(row);
+  return {
+    ...validated,
+    reviewStatus: row.reviewStatus === 'accepted' && validated.errors.length > 0
+      ? 'pending' : row.reviewStatus,
+  };
+});
+const acceptedRows = scopedRows.filter(
   (row) =>
     row.accepted &&
     row.reviewStatus === 'accepted' &&
     row.errors.length === 0,
 );
 
-const pendingRows = rows.filter(
+const pendingRows = scopedRows.filter(
   (row) => row.reviewStatus === 'pending',
 );
 
 const canCommit =
+  (kind !== 'laboratories' || courseScopeReady) &&
   authorized &&
   isOnline &&
   !saving &&
@@ -374,7 +405,7 @@ function handleParse() {
 
     const reviewRows: ReviewRow[] =
       parsedRows.map((row) => ({
-        ...row,
+        ...validateScopedRow(row),
         accepted: false,
         reviewStatus: 'pending',
       }));
@@ -401,10 +432,7 @@ function acceptRow(rowNumber: number) {
         return row;
       }
 
-      const validated = validateParsedRow(
-        row,
-        kind,
-      );
+      const validated = validateScopedRow(row);
 
       if (validated.errors.length > 0) {
         return {
@@ -469,10 +497,7 @@ function updateRowValue(
         accepted: false,
       };
 
-      const validated = validateParsedRow(
-        updated,
-        kind,
-      );
+      const validated = validateScopedRow(updated);
 
       return {
         ...validated,
@@ -495,7 +520,7 @@ async function handleCommit() {
 
   try {
     const reviewedRows = rows.map((row) => ({
-  ...validateParsedRow(row, kind),
+  ...validateScopedRow(row),
   reviewStatus: row.reviewStatus,
 }));
 
@@ -579,6 +604,7 @@ async function handleCommit() {
   };
   return <RoleScreen role="aslab" active="lab" title={title} back={stage === 'types' && !commitResult ? true : back}>
     {!isOnline && <Text style={sheet.alert}>Perangkat offline. Penyimpanan tidak tersedia.</Text>}
+    {kind === 'laboratories' && stage !== 'types' && !commitResult && !courseScopeReady && <Text accessibilityRole="alert" style={sheet.alert}>{courseScopeMessage}</Text>}
     {commitResult ? <>
       <FieldRow label="Hasil impor" value={context} />
       <Metrics items={[["Berhasil",commitResult.success],["Gagal",commitResult.failed],["Dilewati",commitResult.skipped]]} />
@@ -607,7 +633,7 @@ async function handleCommit() {
     </> : <>
       <FieldRow label="Data impor" value={context} />
       <Metrics items={[["Baris",rows.length],["Diterima",acceptedRows.length],["Perlu cek",pendingRows.length]]} />
-      {rows.map(row=><View key={row.rowNumber} style={sheet.panel}>
+      {scopedRows.map(row=><View key={row.rowNumber} style={sheet.panel}>
         <Text style={sheet.heading}>Baris {row.rowNumber} · {row.values.name || option.title}</Text>
         <View style={{ alignSelf: 'flex-start' }}>
           <StatusPill label={row.reviewStatus === 'accepted' ? 'Diterima' : row.reviewStatus === 'denied' ? 'Ditolak' : 'Perlu cek'}

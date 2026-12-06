@@ -60,12 +60,12 @@ test('failed signup never signs into an existing account; recovery is explicit a
   await h.api.prepareRegistration('a@example.test'); await h.emit(null); assert.equal(states.at(-1).status, 'draft'); stop();
 });
 
-test('stale client session cannot submit or review; review sends only target, decision and optional class', async () => {
+test('stale client session cannot submit or review; review sends only target, decision, final role and optional class', async () => {
   const h = setup(); h.auth.currentUser = { uid: 'reviewer' };
   await assert.rejects(h.api.sendRegistration('a', 'Alya', 'praktikan'));
-  await assert.rejects(h.api.decideRegistration('old-reviewer', 'a', 'approved', '5B'));
-  await assert.rejects(h.api.decideRegistration('reviewer', 'reviewer', 'approved', '5B'));
+  await assert.rejects(h.api.decideRegistration('old-reviewer', 'a', 'approved', '5B', 'praktikan'));
+  await assert.rejects(h.api.decideRegistration('reviewer', 'reviewer', 'approved', '5B', 'praktikan'));
   await assert.rejects(h.api.createRegistrationAccount('a@example.test', 'unused'));
-  assert.deepEqual(h.calls, []); await h.api.decideRegistration('reviewer', 'a', 'approved', '5B');
-  assert.deepEqual(h.calls.at(-1), { name: 'reviewRegistration', data: { uid: 'a', decision: 'approved', classId: '5B' } });
+  assert.deepEqual(h.calls, []); await h.api.decideRegistration('reviewer', 'a', 'approved', '5B', 'praktikan');
+  assert.deepEqual(h.calls.at(-1), { name: 'reviewRegistration', data: { uid: 'a', decision: 'approved', classId: '5B', finalRole: 'praktikan' } });
 });

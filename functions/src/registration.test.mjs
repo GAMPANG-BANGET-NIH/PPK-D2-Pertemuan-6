@@ -10,7 +10,7 @@ const { HttpsError } = require('firebase-functions/v2/https');
 const candidate = { uid: 'student', token: { email: 'student@example.test' } };
 const reviewer = { uid: 'reviewer', token: {} };
 const details = { name: '  Alya  ', requestedRole: 'praktikan' };
-const review = { uid: candidate.uid, decision: 'approved', classId: 'SI-5B' };
+const review = { uid: candidate.uid, decision: 'approved', classId: 'SI-5B', finalRole: 'praktikan' };
 
 // Run the actual callable handlers. Only the SDK transport/transaction is in memory.
 function fixture() {
@@ -62,7 +62,7 @@ test('public input cannot choose Aslab, set identity, decision or class; an exis
   await denied(f.submit(null), 'unauthenticated');
   await denied(f.submit({ uid: 'blank', token: {} }), 'invalid-argument');
   await denied(f.submit({ ...candidate, uid: 'invalid/path' }), 'invalid-argument');
-  for (const patch of [{ requestedRole: 'aslab' }, { name: ' ' }, { uid: 'other' }, { email: 'other@example.test' }, { status: 'approved' }, { classId: 'SI-5B' }]) {
+  for (const patch of [{ requestedRole: 'aslab' }, { name: ' ' }, { uid: 'other' }, { email: 'other@example.test' }, { status: 'approved' }, { finalRole: 'aslab' }, { classId: 'SI-5B' }]) {
     await denied(f.submit(candidate, { ...details, ...patch }), 'invalid-argument');
   }
   const original = { role: 'praktikan', classId: 'old' };
@@ -94,9 +94,9 @@ test('only a different existing Aslab can approve, using a real class for Prakti
 
 test('Asprak approval assigns no class/lab; neither a provisioned user nor a malformed request can be promoted', async () => {
   const f = fixture(); await f.submit(candidate, { ...details, requestedRole: 'asprak' });
-  await denied(f.decide(), 'invalid-argument');
+  await denied(f.decide(reviewer, { ...review, finalRole: 'asprak' }), 'invalid-argument');
   const saved = f.docs.get('registrationRequests/student');
-  const confirm = { uid: 'student', decision: 'approved' };
+  const confirm = { uid: 'student', decision: 'approved', finalRole: 'asprak' };
   for (const patch of [{ requestedRole: 'aslab' }, { uid: 'other' }]) {
     f.docs.set('registrationRequests/student', { ...saved, ...patch });
     await denied(f.decide(reviewer, confirm), 'failed-precondition');
@@ -126,4 +126,30 @@ test('interrupted commit leaves request pending; concurrent reviews yield exactl
   const results = await Promise.allSettled([f.decide(), f.decide(reviewer, { uid: 'student', decision: 'rejected' })]);
   assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
   assert.equal(f.docs.get('registrationRequests/student').status, 'approved'); assert.equal(f.docs.get('users/student').role, 'praktikan');
+});
+
+ test('final role may differ from requested role; class follows final role', async () => {
+  for (const [requestedRole, finalRole, classId] of [['praktikan', 'asprak', null], ['asprak', 'praktikan', 'SI-5B']]) {
+    const f = fixture(); await f.submit(candidate, { ...details, requestedRole });
+    const payload = { uid: 'student', decision: 'approved', finalRole };
+    if (classId) await denied(f.decide(reviewer, payload), 'invalid-argument');
+    await f.decide(reviewer, { ...payload, ...(classId ? { classId } : {}) });
+    assert.equal(f.docs.get('users/student').role, finalRole);
+    assert.equal(f.docs.get('users/student').classId, classId);
+    const saved = f.docs.get('registrationRequests/student');
+    assert.equal(saved.requestedRole, requestedRole); assert.equal(saved.finalRole, finalRole);
+  }
+});
+ test('approval requires a valid final role; rejection cannot assign role or class', async () => {
+  const f = fixture(); await f.submit();
+  for (const finalRole of [undefined, 'aslab']) {
+    const payload = { ...review }; delete payload.finalRole;
+    if (finalRole) payload.finalRole = finalRole;
+    await denied(f.decide(reviewer, payload), 'invalid-argument');
+  }
+  for (const patch of [{ finalRole: 'asprak' }, { classId: 'SI-5B' }]) {
+    await denied(f.decide(reviewer, { uid: 'student', decision: 'rejected', ...patch }), 'invalid-argument');
+  }
+  assert.equal(f.docs.has('users/student'), false);
+  assert.equal(f.docs.get('registrationRequests/student').status, 'pending');
 });
