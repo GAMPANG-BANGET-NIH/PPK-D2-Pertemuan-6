@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "283040370329",
+    "project_id": "tugasfirebase-ppk",
+    "storage_bucket": "tugasfirebase-ppk.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:283040370329:android:3233b63ecbd688db747208",
+        "android_client_info": {
+          "package_name": "com.morell29.Praktikum6PPK094"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "283040370329-ve2h8ea86q62l11sjt5ginjm8sqlvcru.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyChfB5eJvRnsEL7Vo0fu7Hdr7aeO61OOdQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "283040370329-ve2h8ea86q62l11sjt5ginjm8sqlvcru.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

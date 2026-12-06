@@ -36,12 +36,20 @@ yarn-error.*
 .firebaserc
 functions/.env
 functions/.env.local
+functions/.secret.local
 .emulator-data/
 .emulator-data-integration-test/
 scripts/.demo-*.json
 firebase-debug.log
 firestore-debug.log
 ui-debug.log
+
+# secrets & build artifacts (never commit)
+key-admin.json
+*firebase-adminsdk*.json
+*.apk
+*.aab
+firebase-export-*/
 
 # planning & cache
 .hermes/

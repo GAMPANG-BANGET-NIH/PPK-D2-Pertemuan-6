@@ -18,7 +18,12 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.morell29.Praktikum6PPK094"
+      "package": "com.morell29.Praktikum6PPK094",
+      "googleServicesFile": "./google-services.json",
+      "permissions": [
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
+      ]
     },
     "web": {
       "output": "static",
@@ -57,7 +62,7 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "70c1edc5-f451-4f72-b584-21a5bc1b857b"
+        "projectId": "b7302347-3989-4a4a-9ece-d4f490c6a6e5"
       }
     }
   }
