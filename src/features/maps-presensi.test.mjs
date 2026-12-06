@@ -141,60 +141,403 @@ const lowAccuracyReading = {
   timestamp: Date.now(),
 };
 
-test('Native MapsCanvas distinguishes device marker, lab markers, and radius circle, and skips unconfigured labs', () => {
-  const captured = { mapProps: null, markers: [], circles: [] };
-  const reactNativeMapsMock = {
-    __esModule: true,
-    default: (props) => {
-      captured.mapProps = props;
-      return React.createElement(native.View, { testID: 'mock-map' }, props.children);
+const inactiveLab = {
+  id: 'lab-off',
+  name: 'Lab Arsip',
+  latitude: -6.203,
+  longitude: 106.819,
+  radiusMeters: 40,
+  active: false,
+  createdAt: null,
+  updatedAt: null,
+};
+
+function createNativeCanvasHarness(initialProps) {
+  let stateIndex = 0;
+  let effectIndex = 0;
+  let refIndex = 0;
+  const states = [];
+  const refs = [];
+  const effectDeps = [];
+  const effects = [];
+  const injectedScripts = [];
+  const captured = { webViewProps: null, renderCount: 0 };
+
+  const reactHarness = {
+    ...React,
+    useState: (initial) => {
+      const idx = stateIndex++;
+      if (!(idx in states)) {
+        states[idx] = typeof initial === 'function' ? initial() : initial;
+      }
+      return [
+        states[idx],
+        (next) => {
+          states[idx] = typeof next === 'function' ? next(states[idx]) : next;
+        },
+      ];
     },
-    Marker: (props) => {
-      captured.markers.push(props);
-      return React.createElement(native.View, { testID: `marker-${props.identifier}` }, props.children);
+    useMemo: (fn) => fn(),
+    useRef: (initial) => {
+      const idx = refIndex++;
+      if (!(idx in refs)) {
+        refs[idx] = { current: initial };
+      }
+      return refs[idx];
     },
-    Circle: (props) => {
-      captured.circles.push(props);
-      return React.createElement(native.View, { testID: 'mock-circle' });
+    useEffect: (fn, deps) => {
+      const idx = effectIndex++;
+      const prev = effectDeps[idx];
+      if (!prev || !deps || deps.length !== prev.length || deps.some((d, i) => d !== prev[i])) {
+        effectDeps[idx] = deps;
+        effects.push(fn);
+      }
     },
   };
 
-  const { MapsCanvas, MAP_MARKER_PALETTE } = loadTsx('./maps-canvas.tsx', {
-    'react-native-maps': reactNativeMapsMock,
+  const webViewHandle = {
+    injectJavaScript: (script) => {
+      injectedScripts.push(script);
+    },
+  };
+
+  const WebViewMock = React.forwardRef((props, ref) => {
+    captured.renderCount += 1;
+    captured.webViewProps = props;
+    if (ref && typeof ref === 'object') {
+      ref.current = webViewHandle;
+    } else if (typeof ref === 'function') {
+      ref(webViewHandle);
+    }
+    return React.createElement(native.View, { testID: 'mock-leaflet-webview' });
+  });
+  WebViewMock.displayName = 'WebViewMock';
+
+  const mod = loadTsx('./maps-canvas.tsx', {
+    react: reactHarness,
+    'react-native-webview': {
+      __esModule: true,
+      default: WebViewMock,
+      WebView: WebViewMock,
+    },
     '../services/lokasi': lokasiMod,
   });
 
-  const html = renderToStaticMarkup(
-    React.createElement(MapsCanvas, {
-      labs: [labA, labB, unconfiguredLab],
-      selectedLabId: labA.id,
-      userLocation: insideReading,
-      onSelectLab: () => {},
-      focusTarget: null,
-    }),
-  );
+  let currentProps = initialProps;
 
-  assert.equal(captured.mapProps.showsUserLocation, false);
-  const deviceMarker = captured.markers.find((m) => m.identifier === 'user-current-location');
-  const selectedLabMarker = captured.markers.find((m) => m.identifier === labA.id);
-  const otherLabMarker = captured.markers.find((m) => m.identifier === labB.id);
-  const skippedMarker = captured.markers.find((m) => m.identifier === unconfiguredLab.id);
+  function render(nextProps = currentProps) {
+    currentProps = nextProps;
+    stateIndex = 0;
+    effectIndex = 0;
+    refIndex = 0;
+    effects.length = 0;
+    captured.webViewProps = null;
+    const element = mod.MapsCanvas(currentProps);
+    const html = renderToStaticMarkup(element);
+    for (const fx of effects.splice(0)) fx();
+    return { element, html };
+  }
 
-  assert.ok(deviceMarker);
-  assert.ok(selectedLabMarker);
-  assert.ok(otherLabMarker);
-  assert.equal(skippedMarker, undefined);
-  assert.notEqual(deviceMarker.pinColor, selectedLabMarker.pinColor);
-  assert.equal(deviceMarker.pinColor, MAP_MARKER_PALETTE.deviceFill);
-  assert.equal(selectedLabMarker.pinColor, MAP_MARKER_PALETTE.selectedLabFill);
-  assert.equal(otherLabMarker.pinColor, MAP_MARKER_PALETTE.activeLabFill);
-  assert.equal(captured.circles.length, 2);
-  assert.equal(captured.circles[0].radius, 50);
+  return { mod, render, captured, injectedScripts };
+}
+
+test('Native MapsCanvas renders Leaflet+OSM WebView, DESIGN.md palette, legend, skips unconfigured labs, and forwards select_lab via onMessage', () => {
+  const selectedIds = [];
+  const { mod, render, captured } = createNativeCanvasHarness({
+    labs: [labA, labB, inactiveLab, unconfiguredLab],
+    selectedLabId: labA.id,
+    userLocation: insideReading,
+    onSelectLab: (id) => selectedIds.push(id),
+    focusTarget: null,
+  });
+
+  const { html } = render();
+  const { MAP_MARKER_PALETTE } = mod;
+
+  assert.equal(MAP_MARKER_PALETTE.deviceFill, '#34B7F1');
+  assert.equal(MAP_MARKER_PALETTE.selectedLabFill, '#FF4F20');
+  assert.equal(MAP_MARKER_PALETTE.activeLabFill, '#1D2A6F');
+  assert.equal(MAP_MARKER_PALETTE.inactiveLabFill, '#A5AAC5');
+  assert.notEqual(MAP_MARKER_PALETTE.deviceFill, MAP_MARKER_PALETTE.selectedLabFill);
+
+  assert.ok(captured.webViewProps, 'WebView should be rendered');
+  assert.equal(captured.webViewProps.javaScriptEnabled, true);
+  assert.deepEqual(Array.from(captured.webViewProps.originWhitelist), ['*']);
+
+  const mapHtml = captured.webViewProps.source.html;
+  assert.match(mapHtml, /leaflet@1\.9\.4\/dist\/leaflet\.js/);
+  assert.match(mapHtml, /tile\.openstreetmap\.org/);
+  assert.match(mapHtml, /L\.circle\(/);
+  assert.match(mapHtml, /L\.marker\(/);
+  assert.match(mapHtml, /map\.flyTo\(/);
+  assert.match(mapHtml, /ReactNativeWebView\.postMessage/);
+  assert.match(mapHtml, /#34B7F1/);
+  assert.match(mapHtml, /#FF4F20/);
+  assert.match(mapHtml, /#1D2A6F/);
+  assert.match(mapHtml, /#A5AAC5/);
+  assert.match(mapHtml, /Lab Basis Data/);
+  assert.match(mapHtml, /Lab Jaringan/);
+  assert.match(mapHtml, /Lab Arsip/);
+  assert.doesNotMatch(mapHtml, /lab-unconf/);
+  assert.doesNotMatch(mapHtml, /Lab Baru Bulk/);
+
+  // 2-way marker click messaging via onMessage
+  captured.webViewProps.onMessage({
+    nativeEvent: { data: JSON.stringify({ type: 'select_lab', labId: labB.id }) },
+  });
+  captured.webViewProps.onMessage({ nativeEvent: { data: 'invalid-json' } });
+  captured.webViewProps.onMessage({ nativeEvent: { data: JSON.stringify({ type: 'unknown' }) } });
+  assert.deepEqual(selectedIds, [labB.id]);
+
+  // Loading indicator, legend, and unconfigured lab note
+  assert.match(html, /Memuat peta interaktif/);
   assert.match(html, /Lokasi perangkat/);
   assert.match(html, /Lab terpilih/);
   assert.match(html, /Lab aktif lain/);
+  assert.match(html, /Lab nonaktif/);
   assert.match(html, /Radius presensi/);
   assert.match(html, /1 laboratorium belum memiliki koordinat\/radius/);
+});
+
+test('Native MapsCanvas pushes dynamic state updates and focusTarget flyTo via injectJavaScript without reloading HTML', () => {
+  const { render, captured, injectedScripts } = createNativeCanvasHarness({
+    labs: [labA, labB, unconfiguredLab],
+    selectedLabId: labA.id,
+    userLocation: insideReading,
+    onSelectLab: () => {},
+    focusTarget: null,
+  });
+
+  render();
+  const initialHtml = captured.webViewProps.source.html;
+  assert.equal(injectedScripts.length, 0, 'Should wait until WebView map is ready before injecting');
+
+  // Simulate WebView load complete
+  captured.webViewProps.onLoad();
+  const afterLoad = render();
+  assert.doesNotMatch(afterLoad.html, /Memuat peta interaktif/);
+  assert.equal(captured.webViewProps.source.html, initialHtml, 'HTML source must remain stable without reload');
+  assert.equal(injectedScripts.length, 1);
+  assert.match(injectedScripts[0], /window\.__updateMapState\(/);
+  assert.match(injectedScripts[0], /"selectedLabId":"lab-a"/);
+  assert.doesNotMatch(injectedScripts[0], /lab-unconf/);
+
+  // Update selectedLabId, userLocation, and focusTarget dynamically
+  render({
+    labs: [labA, labB, unconfiguredLab],
+    selectedLabId: labB.id,
+    userLocation: outsideReading,
+    onSelectLab: () => {},
+    focusTarget: { latitude: labB.latitude, longitude: labB.longitude, nonce: 1 },
+  });
+
+  assert.equal(captured.webViewProps.source.html, initialHtml, 'Prop updates must not regenerate initial HTML');
+  assert.ok(
+    injectedScripts.some(
+      (s) => s.includes('window.__updateMapState(') && s.includes('"selectedLabId":"lab-b"') && s.includes(String(outsideReading.latitude)),
+    ),
+    'Should inject updated state with new selectedLabId and userLocation',
+  );
+  assert.ok(
+    injectedScripts.some((s) => s.includes(`window.__focusMap(${labB.latitude},${labB.longitude})`)),
+    'Should inject focusTarget flyTo script',
+  );
+});
+
+test('Native MapsCanvas renders non-blocking fallback on WebView onError, onHttpError, and offline map_error while keeping legend', () => {
+  const { render, captured } = createNativeCanvasHarness({
+    labs: [labA, labB],
+    selectedLabId: labA.id,
+    userLocation: insideReading,
+    onSelectLab: () => {},
+    focusTarget: null,
+  });
+
+  render();
+  // Benign favicon 404 should be ignored
+  captured.webViewProps.onHttpError({
+    nativeEvent: { statusCode: 404, url: 'https://presensi-praktikum.app/favicon.ico' },
+  });
+  const afterFavicon = render();
+  assert.doesNotMatch(afterFavicon.html, /Peta Gagal Dimuat/);
+
+  // Real HTTP error triggers non-blocking fallback
+  captured.webViewProps.onHttpError({
+    nativeEvent: { statusCode: 503, url: 'https://presensi-praktikum.app/' },
+  });
+  const afterHttpErr = render();
+  assert.match(afterHttpErr.html, /Peta Gagal Dimuat/);
+  assert.match(afterHttpErr.html, /HTTP 503/);
+  assert.match(afterHttpErr.html, /Muat Ulang Peta/);
+  assert.match(afterHttpErr.html, /Lokasi perangkat/);
+  assert.match(afterHttpErr.html, /Radius presensi/);
+
+  // Fresh instance to verify onError and offline map_error
+  const errHarness = createNativeCanvasHarness({
+    labs: [labA],
+    selectedLabId: labA.id,
+    userLocation: null,
+    onSelectLab: () => {},
+    focusTarget: null,
+  });
+  errHarness.render();
+  errHarness.captured.webViewProps.onError({});
+  const afterOnError = errHarness.render();
+  assert.match(afterOnError.html, /Peta Gagal Dimuat/);
+  assert.match(afterOnError.html, /Muat Ulang Peta/);
+
+  const offlineHarness = createNativeCanvasHarness({
+    labs: [labA],
+    selectedLabId: labA.id,
+    userLocation: null,
+    onSelectLab: () => {},
+    focusTarget: null,
+  });
+  offlineHarness.render();
+  offlineHarness.captured.webViewProps.onMessage({
+    nativeEvent: { data: JSON.stringify({ type: 'map_error', message: 'Offline map gagal dimuat.' }) },
+  });
+  const afterOfflineMsg = offlineHarness.render();
+  assert.match(afterOfflineMsg.html, /Peta Gagal Dimuat/);
+  assert.match(afterOfflineMsg.html, /Offline map gagal dimuat\./);
+});
+
+test('Generated Leaflet HTML script executes cleanly with injected update/focus scripts and offline fallback', () => {
+  const { mod } = createNativeCanvasHarness({
+    labs: [labA, labB],
+    selectedLabId: labA.id,
+    userLocation: insideReading,
+    onSelectLab: () => {},
+    focusTarget: null,
+  });
+
+  const html = mod.buildLeafletMapHtml({
+    labs: [
+      { id: labA.id, name: labA.name, latitude: labA.latitude, longitude: labA.longitude, radiusMeters: labA.radiusMeters, active: true },
+      { id: labB.id, name: labB.name, latitude: labB.latitude, longitude: labB.longitude, radiusMeters: labB.radiusMeters, active: true },
+    ],
+    selectedLabId: labA.id,
+    userLocation: { latitude: insideReading.latitude, longitude: insideReading.longitude, accuracy: insideReading.accuracy },
+  });
+
+  const scriptMatches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+  assert.equal(scriptMatches.length, 1, 'Expected one inline script block in Leaflet HTML');
+  const inlineScript = scriptMatches[0][1];
+
+  // 1) Online path with mocked Leaflet
+  const posted = [];
+  const circles = [];
+  const markers = [];
+  const flyCalls = [];
+  const mockMap = {
+    attributionControl: { setPrefix: () => {} },
+    setView: () => mockMap,
+    flyTo: (coords, zoom) => flyCalls.push({ coords, zoom }),
+    removeLayer: () => {},
+  };
+  const mockLayerGroup = {
+    addTo: () => mockLayerGroup,
+    clearLayers: () => {
+      circles.length = 0;
+      markers.length = 0;
+    },
+  };
+  const mockWindow = {
+    ReactNativeWebView: { postMessage: (raw) => posted.push(JSON.parse(raw)) },
+  };
+  const leafletMock = {
+    map: () => mockMap,
+    tileLayer: () => ({ addTo: () => {} }),
+    layerGroup: () => mockLayerGroup,
+    circle: (coords, opts) => {
+      circles.push({ coords, opts });
+      return { addTo: () => {} };
+    },
+    divIcon: (opts) => opts,
+    marker: (coords, opts) => {
+      const m = {
+        coords,
+        opts,
+        handlers: {},
+        tooltip: '',
+        addTo: () => m,
+        bindTooltip: (text) => {
+          m.tooltip = text;
+          return m;
+        },
+        setTooltipContent: (text) => {
+          m.tooltip = text;
+          return m;
+        },
+        setLatLng: (next) => {
+          m.coords = next;
+        },
+        on: (ev, cb) => {
+          m.handlers[ev] = cb;
+        },
+      };
+      if (opts.zIndexOffset !== 300) {
+        markers.push(m);
+      }
+      return m;
+    },
+  };
+
+  const ctx = {
+    window: mockWindow,
+    document: {
+      getElementById: () => ({ style: {} }),
+    },
+    L: leafletMock,
+  };
+
+  runInNewContext(inlineScript, ctx);
+  assert.ok(posted.some((m) => m.type === 'map_ready'), 'Should emit map_ready after initialization');
+  assert.equal(circles.length, 2);
+  assert.equal(circles[0].opts.fillColor, '#FF4F20');
+  assert.equal(circles[1].opts.fillColor, '#1D2A6F');
+  assert.equal(markers.length, 2);
+
+  // Trigger marker click -> select_lab message
+  markers[1].handlers.click();
+  assert.ok(
+    posted.some((m) => m.type === 'select_lab' && m.labId === labB.id),
+    'Clicking second lab marker should post select_lab message',
+  );
+
+  // Execute injected state update + focus scripts against the live WebView window
+  const updateScript = mod.buildMapStateUpdateScript({
+    labs: [
+      { id: labA.id, name: labA.name, latitude: labA.latitude, longitude: labA.longitude, radiusMeters: labA.radiusMeters, active: true },
+      { id: labB.id, name: labB.name, latitude: labB.latitude, longitude: labB.longitude, radiusMeters: labB.radiusMeters, active: true },
+    ],
+    selectedLabId: labB.id,
+    userLocation: { latitude: outsideReading.latitude, longitude: outsideReading.longitude, accuracy: outsideReading.accuracy },
+  });
+  runInNewContext(updateScript, ctx);
+  assert.equal(circles[0].opts.fillColor, '#1D2A6F');
+  assert.equal(circles[1].opts.fillColor, '#FF4F20');
+
+  const focusScript = mod.buildMapFocusScript(labB.latitude, labB.longitude);
+  runInNewContext(focusScript, ctx);
+  assert.equal(flyCalls.length, 1);
+  assert.equal(flyCalls[0].zoom, 17);
+  assert.equal(flyCalls[0].coords[0], labB.latitude);
+  assert.equal(flyCalls[0].coords[1], labB.longitude);
+
+  // 2) Offline path when Leaflet CDN fails to load (L is undefined)
+  const offlinePosted = [];
+  const mapEl = { style: {} };
+  const fallbackEl = { style: {} };
+  runInNewContext(inlineScript, {
+    window: { ReactNativeWebView: { postMessage: (raw) => offlinePosted.push(JSON.parse(raw)) } },
+    document: {
+      getElementById: (id) => (id === 'map' ? mapEl : fallbackEl),
+    },
+  });
+  assert.equal(mapEl.style.display, 'none');
+  assert.equal(fallbackEl.style.display, 'block');
+  assert.ok(offlinePosted.some((m) => m.type === 'map_error'));
 });
 
 test('Web MapsCanvas renders Leaflet OSM iframe, legend, device coordinates, lab distance, and in/out radius status', () => {
