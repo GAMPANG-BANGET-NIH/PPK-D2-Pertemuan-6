@@ -17,8 +17,6 @@ import {
   doc,
   onSnapshot,
   query,
-  runTransaction,
-  serverTimestamp,
   where,
   type DocumentData,
   type Unsubscribe,
@@ -48,6 +46,8 @@ export type AttendanceLocationResult = {
   success: boolean;
   distanceMeters: number;
   message: string;
+  onTime?: boolean;
+  lateMinutes?: number;
 };
 
 export type MarkAttendanceLocationOptions = {
@@ -126,6 +126,11 @@ function mapAttendance(data: DocumentData): Attendance {
       ? data.distanceMeters
       : undefined;
   const validatedAt = toDate(data.validatedAt);
+  const onTime = typeof data.onTime === 'boolean' ? data.onTime : undefined;
+  const lateMinutes =
+    typeof data.lateMinutes === 'number' && Number.isFinite(data.lateMinutes) && data.lateMinutes >= 0
+      ? Math.round(data.lateMinutes)
+      : undefined;
 
   return {
     uid: typeof data.uid === 'string' ? data.uid : '',
@@ -135,6 +140,8 @@ function mapAttendance(data: DocumentData): Attendance {
     ...(method ? { verificationMethod: method } : {}),
     ...(distanceMeters !== undefined ? { distanceMeters } : {}),
     ...(validatedAt !== null ? { validatedAt } : {}),
+    ...(onTime !== undefined ? { onTime } : {}),
+    ...(lateMinutes !== undefined ? { lateMinutes } : {}),
   };
 }
 
@@ -357,58 +364,4 @@ export async function markAttendanceWithLocation(
   } catch (error) {
     throw new Error(mapAttendanceError(error));
   }
-}
-
-/* ------------------------------------------------------------------ */
-/* Kompatibilitas mundur Sprint 2 (dipakai `use-presensi.ts` lama)     */
-/* ------------------------------------------------------------------ */
-
-export async function markAttendance(
-  user: AppUser,
-  session: Session,
-): Promise<void> {
-  if (!user.classId) {
-    throw new Error('Kelas praktikan belum tersedia.');
-  }
-
-  if (user.role !== 'praktikan') {
-    throw new Error('Hanya praktikan yang dapat melakukan presensi.');
-  }
-
-  if (user.classId !== session.classId) {
-    throw new Error('Sesi ini bukan untuk kelasmu.');
-  }
-
-  const sessionRef = doc(db, 'sessions', session.id);
-  const attendanceRef = doc(db, 'sessions', session.id, 'attendance', user.uid);
-
-  await runTransaction(db, async (transaction) => {
-    const sessionSnapshot = await transaction.get(sessionRef);
-    const attendanceSnapshot = await transaction.get(attendanceRef);
-
-    if (!sessionSnapshot.exists()) {
-      throw new Error('Sesi praktikum tidak ditemukan.');
-    }
-
-    const sessionData = sessionSnapshot.data();
-
-    if (sessionData.classId !== user.classId) {
-      throw new Error('Kelas praktikan tidak sesuai.');
-    }
-
-    if (sessionData.status !== 'dibuka') {
-      throw new Error('Presensi hanya tersedia saat sesi dibuka.');
-    }
-
-    if (attendanceSnapshot.exists()) {
-      throw new Error('Kamu sudah melakukan presensi pada sesi ini.');
-    }
-
-    transaction.set(attendanceRef, {
-      uid: user.uid,
-      name: user.name,
-      classId: user.classId,
-      attendedAt: serverTimestamp(),
-    });
-  });
 }

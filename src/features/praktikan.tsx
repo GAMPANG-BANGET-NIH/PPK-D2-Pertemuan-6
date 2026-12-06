@@ -58,9 +58,9 @@ export default function PraktikanScreen({ user }: { user: AppUser | null }) {
     {tab === 'home' && <>
       <HomeHeroHeader ctaLabel="Presensi GPS" onPressCta={() => route('/presensi-lokasi')} />
       <QuickActionsRow items={[
-        { key:'presensi', label:'Presensi', icon:'check', onPress:() => route('/presensi-lokasi') },
+        { key:'presensi', label:'Presensi', icon:'check', accent: true, onPress:() => route('/presensi-lokasi') },
         { key:'izin', label:'Izin', icon:'doc', onPress:() => go('/praktikan?tab=izin') },
-        { key:'tagihan', label:'Tagihan', icon:'wallet', onPress:() => go('/tagihan') },
+        { key:'tagihan', label:'Tagihan', icon:'wallet', badge: standing.unpaidFines.length > 0 ? standing.unpaidFines.length : undefined, onPress:() => go('/tagihan') },
         { key:'lainnya', label:'Lainnya', icon:'dots', onPress:() => go('/praktikan?tab=lainnya') },
       ]} />
     </>}
@@ -69,7 +69,8 @@ export default function PraktikanScreen({ user }: { user: AppUser | null }) {
       <SurfaceCard icon="calendar" title={focus?.date === today ? 'Jadwal presensi hari ini' : focus && focus.date < today ? 'Sesi terakhir' : 'Jadwal presensi berikutnya'}
         subtitle={focus ? `${focus.title} · ${range(focus)}` : 'Belum ada sesi untuk kelas Anda.'} onPress={() => focus ? dayLink(focus.date) : go('/praktikan?tab=jadwal')} />
       <SurfaceCard icon="check" title="Status presensi" subtitle={focus ? `${longDate(focus.date)} · ${standing.standingBySession.get(focus.id)?.presentation.praktikanLabel ?? status[focus.status]}` : 'Belum ada catatan sesi.'} onPress={() => go('/praktikan?tab=rekap')} />
-      <SurfaceCard icon="wallet" title="Tagihan denda" subtitle={standing.unpaidFines.length ? `${standing.unpaidFines.length} tagihan menunggu pembayaran · ${formatRupiah(standing.totalUnpaidAmount)}` : 'Tidak ada tagihan tertunggak.'} onPress={() => go('/tagihan')} />
+      <SurfaceCard icon="wallet" title="Tagihan denda" subtitle={standing.unpaidFines.length ? `${standing.unpaidFines.length} tagihan menunggu pembayaran · ${formatRupiah(standing.totalUnpaidAmount)}` : 'Tidak ada tagihan tertunggak.'} pillLabel={standing.unpaidFines.length ? `${standing.unpaidFines.length} belum dibayar` : undefined} pillTone={standing.unpaidFines.length ? 'warning' : undefined} onPress={() => go('/tagihan')} />
+      <SurfaceCard icon="pin" title="Peta Lab" subtitle="Pantau lokasi, radius presensi, dan aktivitas laboratorium" onPress={() => go('/maps')} />
     </>}
     {tab === 'izin' && (sessionsError ? <Text accessibilityRole="alert" style={sheet.alert}>{sessionsError}</Text> : loadingSessions ?
       <ActivityIndicator accessibilityLabel="Memuat sesi kelas" color={UI.primary} /> : ordered.length ? ordered.map(s =>

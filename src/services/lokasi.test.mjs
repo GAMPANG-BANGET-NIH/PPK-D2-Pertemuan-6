@@ -312,8 +312,12 @@ test('watchUserLocation removes subscription if unsubscribed while watchPosition
 });
 
 test('formatDistanceMeters and formatCoordinates format values cleanly', () => {
-  const { formatDistanceMeters, formatCoordinates } = loadLokasi();
+  const { formatDistanceMeters, formatCoordinates, isLabLocationConfigured } = loadLokasi();
   assert.equal(formatDistanceMeters(24.6), '25 m');
   assert.equal(formatDistanceMeters(1350), '1,35 km');
   assert.equal(formatCoordinates(-6.2, 106.816666), '-6.200000, 106.816666');
+  assert.equal(isLabLocationConfigured({ latitude: -6.2, longitude: 106.8, radiusMeters: 50 }), true);
+  assert.equal(isLabLocationConfigured({ latitude: 0, longitude: 0, radiusMeters: 0 }), false);
+  assert.equal(isLabLocationConfigured({ latitude: 95, longitude: 106.8, radiusMeters: 50 }), false);
+  assert.equal(isLabLocationConfigured(null), false);
 });

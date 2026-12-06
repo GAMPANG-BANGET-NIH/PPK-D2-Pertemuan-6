@@ -668,6 +668,26 @@ export function subscribeScopedLabSessions(labId: string, onData: Callback<Sessi
     onError);
 }
 
+export function subscribeScopedLabSchedules(labId: string, onData: Callback<ScheduleLabInfo>, onError: ErrorCallback): Unsubscribe {
+  return onSnapshot(query(collection(db, 'schedules'), where('labId', '==', labId)),
+    { includeMetadataChanges: true },
+    (snap) => {
+      if (!snap.metadata.fromCache) {
+        onData(
+          snap.docs
+            .map((d) => mapScheduleLab(d.id, d.data()))
+            .sort(
+              (a, b) =>
+                a.dayOfWeek - b.dayOfWeek ||
+                a.startTime.localeCompare(b.startTime) ||
+                a.course.localeCompare(b.course, 'id'),
+            ),
+        );
+      }
+    },
+    onError);
+}
+
 export function subscribeAslabLaboratorium(
   labId: string,
   onData: (lab: AslabLaboratorium | null) => void,

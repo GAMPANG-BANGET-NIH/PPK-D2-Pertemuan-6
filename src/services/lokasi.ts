@@ -123,6 +123,21 @@ export function isValidCoordinatePair(latitude: number, longitude: number): bool
 }
 
 /**
+ * Memastikan laboratorium memiliki pasangan koordinat valid dan radius > 0
+ * (lab hasil bulk insert yang belum dilengkapi Aslab terpetakan ke radius 0).
+ */
+export function isLabLocationConfigured(
+  lab: Pick<LabProximityTarget, 'latitude' | 'longitude' | 'radiusMeters'> | null | undefined,
+): boolean {
+  return Boolean(
+    lab &&
+      isValidCoordinatePair(lab.latitude, lab.longitude) &&
+      Number.isFinite(lab.radiusMeters) &&
+      lab.radiusMeters > 0,
+  );
+}
+
+/**
  * Mengonversi `LocationObject` dari `expo-location` ke `LocationReading`
  * tervalidasi. Menolak akurasi `null`/<=0 agar tidak disalahartikan sebagai 0m.
  */

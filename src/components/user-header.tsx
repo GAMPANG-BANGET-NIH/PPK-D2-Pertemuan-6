@@ -69,7 +69,7 @@ export function UserHeader({ profile = false, detail }: { profile?: boolean; det
       accessibilityState={{ busy: submitting, disabled: submitting }} onPress={logout} style={styles.exit}>
       <Text style={styles.exitText}>{submitting ? 'Keluar…' : 'Keluar'}</Text>
     </Pressable>
-    {error && <Text accessibilityRole="alert" style={{ color: '#991B1B' }}>{error}</Text>}
+    {error && <Text accessibilityRole="alert" style={{ color: '#E0461C', fontWeight: '600' }}>{error}</Text>}
   </View>;
   return (
     <View style={[styles.hero, HERO_BAR]}>
@@ -96,14 +96,14 @@ export function UserHeader({ profile = false, detail }: { profile?: boolean; det
   );
 }
 const styles = StyleSheet.create({
-  profileCard: { padding: 13, gap: 12, flexDirection: 'row', alignItems: 'center', backgroundColor: 'white', borderWidth: 1, borderColor: '#DCE5F3', borderRadius: 13, minHeight: 74 },
-  profileIcon: { width: 42, height: 42, gap: 2, borderRadius: 11, backgroundColor: '#E8F0FD', alignItems: 'center', justifyContent: 'center' },
-  head: { width: 10, height: 10, borderWidth: 2, borderRadius: 9, borderColor: '#1E53A9' },
-  shoulders: { width: 19, height: 9, borderWidth: 2, borderTopLeftRadius: 10, borderTopRightRadius: 10, borderBottomWidth: 0, borderColor: '#1E53A9' },
-  profileName: { color: '#122441', fontSize: 16, fontWeight: '700' },
-  profileMeta: { color: '#465D7B', fontSize: 14 },
-  exit: { minHeight: 46, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E6EEFC' },
-  exitText: { color: '#1E53A9', fontSize: 15, fontWeight: '700' },
+  profileCard: { padding: 14, gap: 12, flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#EDEEF3', borderRadius: 16, minHeight: 74 },
+  profileIcon: { width: 44, height: 44, gap: 2, borderRadius: 12, backgroundColor: '#E7F6FD', alignItems: 'center', justifyContent: 'center' },
+  head: { width: 10, height: 10, borderWidth: 2, borderRadius: 9, borderColor: '#1D2A6F' },
+  shoulders: { width: 19, height: 9, borderWidth: 2, borderTopLeftRadius: 10, borderTopRightRadius: 10, borderBottomWidth: 0, borderColor: '#1D2A6F' },
+  profileName: { color: '#1D2A6F', fontSize: 16, fontWeight: '700' },
+  profileMeta: { color: '#6A72A0', fontSize: 14 },
+  exit: { minHeight: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EDEEF3' },
+  exitText: { color: '#1D2A6F', fontSize: 15, fontWeight: '700' },
   hero: {
     paddingBottom: 36,
     paddingHorizontal: 16,

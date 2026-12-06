@@ -39,8 +39,20 @@ export function RekapKehadiranContent({
     <FieldRow label="Sesi" value={`${session.title} · ${longDate(session.date)}`} />
     <Metrics items={[["Hadir",summary.hadir],["Terlambat",summary.terlambat],["Izin",summary.izin]]} />
     <Text style={sheet.note}>Belum hadir: {summary.belumHadir} · Total: {summary.total}</Text>
-    {visible.map(row => <SurfaceCard key={row.uid} icon={row.status === 'izin' ? 'doc' : row.status === 'belum_hadir' ? 'user' : 'check'} title={row.name}
-      subtitle={[describeAttendanceStatus(row.status,row.lateMinutes).recapLabel,row.attendedAt?.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}),row.classId,typeof row.distanceMeters === 'number' && `GPS ${Math.round(row.distanceMeters)} m`,row.permissionReason,row.fine && `${formatRupiah(row.fine.amount)} · ${formatFineStatusLabel(row.fine.status)}`].filter(Boolean).join(' · ')} />)}
+    {visible.map(row => {
+      const presentation = describeAttendanceStatus(row.status, row.lateMinutes);
+      const pillTone =
+        row.status === 'hadir'
+          ? 'success'
+          : row.status === 'terlambat'
+            ? 'warning'
+            : row.status === 'izin'
+              ? 'info'
+              : 'neutral';
+      return <SurfaceCard key={row.uid} icon={row.status === 'izin' ? 'doc' : row.status === 'belum_hadir' ? 'user' : 'check'} title={row.name}
+        pillLabel={presentation.recapLabel} pillTone={pillTone}
+        subtitle={[row.attendedAt?.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}),row.classId,typeof row.distanceMeters === 'number' && `GPS ${Math.round(row.distanceMeters)} m`,row.permissionReason,row.fine && `${formatRupiah(row.fine.amount)} · ${formatFineStatusLabel(row.fine.status)}`].filter(Boolean).join(' · ') || undefined} />;
+    })}
     {!visible.length && <Text style={sheet.note}>{summary.total ? 'Tidak ada praktikan pada filter ini.' : 'Belum ada peserta terdaftar.'}</Text>}
     <Action title={expanded ? 'Tutup filter dan aturan sesi' : 'Filter dan aturan sesi'} secondary onPress={() => setExpanded(!expanded)} />
     {expanded && <><Chips value={statusFilter} items={[{key:'semua',label:'Semua'},{key:'hadir',label:'Hadir'},{key:'terlambat',label:'Terlambat'},{key:'izin',label:'Izin'},{key:'belum_hadir',label:'Belum hadir'}]} onChange={setStatusFilter} />
