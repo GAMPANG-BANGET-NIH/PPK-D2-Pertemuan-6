@@ -1,5 +1,5 @@
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import {
   Action,
@@ -53,6 +53,81 @@ type AslabMembersProps = {
   laboratories?: AslabLaboratorium[];
 };
 
+type MemberPreview = {
+  email: string;
+  role: LabMemberRole;
+  labId: string;
+  input: LabMemberInput;
+};
+
+// Pencarian profil saja, tanpa menulis ke Firestore.
+async function findMemberByEmail(
+  email: string,
+  role: LabMemberRole,
+): Promise<LabMemberInput> {
+  const snapshot = await getDocsFromServer(
+    query(
+      collection(db, 'users'),
+      where('email', '==', email),
+      limit(2),
+    ),
+  );
+
+  if (snapshot.empty) {
+    throw new Error(
+      'Pengguna dengan email tersebut tidak ditemukan.',
+    );
+  }
+
+  if (snapshot.size > 1) {
+    throw new Error(
+      'Email terdaftar pada lebih dari satu profil.',
+    );
+  }
+
+  const userDoc = snapshot.docs[0];
+  const profile = userDoc.data();
+
+  if (profile.role !== role) {
+    throw new Error(
+      `Role pengguna tidak sesuai. Pilih email ${
+        role === 'praktikan'
+          ? 'Praktikan'
+          : 'Asprak'
+      }.`,
+    );
+  }
+
+  const input: LabMemberInput = {
+    uid: userDoc.id,
+
+    name:
+      typeof profile.name === 'string'
+        ? profile.name.trim()
+        : '',
+
+    ...(role === 'praktikan'
+      ? {
+          classId:
+            typeof profile.classId === 'string'
+              ? profile.classId.trim()
+              : '',
+        }
+      : {}),
+  };
+
+  const error = validateLabMemberInput(
+    input,
+    role,
+  );
+
+  if (error) {
+    throw new Error(error);
+  }
+
+  return input;
+}
+
 export default function AslabMembers({
   labId,
   active,
@@ -66,58 +141,89 @@ export default function AslabMembers({
 
   const [email, setEmail] = useState('');
 
+  const [preview, setPreview] =
+    useState<MemberPreview | null>(null);
+
+  const [searching, setSearching] =
+    useState(false);
+
   const [validationError, setValidationError] =
     useState<string | null>(null);
 
   const [success, setSuccess] =
     useState<string | null>(null);
 
+  // Mencegah aksi ganda sebelum React selesai render.
+  const actionLock = useRef(false);
+
   const members = useLabMembers(labId, role);
   const mutation = useAslabMutation();
 
+  const busy = searching || mutation.saving;
+
   const disabled =
-    mutation.saving ||
+    busy ||
     !mutation.isOnline ||
     !active;
 
+  const validPreview =
+    preview !== null &&
+    preview.labId === labId &&
+    preview.role === role &&
+    preview.email === email.trim().toLowerCase();
+
   function resetForm() {
     setEmail('');
+    setPreview(null);
     setValidationError(null);
     setSuccess(null);
     mutation.clearError();
   }
 
   function changeRole(nextRole: LabMemberRole) {
-    if (mutation.saving) return;
+    if (busy || actionLock.current) return;
 
     setRole(nextRole);
     resetForm();
   }
 
+  function handleEmailChange(value: string) {
+    if (busy || actionLock.current) return;
+
+    setEmail(value);
+    setPreview(null);
+    setValidationError(null);
+    setSuccess(null);
+    mutation.clearError();
+  }
+
   function handleOpenForm() {
-    if (disabled) return;
+    if (disabled || actionLock.current) return;
 
     resetForm();
     onAdd();
   }
 
   function handleCancel() {
-    if (mutation.saving) return;
+    if (busy || actionLock.current) return;
 
     resetForm();
     onList();
   }
 
-  async function handleAdd() {
-    if (disabled) return;
+  // TAHAP 1: Cari pengguna dan tampilkan preview.
+  // Tidak ada penulisan data anggota pada tahap ini.
+  async function handleSearch() {
+    if (disabled || actionLock.current) return;
 
+    setPreview(null);
     setValidationError(null);
     setSuccess(null);
     mutation.clearError();
 
-    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedEmail =
+      email.trim().toLowerCase();
 
-    // Validasi email kosong.
     if (!normalizedEmail) {
       setValidationError(
         'Email pengguna wajib diisi.',
@@ -125,91 +231,115 @@ export default function AslabMembers({
       return;
     }
 
-    // Validasi format email.
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    if (
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
+        normalizedEmail,
+      )
+    ) {
       setValidationError(
         'Format email tidak valid.',
       );
       return;
     }
 
+    actionLock.current = true;
+    setSearching(true);
+
     try {
       await mutation.execute(async () => {
-        // Cari profil pengguna berdasarkan email.
-        const snapshot = await getDocsFromServer(
-          query(
-            collection(db, 'users'),
-            where('email', '==', normalizedEmail),
-            limit(2),
-          ),
-        );
-
-        // Email tidak terdaftar.
-        if (snapshot.empty) {
-          throw new Error(
-            'Pengguna dengan email tersebut tidak ditemukan.',
-          );
-        }
-
-        // Mencegah pemilihan profil yang ambigu.
-        if (snapshot.size > 1) {
-          throw new Error(
-            'Email terdaftar pada lebih dari satu profil.',
-          );
-        }
-
-        const userDoc = snapshot.docs[0];
-        const profile = userDoc.data();
-
-        // Validasi kesesuaian role.
-        if (profile.role !== role) {
-          throw new Error(
-            `Role pengguna tidak sesuai. Pilih email ${
-              role === 'praktikan'
-                ? 'Praktikan'
-                : 'Asprak'
-            }.`,
-          );
-        }
-
-        // Ambil data anggota secara otomatis.
-        const input: LabMemberInput = {
-          uid: userDoc.id,
-
-          name:
-            typeof profile.name === 'string'
-              ? profile.name.trim()
-              : '',
-
-          ...(role === 'praktikan'
-            ? {
-                classId:
-                  typeof profile.classId === 'string'
-                    ? profile.classId.trim()
-                    : '',
-              }
-            : {}),
-        };
-
-        // Gunakan validasi service yang sudah tersedia.
-        const error = validateLabMemberInput(
-          input,
+        const input = await findMemberByEmail(
+          normalizedEmail,
           role,
         );
 
-        if (error) {
-          throw new Error(error);
+        if (
+          members.data.some(
+            (member) => member.uid === input.uid,
+          )
+        ) {
+          throw new Error(
+            'Pengguna sudah menjadi anggota laboratorium ini.',
+          );
         }
 
-        // Gunakan service Single Insert yang sudah ada.
-        await addLabMember(labId, role, input);
+        setPreview({
+          email: normalizedEmail,
+          role,
+          labId,
+          input,
+        });
+      });
+    } catch {
+      setPreview(null);
+      // Error ditampilkan melalui mutation.error.
+    } finally {
+      setSearching(false);
+      actionLock.current = false;
+    }
+  }
+
+  // TAHAP 2: Konfirmasi identitas dan simpan.
+  async function handleConfirmAdd() {
+    if (
+      disabled ||
+      actionLock.current ||
+      !preview ||
+      !validPreview
+    ) {
+      return;
+    }
+
+    const confirmed = preview;
+
+    setValidationError(null);
+    setSuccess(null);
+    mutation.clearError();
+
+    actionLock.current = true;
+
+    try {
+      await mutation.execute(async () => {
+        // Baca ulang profil dari server sebelum menyimpan.
+        const latestInput = await findMemberByEmail(
+          confirmed.email,
+          confirmed.role,
+        );
+
+        const identityChanged =
+          latestInput.uid !== confirmed.input.uid ||
+          latestInput.name !== confirmed.input.name ||
+          latestInput.classId !==
+            confirmed.input.classId;
+
+        if (identityChanged) {
+          setPreview(null);
+
+          throw new Error(
+            'Data pengguna telah berubah. Silakan cari ulang dan konfirmasi kembali.',
+          );
+        }
+
+        // Service tetap melakukan validasi akhir:
+        // kewenangan Aslab, lab aktif, role,
+        // kelas, dan anggota ganda.
+        await addLabMember(
+          confirmed.labId,
+          confirmed.role,
+          latestInput,
+        );
       });
 
       setEmail('');
-      setSuccess('Anggota berhasil ditambahkan.');
+      setPreview(null);
+      setSuccess(
+        'Anggota berhasil ditambahkan.',
+      );
+
       onList();
     } catch {
       // Error ditampilkan melalui mutation.error.
+    } finally {
+      actionLock.current = false;
     }
   }
 
@@ -243,11 +373,7 @@ export default function AslabMembers({
               placeholderTextColor={UI.inkMuted}
               editable={!disabled}
               value={email}
-              onChangeText={(value) => {
-                setEmail(value);
-                setValidationError(null);
-                mutation.clearError();
-              }}
+              onChangeText={handleEmailChange}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="email-address"
@@ -264,28 +390,137 @@ export default function AslabMembers({
             {role === 'praktikan'
               ? 'Praktikan'
               : 'Asprak'}{' '}
-            yang telah terdaftar. Data pengguna akan
-            diambil secara otomatis.
+            yang telah terdaftar. Cari pengguna
+            dan periksa identitasnya sebelum
+            menyimpan.
           </Text>
 
           <Action
-            title="Simpan anggota"
+            title={
+              validPreview
+                ? 'Cari ulang pengguna'
+                : 'Cari pengguna'
+            }
             disabled={disabled}
-            busy={mutation.saving}
-            onPress={handleAdd}
+            busy={searching}
+            onPress={handleSearch}
           />
+
+          {preview && validPreview && (
+            <>
+              <View
+                style={[
+                  sheet.panel,
+                  { gap: 12 },
+                ]}
+              >
+                <Text style={sheet.label}>
+                  Pengguna ditemukan
+                </Text>
+
+                <SurfaceCard
+                  icon="user"
+                  title={preview.input.name}
+                  subtitle={
+                    preview.role === 'praktikan'
+                      ? 'Praktikan'
+                      : 'Asprak'
+                  }
+                />
+
+                <View style={{ gap: 4 }}>
+                  <Text style={sheet.label}>
+                    Nama lengkap
+                  </Text>
+
+                  <Text
+                    style={{
+                      fontSize: 15,
+                      color: UI.ink,
+                    }}
+                  >
+                    {preview.input.name}
+                  </Text>
+                </View>
+
+                <View style={{ gap: 4 }}>
+                  <Text style={sheet.label}>
+                    Email
+                  </Text>
+
+                  <Text
+                    style={{
+                      fontSize: 15,
+                      color: UI.ink,
+                    }}
+                  >
+                    {preview.email}
+                  </Text>
+                </View>
+
+                <View style={{ gap: 4 }}>
+                  <Text style={sheet.label}>
+                    Peran
+                  </Text>
+
+                  <Text
+                    style={{
+                      fontSize: 15,
+                      color: UI.ink,
+                    }}
+                  >
+                    {preview.role === 'praktikan'
+                      ? 'Praktikan'
+                      : 'Asprak'}
+                  </Text>
+                </View>
+
+                <View style={{ gap: 4 }}>
+                  <Text style={sheet.label}>
+                    Kelas
+                  </Text>
+
+                  <Text
+                    style={{
+                      fontSize: 15,
+                      color: UI.ink,
+                    }}
+                  >
+                    {preview.role === 'praktikan'
+                      ? preview.input.classId
+                      : 'Tidak berlaku untuk Asprak'}
+                  </Text>
+                </View>
+              </View>
+
+              <Text style={sheet.note}>
+                Pastikan identitas pengguna sudah
+                benar. Data anggota belum disimpan
+                sampai Anda melakukan konfirmasi.
+              </Text>
+
+              <Action
+                title="Konfirmasi & Simpan"
+                disabled={disabled || !validPreview}
+                busy={mutation.saving && !searching}
+                onPress={handleConfirmAdd}
+              />
+            </>
+          )}
 
           <Action
             title="Batal"
             secondary
-            disabled={mutation.saving}
+            disabled={busy}
             onPress={handleCancel}
           />
         </>
       ) : (
         <>
           {members.loading ? (
-            <ActivityIndicator color={UI.primary} />
+            <ActivityIndicator
+              color={UI.primary}
+            />
           ) : members.error ? (
             <Text
               style={sheet.alert}
