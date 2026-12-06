@@ -4,6 +4,7 @@ import { File } from 'expo-file-system';
 import { Platform } from 'react-native';
 
 import {
+  isValidEmail,
   validateLabMemberInput,
   type LabMemberInput,
 } from './aslab';
@@ -53,15 +54,52 @@ export const INSERT_HEADERS: Record<
     'lateFineAmount',
   ],
   praktikan: [
-    'uid',
+    'email',
     'name',
     'classId',
   ],
   asprak: [
-    'uid',
+    'email',
     'name',
   ],
 };
+
+/**
+ * Daftar kolom yang diizinkan per jenis bulk insert.
+ * Praktikan & Asprak memakai `email` sebagai kolom utama template,
+ * sambil tetap mendukung kolom `uid` untuk kompatibilitas CSV lama.
+ */
+export const ALLOWED_INSERT_HEADERS: Record<
+  InsertKind,
+  readonly string[]
+> = {
+  laboratories: INSERT_HEADERS.laboratories,
+  praktikan: ['email', 'uid', 'name', 'classId'],
+  asprak: ['email', 'uid', 'name'],
+};
+
+/** Mengembalikan daftar field yang ditampilkan/diedit untuk sebuah baris review. */
+export function getRowEditableFields(
+  row: ParsedRow,
+  kind: InsertKind,
+): readonly string[] {
+  if (kind === 'laboratories') {
+    return INSERT_HEADERS.laboratories;
+  }
+
+  const hasEmailKey = Object.prototype.hasOwnProperty.call(row.values, 'email');
+  const hasUidKey = Object.prototype.hasOwnProperty.call(row.values, 'uid');
+
+  if (kind === 'praktikan') {
+    if (hasUidKey && !hasEmailKey) return ['uid', 'name', 'classId'];
+    if (hasUidKey && hasEmailKey) return ['email', 'uid', 'name', 'classId'];
+    return ['email', 'name', 'classId'];
+  }
+
+  if (hasUidKey && !hasEmailKey) return ['uid', 'name'];
+  if (hasUidKey && hasEmailKey) return ['email', 'uid', 'name'];
+  return ['email', 'name'];
+}
 
 // ======================================================
 // 02 — CSV PARSER
@@ -175,7 +213,7 @@ export function parseInsertText(
     throw new Error('File CSV kosong.');
   }
 
-  const expectedHeaders = INSERT_HEADERS[kind];
+  const allowedHeaders = ALLOWED_INSERT_HEADERS[kind];
   const headers = rows[0];
 
   const duplicateHeaders = headers.filter(
@@ -189,24 +227,50 @@ export function parseInsertText(
     );
   }
 
-  const missingHeaders = expectedHeaders.filter(
-    (header) => !headers.includes(header),
-  );
-
-  if (missingHeaders.length > 0) {
-    throw new Error(
-      `Kolom wajib tidak ditemukan: ${missingHeaders.join(', ')}.`,
-    );
-  }
-
   const unknownHeaders = headers.filter(
-    (header) => !expectedHeaders.includes(header),
+    (header) => !allowedHeaders.includes(header),
   );
 
   if (unknownHeaders.length > 0) {
     throw new Error(
       `Kolom tidak dikenali: ${unknownHeaders.join(', ')}.`,
     );
+  }
+
+  if (kind === 'laboratories') {
+    const missingHeaders = INSERT_HEADERS.laboratories.filter(
+      (header) => !headers.includes(header),
+    );
+
+    if (missingHeaders.length > 0) {
+      throw new Error(
+        `Kolom wajib tidak ditemukan: ${missingHeaders.join(', ')}.`,
+      );
+    }
+  } else {
+    const hasEmail = headers.includes('email');
+    const hasUid = headers.includes('uid');
+
+    if (!hasEmail && !hasUid) {
+      throw new Error(
+        'Kolom wajib tidak ditemukan: email (atau uid).',
+      );
+    }
+
+    if (!hasEmail && hasUid) {
+      const legacyRequired =
+        kind === 'praktikan'
+          ? ['uid', 'name', 'classId']
+          : ['uid', 'name'];
+      const missingLegacy = legacyRequired.filter(
+        (header) => !headers.includes(header),
+      );
+      if (missingLegacy.length > 0) {
+        throw new Error(
+          `Kolom wajib tidak ditemukan: ${missingLegacy.join(', ')}.`,
+        );
+      }
+    }
   }
 
   if (rows.length === 1) {
@@ -300,8 +364,10 @@ export function toMemberInput(
   row: ParsedRow,
   role: 'praktikan' | 'asprak',
 ): LabMemberInput {
+  const email = row.values.email?.trim().toLowerCase() ?? '';
   return {
     uid: row.values.uid?.trim() ?? '',
+    ...(email ? { email } : {}),
     name: row.values.name?.trim() ?? '',
 
     ...(role === 'praktikan'
@@ -316,6 +382,34 @@ export function toMemberInput(
 // ======================================================
 // 05 — ROW VALIDATION
 // ======================================================
+
+function validateMemberRow(
+  row: ParsedRow,
+  role: 'praktikan' | 'asprak',
+): string | null {
+  const input = toMemberInput(row, role);
+  const email = input.email ?? '';
+  const uid = input.uid;
+
+  if (email) {
+    if (!isValidEmail(email)) {
+      return 'Format email tidak valid.';
+    }
+    if (uid && uid.includes('/')) {
+      return 'UID anggota tidak valid.';
+    }
+    return null;
+  }
+
+  if (uid) {
+    return validateLabMemberInput(input, role);
+  }
+
+  const hasEmailCol = Object.prototype.hasOwnProperty.call(row.values, 'email');
+  return hasEmailCol
+    ? 'Email anggota tidak boleh kosong.'
+    : 'UID anggota tidak boleh kosong.';
+}
 
 /**
  * Memvalidasi isi baris berdasarkan jenis insert.
@@ -333,10 +427,7 @@ export function validateParsedRow(
       ? validateAslabLaboratoriumInput(
           toLaboratoryInput(row),
         )
-      : validateLabMemberInput(
-          toMemberInput(row, kind),
-          kind,
-        );
+      : validateMemberRow(row, kind);
 
   if (validationError) {
     errors.push(validationError);

@@ -222,10 +222,10 @@ export default function AsprakSesiScreen(props: AsprakSesiScreenProps = {}) {
     {profile ? <UserHeader profile detail={workspace.responsibleLabs.map(l => l.name).join(', ')} /> : <>
       {home && <><HomeHeroHeader ctaLabel="Lihat sesi" onPressCta={() => openTab('sesi')} />
         <QuickActionsRow items={[
-          {key:'sesi',label:'Sesi',icon:'calendar',onPress:() => openTab('sesi')},
+          {key:'sesi',label:'Sesi',icon:'calendar',accent:true,onPress:() => openTab('sesi')},
           {key:'izin',label:'Review Izin',icon:'doc',onPress:() => router.push('/asisten-izin')},
           {key:'rekap',label:'Rekap',icon:'chart',onPress:recap},
-          {key:'profil',label:'Profil',icon:'user',onPress:() => router.push('/asisten?tab=profil')},
+          {key:'maps',label:'Peta Lab',icon:'pin',onPress:() => router.push('/maps')},
         ]} /></>}
       {!transition.isOnline && <Text style={sheet.alert}>Perangkat offline. Perubahan status sesi dinonaktifkan.</Text>}
       {!!feedbackBanner && <Text accessibilityLiveRegion="polite" style={sheet.note}>{feedbackBanner}</Text>}
@@ -233,6 +233,7 @@ export default function AsprakSesiScreen(props: AsprakSesiScreenProps = {}) {
         <SurfaceCard title={row?.date === today ? 'Sesi hari ini' : 'Jadwal sesi'} subtitle={row ? `${row.title} · ${longDate(row.date)} · ${row.startTime}–${row.endTime}` : 'Belum ada sesi dalam penugasan.'} icon="calendar" onPress={() => openTab('sesi',row?.id)} />
         <PendingLeaveCard key={user.uid} sessions={workspace.sessions} onPress={() => router.push('/asisten-izin')} />
         <SurfaceCard title="Pantau rekap sesi" subtitle={`${openCount} sesi dibuka · ${workspace.responsibleLabs.length} laboratorium penugasan`} icon="chart" onPress={recap} />
+        <SurfaceCard title="Peta Lab" subtitle="Pantau lokasi laboratorium, radius presensi, dan aktivitas realtime" icon="pin" onPress={() => router.push('/maps')} />
       </> : !workspace.responsibleLabs.length ? <Text style={sheet.note}>Belum ada penugasan laboratorium. Hubungi Aslab.</Text> : pending ? <>
         <SurfaceCard icon="calendar" title={pending.target === 'dibuka' ? 'Buka sesi praktikum?' : 'Tutup sesi praktikum?'} subtitle={`${pending.session.title} · ${resolveClassName(pending.session.classId)} · ${longDate(pending.session.date)} · ${pending.session.startTime}`} pillLabel={labels[pendingLiveSession?.status ?? pending.session.status]} />
         {pending.target === 'ditutup' && <Text style={sheet.note}>Sesi yang ditutup tidak dapat dibuka ulang.</Text>}
@@ -251,7 +252,7 @@ export default function AsprakSesiScreen(props: AsprakSesiScreenProps = {}) {
       </> : <Text style={sheet.note}>Sesi tidak ditemukan dalam penugasan Anda.</Text>) : <>
         <Chips value={activeTab} items={[{key:'kelas',label:'Kelas'},{key:'jadwal',label:'Jadwal'},{key:'sesi',label:'Sesi'}]} onChange={key => router.setParams({tab:key, sessionId:''})} />
         {activeTab === 'kelas' ? <>
-          {workspace.responsibleLabs.map(l => <SurfaceCard icon="lab" key={l.id} title={l.name} subtitle={[l.mataKuliah,l.radiusMeters != null && `Radius ${l.radiusMeters} m`,l.gracePeriodMinutes != null && `Toleransi ${l.gracePeriodMinutes} menit`,l.lateFineAmount != null && formatRupiah(l.lateFineAmount)].filter(Boolean).join(' · ')} pillLabel={l.active ? 'Aktif' : 'Nonaktif'} pillTone={l.active?'success':'neutral'} />)}
+          {workspace.responsibleLabs.map(l => <SurfaceCard icon="lab" key={l.id} title={l.name} subtitle={[l.mataKuliah,l.radiusMeters != null && `Radius ${l.radiusMeters} m`,l.gracePeriodMinutes != null && `Toleransi ${l.gracePeriodMinutes} menit`,l.lateFineAmount != null && formatRupiah(l.lateFineAmount)].filter(Boolean).join(' · ')} pillLabel={l.active ? '● Aktif' : '■ Nonaktif'} pillTone={l.active?'success':'neutral'} onPress={() => router.push({ pathname: '/maps', params: { labId: l.id } })} />)}
           {workspace.classes.map(c => <SurfaceCard key={c.id} title={c.name} icon="user" />)}
           <Action title="Kelola kelas" secondary onPress={() => router.push({ pathname: '/kelola', params: { tab: 'kelas' } })} />
         </> : activeTab === 'jadwal' ? <>

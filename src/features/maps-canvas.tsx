@@ -44,17 +44,17 @@ const FALLBACK_REGION: Region = {
 };
 
 export const MAP_MARKER_PALETTE = {
-  deviceFill: '#2563EB',
-  deviceHalo: 'rgba(37, 99, 235, 0.22)',
-  selectedLabFill: '#EA580C',
-  selectedRadiusStroke: 'rgba(234, 88, 12, 0.92)',
-  selectedRadiusFill: 'rgba(234, 88, 12, 0.16)',
-  activeLabFill: '#15803D',
-  activeRadiusStroke: 'rgba(21, 128, 61, 0.78)',
-  activeRadiusFill: 'rgba(21, 128, 61, 0.12)',
-  inactiveLabFill: '#64748B',
-  inactiveRadiusStroke: 'rgba(100, 116, 139, 0.7)',
-  inactiveRadiusFill: 'rgba(100, 116, 139, 0.12)',
+  deviceFill: '#34B7F1',
+  deviceHalo: 'rgba(52, 183, 241, 0.26)',
+  selectedLabFill: '#FF4F20',
+  selectedRadiusStroke: 'rgba(255, 79, 32, 0.92)',
+  selectedRadiusFill: 'rgba(255, 79, 32, 0.16)',
+  activeLabFill: '#1D2A6F',
+  activeRadiusStroke: 'rgba(29, 42, 111, 0.78)',
+  activeRadiusFill: 'rgba(29, 42, 111, 0.12)',
+  inactiveLabFill: '#A5AAC5',
+  inactiveRadiusStroke: 'rgba(165, 170, 197, 0.7)',
+  inactiveRadiusFill: 'rgba(165, 170, 197, 0.14)',
 } as const;
 
 type BoundaryState = { hasError: boolean };
@@ -254,7 +254,7 @@ export function MapsCanvas({
 
           {!mapReady && (
             <View style={styles.loadingOverlay}>
-              <ActivityIndicator size="small" color="#1E53A9" />
+              <ActivityIndicator size="small" color="#1D2A6F" />
               <Text style={styles.loadingText}>Memuat peta interaktif...</Text>
             </View>
           )}
@@ -299,11 +299,11 @@ const styles = StyleSheet.create({
   },
   mapFrame: {
     height: 300,
-    borderRadius: 14,
+    borderRadius: 16,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    backgroundColor: '#E2E8F0',
+    borderColor: '#DDE0EE',
+    backgroundColor: '#EDEEF3',
   },
   map: {
     flex: 1,
@@ -351,9 +351,9 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 12,
     backgroundColor: '#FFFFFF',
-    borderRadius: 10,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#DCE5F3',
+    borderColor: '#EDEEF3',
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
@@ -368,7 +368,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     backgroundColor: MAP_MARKER_PALETTE.deviceFill,
     borderWidth: 2,
-    borderColor: '#BFDBFE',
+    borderColor: '#C2E9FF',
   },
   legendLabSquare: {
     width: 11,
@@ -385,16 +385,16 @@ const styles = StyleSheet.create({
   },
   legendText: {
     fontSize: 12,
-    color: '#334155',
+    color: '#1D2A6F',
     fontWeight: '600',
   },
   unconfiguredNote: {
     fontSize: 12,
-    color: '#92400E',
-    backgroundColor: '#FEF3C7',
-    borderRadius: 8,
+    color: '#1D2A6F',
+    backgroundColor: '#FCF3D9',
+    borderRadius: 10,
     paddingHorizontal: 10,
-    paddingVertical: 7,
+    paddingVertical: 8,
     lineHeight: 17,
   },
   loadingOverlay: {
@@ -404,7 +404,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 999,
@@ -412,24 +412,24 @@ const styles = StyleSheet.create({
   loadingText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#1E293B',
+    color: '#1D2A6F',
   },
   fallbackBox: {
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#FECACA',
-    backgroundColor: '#FEF2F2',
+    borderColor: '#FFD3C7',
+    backgroundColor: '#FFEDE9',
     padding: 16,
     gap: 6,
   },
   fallbackTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#991B1B',
+    color: '#1D2A6F',
   },
   fallbackText: {
     fontSize: 13,
-    color: '#7F1D1D',
+    color: '#6A72A0',
     lineHeight: 19,
   },
 });

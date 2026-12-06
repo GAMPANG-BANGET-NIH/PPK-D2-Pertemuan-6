@@ -123,6 +123,11 @@ const freshReading = () => ({
   timestamp: Date.now(),
 });
 
+test('markAttendance legacy direct client write is removed', () => {
+  const { mod } = loadPresensi();
+  assert.equal('markAttendance' in mod, false);
+});
+
 test('markAttendanceWithLocation delegates to verifyAndRecordAttendance on valid input', async () => {
   const { mod, calls } = loadPresensi();
   const res = await mod.markAttendanceWithLocation(praktikanUser, 's2', freshReading(), {

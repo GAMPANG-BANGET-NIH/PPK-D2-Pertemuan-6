@@ -197,7 +197,7 @@ test('Native MapsCanvas distinguishes device marker, lab markers, and radius cir
   assert.match(html, /1 laboratorium belum memiliki koordinat\/radius/);
 });
 
-test('Web MapsCanvas renders legend, device coordinates, lab distance, and in/out radius status', () => {
+test('Web MapsCanvas renders Leaflet OSM iframe, legend, device coordinates, lab distance, and in/out radius status', () => {
   const html = renderToStaticMarkup(
     React.createElement(mapsCanvasWebMod.MapsCanvas, {
       labs: [labA, labB, unconfiguredLab],
@@ -208,8 +208,12 @@ test('Web MapsCanvas renders legend, device coordinates, lab distance, and in/ou
     }),
   );
 
+  assert.match(html, /<iframe/);
+  assert.match(html, /Peta Laboratorium OpenStreetMap/);
+  assert.match(html, /tile\.openstreetmap\.org/);
   assert.match(html, /Lokasi perangkat/);
   assert.match(html, /Lab terpilih/);
+  assert.match(html, /Lab aktif lain/);
   assert.match(html, /Radius presensi/);
   assert.match(html, /Lab Basis Data/);
   assert.match(html, /Di dalam radius/);
@@ -218,15 +222,22 @@ test('Web MapsCanvas renders legend, device coordinates, lab distance, and in/ou
 });
 
 function renderMapsScreen({
+  user = praktikanUser,
   labs = [labA],
+  aslabScopedLabs = [{ ...labA, mataKuliah: 'Basis Data', gracePeriodMinutes: 10, lateFineAmount: 15000 }],
+  mySessions = [],
+  labActivity = { labId: labA.id, berlangsung: [], berikutnya: null },
   locationState = {},
   isOnline = true,
   initialLabId = labA.id,
   platform = 'android',
+  spies = {},
 } = {}) {
   // Use a lightweight stateful wrapper to exercise effects synchronously
   let stateIndex = 0;
+  let effectIndex = 0;
   const states = [];
+  const effectDeps = [];
   const effects = [];
   const reactHarness = {
     ...React,
@@ -244,8 +255,13 @@ function renderMapsScreen({
     },
     useMemo: (fn) => fn(),
     useRef: (initial) => ({ current: initial }),
-    useEffect: (fn) => {
-      effects.push(fn);
+    useEffect: (fn, deps) => {
+      const idx = effectIndex++;
+      const prev = effectDeps[idx];
+      if (!prev || !deps || deps.length !== prev.length || deps.some((d, i) => d !== prev[i])) {
+        effectDeps[idx] = deps;
+        effects.push(fn);
+      }
     },
   };
 
@@ -273,20 +289,36 @@ function renderMapsScreen({
       }),
     },
     '../hooks/use-network': { useNetwork: () => ({ isOnline }) },
+    '../services/aslab-sources': {
+      aslabLaboratories: (uid) => (cb) => {
+        spies.aslabLabsCalls = (spies.aslabLabsCalls ?? 0) + 1;
+        spies.aslabUid = uid;
+        cb(aslabScopedLabs);
+        return () => {};
+      },
+    },
     '../services/attendance-verification': attendanceVerifMod,
     '../services/laboratorium': {
       subscribeLaboratories: (cb) => {
+        spies.allLabsCalls = (spies.allLabsCalls ?? 0) + 1;
         cb(labs);
         return () => {};
       },
       subscribeLabActivity: (_labId, cb) => {
-        cb({ labId: initialLabId, berlangsung: [], berikutnya: null });
+        spies.labActivityCalls = (spies.labActivityCalls ?? 0) + 1;
+        cb(labActivity);
         return () => {};
       },
       todayInLabTimezone: () => '2026-12-04',
     },
     '../services/lokasi': lokasiMod,
-    '../services/presensi': { subscribeMySessions: () => () => {} },
+    '../services/presensi': {
+      subscribeMySessions: (_classId, cb) => {
+        spies.mySessionsCalls = (spies.mySessionsCalls ?? 0) + 1;
+        cb(mySessions);
+        return () => {};
+      },
+    },
     '../utils/errors': errorsMod,
     './maps-canvas': {
       MapsCanvas: (props) =>
@@ -298,13 +330,17 @@ function renderMapsScreen({
     },
   });
 
-  // Pass 1: mount & run subscription effects; Pass 2: render populated UI
+  // Pass 1: mount labs listener -> Pass 2: mount activity listener for selected lab -> Pass 3: render
+  for (let pass = 0; pass < 2; pass++) {
+    stateIndex = 0;
+    effectIndex = 0;
+    effects.length = 0;
+    MapsScreen({ user, initialLabId });
+    for (const fx of effects.splice(0)) fx();
+  }
   stateIndex = 0;
-  effects.length = 0;
-  MapsScreen({ user: praktikanUser, initialLabId });
-  for (const fx of effects.splice(0)) fx();
-  stateIndex = 0;
-  const el = MapsScreen({ user: praktikanUser, initialLabId });
+  effectIndex = 0;
+  const el = MapsScreen({ user, initialLabId });
   return renderToStaticMarkup(el);
 }
 
@@ -347,6 +383,75 @@ test('MapsScreen shows lab name, distance, inside/outside radius status, and bac
   assert.match(offlineHtml, /Mode Offline/);
 });
 
+test('MapsScreen supports praktikan (class-scoped, no noisy lab activity query), asprak, and aslab (course-scoped labs)', () => {
+  const praktikanSpies = {};
+  const praktikanHtml = renderMapsScreen({
+    user: praktikanUser,
+    labs: [labA],
+    mySessions: [
+      {
+        id: 's-open',
+        classId: 'SI-5B',
+        scheduleId: null,
+        labId: labA.id,
+        title: 'Basis Data — Sesi Live',
+        date: '2026-12-04',
+        startTime: '08:00',
+        endTime: '10:00',
+        status: 'dibuka',
+        openedAt: null,
+        closedAt: null,
+      },
+    ],
+    spies: praktikanSpies,
+  });
+  assert.equal(praktikanSpies.labActivityCalls ?? 0, 0, 'Praktikan should not trigger unscoped subscribeLabActivity');
+  assert.equal(praktikanSpies.mySessionsCalls, 1);
+  assert.match(praktikanHtml, /Basis Data — Sesi Live/);
+  assert.match(praktikanHtml, /Buka Presensi Sesi Ini/);
+  assert.doesNotMatch(praktikanHtml, /Ubah Konfigurasi Lab/);
+
+  const asprakSpies = {};
+  const asprakHtml = renderMapsScreen({
+    user: { uid: 'as1', name: 'Asprak Rina', email: 'rina@praktikum.test', role: 'asprak', classId: null },
+    labs: [labA],
+    labActivity: {
+      labId: labA.id,
+      berlangsung: [
+        {
+          id: 's-asprak',
+          classId: 'SI-5B',
+          className: 'SI-5B',
+          title: 'Sesi Pemantauan Asprak',
+          date: '2026-12-04',
+          startTime: '08:00',
+          endTime: '10:00',
+          status: 'dibuka',
+        },
+      ],
+      berikutnya: null,
+    },
+    spies: asprakSpies,
+  });
+  assert.equal(asprakSpies.labActivityCalls, 1);
+  assert.match(asprakHtml, /Sesi Pemantauan Asprak/);
+  assert.match(asprakHtml, /Kelola Sesi &amp; Rekap/);
+  assert.doesNotMatch(asprakHtml, /Buka Presensi Sesi Ini|Ubah Konfigurasi Lab/);
+
+  const aslabSpies = {};
+  const aslabHtml = renderMapsScreen({
+    user: { uid: 'al1', name: 'Aslab Budi', email: 'budi@praktikum.test', role: 'aslab', classId: null },
+    aslabScopedLabs: [{ ...labA, mataKuliah: 'Basis Data', gracePeriodMinutes: 10, lateFineAmount: 15000 }],
+    spies: aslabSpies,
+  });
+  assert.equal(aslabSpies.aslabLabsCalls, 1);
+  assert.equal(aslabSpies.allLabsCalls ?? 0, 0, 'Aslab must use scoped course labs');
+  assert.equal(aslabSpies.aslabUid, 'al1');
+  assert.match(aslabHtml, /Lab Basis Data/);
+  assert.match(aslabHtml, /Ubah Konfigurasi Lab/);
+  assert.doesNotMatch(aslabHtml, /Buka Presensi Sesi Ini/);
+});
+
 function renderPresensiLokasiScreen({
   session = {
     id: 's2',
@@ -367,7 +472,9 @@ function renderPresensiLokasiScreen({
   isOnline = true,
 } = {}) {
   let stateIndex = 0;
+  let effectIndex = 0;
   const states = [];
+  const effectDeps = [];
   const effects = [];
   const reactHarness = {
     ...React,
@@ -385,8 +492,13 @@ function renderPresensiLokasiScreen({
     },
     useMemo: (fn) => fn(),
     useRef: (initial) => ({ current: initial }),
-    useEffect: (fn) => {
-      effects.push(fn);
+    useEffect: (fn, deps) => {
+      const idx = effectIndex++;
+      const prev = effectDeps[idx];
+      if (!prev || !deps || deps.length !== prev.length || deps.some((d, i) => d !== prev[i])) {
+        effectDeps[idx] = deps;
+        effects.push(fn);
+      }
     },
   };
 
@@ -449,11 +561,13 @@ function renderPresensiLokasiScreen({
   // Pass 1: mount session + attendance listeners -> Pass 2: mount lab listener -> Pass 3: render
   for (let pass = 0; pass < 2; pass++) {
     stateIndex = 0;
+    effectIndex = 0;
     effects.length = 0;
     PresensiLokasiScreen({ user: praktikanUser, initialSessionId: session.id });
     for (const fx of effects.splice(0)) fx();
   }
   stateIndex = 0;
+  effectIndex = 0;
   return renderToStaticMarkup(
     PresensiLokasiScreen({ user: praktikanUser, initialSessionId: session.id }),
   );

@@ -1,8 +1,15 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
 import { RoleScreen } from '../components/role-screen';
 import { Action, FieldRow, SurfaceCard, UI, sheet } from '../components/presensi-ui';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import AslabMembers from './aslab-members';
+import { Derived, Palette } from '../constants/design';
+import {
+    getCurrentLocation,
+    normalizeLocationError,
+    openAppLocationSettings,
+    type LocationErrorCode,
+} from '../services/lokasi';
 
 import {
     ActivityIndicator,
@@ -96,6 +103,59 @@ export function LabForm({
   );
 
   const [error, setError] = useState<string | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locationNotice, setLocationNotice] = useState<string | null>(null);
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [locationErrorCode, setLocationErrorCode] = useState<LocationErrorCode | null>(null);
+  const mountedRef = useRef(true);
+  const locatingRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  async function handlePickCurrentGps() {
+    if (saving || locatingRef.current) return;
+
+    locatingRef.current = true;
+    setLocating(true);
+    setLocationError(null);
+    setLocationErrorCode(null);
+    setLocationNotice(null);
+
+    try {
+      const reading = await getCurrentLocation();
+      if (!mountedRef.current) return;
+      setLatitude(reading.latitude.toFixed(6));
+      setLongitude(reading.longitude.toFixed(6));
+      setError(null);
+      setLocationNotice(
+        `Koordinat GPS terisi otomatis (±${Math.round(reading.accuracy)} m).`,
+      );
+    } catch (err) {
+      if (!mountedRef.current) return;
+      const normalized = normalizeLocationError(err);
+      setLocationError(normalized.message);
+      setLocationErrorCode(normalized.code);
+    } finally {
+      locatingRef.current = false;
+      if (mountedRef.current) {
+        setLocating(false);
+      }
+    }
+  }
+
+  async function handleOpenLocationSettings() {
+    const opened = await openAppLocationSettings();
+    if (!opened && mountedRef.current) {
+      setLocationError(
+        'Tidak dapat membuka Pengaturan otomatis. Buka Pengaturan perangkat dan aktifkan izin Lokasi.',
+      );
+    }
+  }
 
   const mataKuliah = initial
     ? initial.mataKuliah
@@ -138,10 +198,14 @@ export function LabForm({
     }
   }
 
-  const fields = [
-    ['Nama laboratorium', name, setName],
-    ['Latitude', latitude, setLatitude], ['Longitude', longitude, setLongitude],
-    ['Radius GPS (m)', radius, setRadius], ['Toleransi (menit)', gracePeriod, setGracePeriod],
+  const locationFields = [
+    ['Latitude', latitude, setLatitude],
+    ['Longitude', longitude, setLongitude],
+  ] as const;
+
+  const policyFields = [
+    ['Radius GPS (m)', radius, setRadius],
+    ['Toleransi (menit)', gracePeriod, setGracePeriod],
     ['Denda tetap (Rp)', fineAmount, setFineAmount],
   ] as const;
 
@@ -189,11 +253,56 @@ export function LabForm({
           </>
         )}
       </View>
-      {fields.map(([label, value, onChangeText]) => (
+      <View style={[sheet.panel, sheet.field, { paddingVertical: 2 }]}>
+        <Text style={sheet.label}>Nama laboratorium</Text>
+        <TextInput accessibilityLabel="Nama laboratorium" value={name} onChangeText={setName}
+          editable={!saving} style={[sheet.value, { flex: 1, minHeight: 44 }]} />
+      </View>
+      <View style={styles.gpsBox}>
+        <Text style={styles.gpsTitle}>Koordinat Lokasi Laboratorium</Text>
+        <Text style={sheet.note}>
+          Gunakan GPS perangkat saat berada di laboratorium untuk mengisi latitude dan longitude secara otomatis.
+        </Text>
+        <Action
+          title={locating ? 'Mengambil koordinat GPS...' : 'Ambil Koordinat GPS Saat Ini'}
+          secondary
+          busy={locating}
+          disabled={saving || locating}
+          onPress={() => { void handlePickCurrentGps(); }}
+        />
+        {locationNotice && (
+          <Text accessibilityLiveRegion="polite" style={styles.gpsSuccessText}>
+            ✓ {locationNotice}
+          </Text>
+        )}
+        {locationError && (
+          <View style={styles.errorCard} accessibilityRole="alert">
+            <Text style={styles.errorText}>⚠ {locationError}</Text>
+            {(locationErrorCode === 'permission_blocked' || locationErrorCode === 'gps_disabled') && (
+              <Action
+                title="Buka Pengaturan"
+                secondary
+                disabled={saving}
+                onPress={() => { void handleOpenLocationSettings(); }}
+              />
+            )}
+          </View>
+        )}
+      </View>
+      {locationFields.map(([label, value, onChangeText]) => (
         <View key={label} style={[sheet.panel, sheet.field, { paddingVertical: 2 }]}>
           <Text style={sheet.label}>{label}</Text>
           <TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText}
-            editable={!saving} style={[sheet.value, { flex: 1, minHeight: 44 }]} />
+            editable={!saving && !locating} keyboardType="numbers-and-punctuation"
+            style={[sheet.value, { flex: 1, minHeight: 44 }]} />
+        </View>
+      ))}
+      {policyFields.map(([label, value, onChangeText]) => (
+        <View key={label} style={[sheet.panel, sheet.field, { paddingVertical: 2 }]}>
+          <Text style={sheet.label}>{label}</Text>
+          <TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText}
+            editable={!saving} keyboardType="numbers-and-punctuation"
+            style={[sheet.value, { flex: 1, minHeight: 44 }]} />
         </View>
       ))}
       {!isOnline && (
@@ -412,8 +521,8 @@ export function LabStatusControl({
                   {
                     backgroundColor:
                       pending === 'deactivate'
-                        ? '#B91C1C'
-                        : '#0F766E',
+                        ? Palette.navy
+                        : Palette.orange,
                   },
                   disabled && styles.disabledButton,
                 ]}
@@ -445,7 +554,7 @@ const statusStyles = StyleSheet.create({
 
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    backgroundColor: 'rgba(22, 32, 83, 0.55)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
@@ -454,8 +563,8 @@ const statusStyles = StyleSheet.create({
   modalCard: {
     width: '100%',
     maxWidth: 380,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 11,
+    backgroundColor: Palette.white,
+    borderRadius: 16,
     padding: 18,
     gap: 14,
   },
@@ -463,7 +572,7 @@ const statusStyles = StyleSheet.create({
   message: {
     fontSize: 13,
     lineHeight: 20,
-    color: '#334155',
+    color: Derived.inkSecondary,
   },
 });
 type LaboratorySelectorProps = {
@@ -526,12 +635,12 @@ export function LaboratorySelector({
                   pageStyles.status,
                   {
                     color: lab.active
-                      ? '#0F766E'
-                      : '#B91C1C',
+                      ? Derived.orangeDark
+                      : Derived.inkSecondary,
                   },
                 ]}
               >
-                {lab.active ? 'Aktif' : 'Nonaktif'}
+                {lab.active ? '● Aktif' : '■ Nonaktif'}
               </Text>
             </View>
 
@@ -554,17 +663,17 @@ export function LaboratorySelector({
 const selectorStyles = StyleSheet.create({
   option: {
     borderWidth: 1,
-    borderColor: '#DCE3EC',
-    borderRadius: 11,
-    backgroundColor: '#FFFFFF',
+    borderColor: Derived.borderTint,
+    borderRadius: 12,
+    backgroundColor: Palette.white,
     padding: 12,
     minHeight: 64,
     gap: 6,
   },
 
   selected: {
-    borderColor: '#1D2A6F',
-    backgroundColor: '#EEF2FF',
+    borderColor: Palette.navy,
+    backgroundColor: Derived.skyTint,
   },
 
   header: {
@@ -579,13 +688,13 @@ const selectorStyles = StyleSheet.create({
     minWidth: 0,
     fontSize: 14,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
   },
 
   selectedText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#1D2A6F',
+    color: Palette.navy,
   },
 });
 type AslabLabScreenProps = {
@@ -701,6 +810,7 @@ function AslabLabContent({
         <SurfaceCard title="Lokasi & radius" icon="pin" subtitle={`${lab.latitude ?? '—'}, ${lab.longitude ?? '—'} · Radius ${lab.radiusMeters ?? '—'} m`} pillLabel={lab.active?'Aktif':'Nonaktif'} pillTone={lab.active?'success':'neutral'} />
         <SurfaceCard title="Kebijakan presensi" icon="check" subtitle={`Toleransi ${lab.gracePeriodMinutes ?? '—'} menit · Denda ${lab.lateFineAmount == null ? 'belum diatur' : 'Rp'+lab.lateFineAmount.toLocaleString('id-ID')}`} />
         <Action title="Ubah konfigurasi" onPress={() => setMode('edit')} />
+        <Action title="Lihat di Peta Lab" secondary onPress={() => router.push({ pathname: '/maps', params: { labId: lab.id } } as Href)} />
         <Action title="Lihat anggota" secondary onPress={() => setMode('members')} />
         <LabStatusControl key={lab.id} lab={lab} />
       </>
@@ -719,7 +829,7 @@ function AslabLabContent({
 const pageStyles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#F6F8FB',
+    backgroundColor: Derived.surfaceAlt,
   },
 
   container: {
@@ -729,8 +839,8 @@ const pageStyles = StyleSheet.create({
   },
 
   hero: {
-    backgroundColor: UI.primary,
-    borderRadius: 11,
+    backgroundColor: Palette.navy,
+    borderRadius: 14,
     padding: 18,
     gap: 8,
   },
@@ -738,19 +848,19 @@ const pageStyles = StyleSheet.create({
   heroTitle: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: Palette.white,
   },
 
   heroDescription: {
     fontSize: 13,
     lineHeight: 20,
-    color: '#E2E8F0',
+    color: 'rgba(255,255,255,0.75)',
   },
 
   description: {
     fontSize: 13,
     lineHeight: 20,
-    color: '#475569',
+    color: Derived.inkSecondary,
   },
 
   detailHeader: {
@@ -766,12 +876,12 @@ const pageStyles = StyleSheet.create({
     gap: 5,
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#DCE3EC',
+    borderBottomColor: Derived.navyTint,
   },
 
   detailValue: {
     fontSize: 14,
-    color: '#0F172A',
+    color: Palette.navy,
   },
 });
 
@@ -783,25 +893,47 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
   },
 
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Palette.white,
     borderWidth: 1,
-    borderColor: '#DCE3EC',
-    borderRadius: 11,
+    borderColor: Derived.navyTint,
+    borderRadius: 14,
     padding: 14,
     gap: 12,
+  },
+
+  gpsBox: {
+    backgroundColor: Derived.skyTint,
+    borderWidth: 1,
+    borderColor: Derived.skyBorder,
+    borderRadius: 14,
+    padding: 14,
+    gap: 10,
+  },
+
+  gpsTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: Palette.navy,
+  },
+
+  gpsSuccessText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Palette.navy,
+    lineHeight: 18,
   },
 
   sectionTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
     paddingBottom: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#DCE3EC',
+    borderBottomColor: Derived.navyTint,
   },
 
   field: {
@@ -811,18 +943,18 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#334155',
+    color: Derived.inkSecondary,
   },
 
   input: {
     minHeight: 44,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 11,
+    borderColor: Derived.borderTint,
+    borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    backgroundColor: '#F8FAFC',
-    color: '#0F172A',
+    backgroundColor: Palette.white,
+    color: Palette.navy,
     fontSize: 14,
   },
 
@@ -833,11 +965,11 @@ const styles = StyleSheet.create({
 
   cancelButton: {
     flex: 1,
-    minHeight: 44,
+    minHeight: 48,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 11,
+    borderColor: Derived.borderTint,
+    backgroundColor: Derived.navyTint,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 12,
@@ -845,15 +977,15 @@ const styles = StyleSheet.create({
 
   cancelText: {
     fontSize: 14,
-    fontWeight: '600',
-    color: '#334155',
+    fontWeight: '700',
+    color: Palette.navy,
   },
 
   saveButton: {
     flex: 1,
-    minHeight: 44,
-    backgroundColor: UI.primary,
-    borderRadius: 11,
+    minHeight: 48,
+    backgroundColor: Palette.orange,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 12,
@@ -862,7 +994,7 @@ const styles = StyleSheet.create({
   saveText: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: Palette.white,
   },
 
   disabledButton: {
@@ -870,16 +1002,18 @@ const styles = StyleSheet.create({
   },
 
   errorCard: {
-    backgroundColor: '#FEF2F2',
+    backgroundColor: Derived.orangeTint,
     borderWidth: 1,
-    borderColor: '#FECACA',
-    borderRadius: 11,
+    borderColor: Derived.orangeBorder,
+    borderRadius: 12,
     padding: 12,
+    gap: 8,
   },
 
   errorText: {
     fontSize: 13,
-    color: '#B91C1C',
+    fontWeight: '600',
+    color: Palette.navy,
     lineHeight: 18,
   },
 });

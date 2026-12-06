@@ -1,11 +1,16 @@
 /**
- * Kanvas Maps Fallback Web — Sprint 3 & 4, SRS-04 (Moses).
+ * Kanvas Maps Web (Leaflet + OpenStreetMap via iframe) — SRS-F14 (Moses).
  *
- * `react-native-maps` adalah modul native Android/iOS. Pada target Web, file
- * platform `.web.tsx` ini menjaga bundel Expo Web tetap bersih tanpa crash
- * sambil menampilkan legenda simbol, posisi perangkat, daftar marker lab
- * interaktif, jarak, serta status apakah perangkat berada di dalam radius.
+ * Merender peta geografis interaktif Leaflet + OpenStreetMap di browser
+ * tanpa API key berbayar, lengkap dengan:
+ * - Marker lokasi perangkat (Sky #34B7F1 dengan halo) diperbarui dinamis via postMessage
+ * - Marker laboratorium dari Firestore (Orange #FF4F20 terpilih, Navy #1D2A6F aktif lain, #A5AAC5 nonaktif)
+ * - Lingkaran radius presensi (`L.circle`) sesuai `lab.radiusMeters`
+ * - Interaksi klik marker 2 arah (`postMessage({ type: 'select_lab', labId })`)
+ * - Fokus kamera (`map.flyTo`) saat tombol "Pusatkan ke Posisi Saya" / "Pusatkan ke Lab" ditekan
+ * - Legenda visual & daftar penanda interaktif sebagai fallback non-blocking saat offline.
  */
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { calculateHaversineDistanceMeters } from '../services/attendance-verification';
@@ -14,6 +19,7 @@ import {
   formatCoordinates,
   formatDistanceMeters,
   isLabLocationConfigured,
+  isValidCoordinatePair,
   type LocationReading,
 } from '../services/lokasi';
 
@@ -31,35 +37,333 @@ export type MapsCanvasProps = {
   focusTarget: MapFocusTarget | null;
 };
 
+export const WEB_MAP_PALETTE = {
+  deviceFill: '#34B7F1',
+  deviceHalo: 'rgba(52, 183, 241, 0.25)',
+  selectedLabFill: '#FF4F20',
+  selectedRadiusFill: 'rgba(255, 79, 32, 0.16)',
+  activeLabFill: '#1D2A6F',
+  activeRadiusFill: 'rgba(29, 42, 111, 0.12)',
+  inactiveLabFill: '#A5AAC5',
+  inactiveRadiusFill: 'rgba(165, 170, 197, 0.16)',
+} as const;
+
+type SerializedLab = {
+  id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  radiusMeters: number;
+  active: boolean;
+};
+
+type MapStatePayload = {
+  labs: SerializedLab[];
+  selectedLabId: string | null;
+  userLocation: { latitude: number; longitude: number; accuracy: number } | null;
+};
+
+function safeJsonForHtml(value: unknown): string {
+  return JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+}
+
+/**
+ * Menghasilkan dokumen HTML Leaflet + OpenStreetMap mandiri.
+ * Dapat dipasang di Web (`iframe srcDoc`) maupun `react-native-webview` saat Fase 0 masuk.
+ */
+export function buildLeafletMapHtml(initialState: MapStatePayload): string {
+  const initialJson = safeJsonForHtml(initialState);
+  return `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #F6F7FB; font-family: system-ui, -apple-system, sans-serif; }
+    .fallback { display: none; padding: 16px; color: #1D2A6F; font-size: 13px; line-height: 1.5; }
+    .lab-pin { display: flex; align-items: center; justify-content: center; border-radius: 8px; border: 2px solid #FFFFFF; color: #FFFFFF; font-size: 10px; font-weight: 800; letter-spacing: 0.4px; box-shadow: 0 2px 6px rgba(29, 42, 111, 0.35); }
+    .device-halo { width: 26px; height: 26px; border-radius: 999px; background: rgba(52, 183, 241, 0.28); display: flex; align-items: center; justify-content: center; }
+    .device-core { width: 13px; height: 13px; border-radius: 999px; background: #34B7F1; border: 2.5px solid #FFFFFF; box-shadow: 0 1px 4px rgba(29, 42, 111, 0.35); }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="fallback" class="fallback">
+    <strong>Peta OpenStreetMap belum dapat dimuat (kemungkinan offline).</strong><br />
+    Pilih laboratorium pada daftar di bawah untuk tetap melihat jarak, radius, dan aktivitas.
+  </div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    (function () {
+      var fallbackEl = document.getElementById('fallback');
+      var mapEl = document.getElementById('map');
+      if (typeof L === 'undefined') {
+        mapEl.style.display = 'none';
+        fallbackEl.style.display = 'block';
+        return;
+      }
+
+      var state = ${initialJson};
+      var fallbackCenter = [-6.2, 106.816666];
+      var startCenter = fallbackCenter;
+      var selected = state.labs.find(function (l) { return l.id === state.selectedLabId; });
+      if (selected) startCenter = [selected.latitude, selected.longitude];
+      else if (state.labs.length > 0) startCenter = [state.labs[0].latitude, state.labs[0].longitude];
+      else if (state.userLocation) startCenter = [state.userLocation.latitude, state.userLocation.longitude];
+
+      var map = L.map('map', { zoomControl: true }).setView(startCenter, 17);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap'
+      }).addTo(map);
+
+      var labLayer = L.layerGroup().addTo(map);
+      var deviceMarker = null;
+
+      function emitSelectLab(labId) {
+        var msg = { type: 'select_lab', labId: labId };
+        if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+          window.ReactNativeWebView.postMessage(JSON.stringify(msg));
+        } else if (window.parent && window.parent !== window) {
+          window.parent.postMessage(msg, '*');
+        }
+      }
+
+      function renderState(next) {
+        state = next || state;
+        labLayer.clearLayers();
+
+        (state.labs || []).forEach(function (lab) {
+          var isSelected = lab.id === state.selectedLabId;
+          var color = !lab.active ? '#A5AAC5' : isSelected ? '#FF4F20' : '#1D2A6F';
+          var fillOpacity = !lab.active ? 0.14 : isSelected ? 0.18 : 0.12;
+
+          L.circle([lab.latitude, lab.longitude], {
+            radius: lab.radiusMeters,
+            color: color,
+            weight: isSelected ? 2.5 : 1.5,
+            fillColor: color,
+            fillOpacity: fillOpacity
+          }).addTo(labLayer);
+
+          var sizeW = isSelected ? 40 : 34;
+          var sizeH = isSelected ? 24 : 20;
+          var icon = L.divIcon({
+            className: '',
+            iconSize: [sizeW, sizeH],
+            iconAnchor: [sizeW / 2, sizeH / 2],
+            html: '<div class="lab-pin" style="width:' + sizeW + 'px;height:' + sizeH + 'px;background:' + color + ';">LAB</div>'
+          });
+
+          var marker = L.marker([lab.latitude, lab.longitude], {
+            icon: icon,
+            zIndexOffset: isSelected ? 200 : 100
+          }).addTo(labLayer);
+
+          marker.bindTooltip(lab.name + ' (Radius ' + lab.radiusMeters + ' m)', { direction: 'top' });
+          marker.on('click', function () {
+            emitSelectLab(lab.id);
+          });
+        });
+
+        if (state.userLocation) {
+          var pos = [state.userLocation.latitude, state.userLocation.longitude];
+          if (!deviceMarker) {
+            var devIcon = L.divIcon({
+              className: '',
+              iconSize: [26, 26],
+              iconAnchor: [13, 13],
+              html: '<div class="device-halo"><div class="device-core"></div></div>'
+            });
+            deviceMarker = L.marker(pos, { icon: devIcon, zIndexOffset: 300 })
+              .bindTooltip('Lokasi Perangkat Anda')
+              .addTo(map);
+          } else {
+            deviceMarker.setLatLng(pos);
+          }
+        } else if (deviceMarker) {
+          map.removeLayer(deviceMarker);
+          deviceMarker = null;
+        }
+      }
+
+      window.__updateMapState = renderState;
+      window.__focusMap = function (lat, lon) {
+        if (typeof lat === 'number' && typeof lon === 'number' && isFinite(lat) && isFinite(lon)) {
+          map.flyTo([lat, lon], 17, { duration: 0.45 });
+        }
+      };
+
+      window.addEventListener('message', function (event) {
+        var data = event.data;
+        if (typeof data === 'string') {
+          try { data = JSON.parse(data); } catch (e) { return; }
+        }
+        if (!data || typeof data !== 'object') return;
+        if (data.type === 'update_state') {
+          renderState(data.payload);
+        } else if (data.type === 'focus') {
+          window.__focusMap(data.latitude, data.longitude);
+        }
+      });
+
+      renderState(state);
+    })();
+  </script>
+</body>
+</html>`;
+}
+
+type IframeHandle = {
+  contentWindow?: { postMessage: (message: unknown, targetOrigin: string) => void } | null;
+};
+
 export function MapsCanvas({
   labs,
   selectedLabId,
   userLocation,
   onSelectLab,
+  focusTarget,
 }: MapsCanvasProps) {
+  const iframeRef = useRef<IframeHandle | null>(null);
+  const onSelectLabRef = useRef(onSelectLab);
+  useEffect(() => {
+    onSelectLabRef.current = onSelectLab;
+  }, [onSelectLab]);
+
+  const configuredLabs = useMemo<SerializedLab[]>(
+    () =>
+      labs
+        .filter((lab) => isLabLocationConfigured(lab))
+        .map((lab) => ({
+          id: lab.id,
+          name: lab.name,
+          latitude: lab.latitude,
+          longitude: lab.longitude,
+          radiusMeters: lab.radiusMeters,
+          active: lab.active,
+        })),
+    [labs],
+  );
+  const unconfiguredCount = labs.length - configuredLabs.length;
+  const hasOtherActiveLabs = useMemo(
+    () => configuredLabs.some((lab) => lab.id !== selectedLabId && lab.active),
+    [configuredLabs, selectedLabId],
+  );
+
+  const validUserLocation = useMemo(
+    () =>
+      userLocation && isValidCoordinatePair(userLocation.latitude, userLocation.longitude)
+        ? {
+            latitude: userLocation.latitude,
+            longitude: userLocation.longitude,
+            accuracy: userLocation.accuracy,
+          }
+        : null,
+    [userLocation],
+  );
+
+  const [initialHtml] = useState(() =>
+    buildLeafletMapHtml({
+      labs: configuredLabs,
+      selectedLabId,
+      userLocation: validUserLocation,
+    }),
+  );
+
+  useEffect(() => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    win.postMessage(
+      {
+        type: 'update_state',
+        payload: {
+          labs: configuredLabs,
+          selectedLabId,
+          userLocation: validUserLocation,
+        },
+      },
+      '*',
+    );
+  }, [configuredLabs, selectedLabId, validUserLocation]);
+
+  useEffect(() => {
+    if (!focusTarget || !isValidCoordinatePair(focusTarget.latitude, focusTarget.longitude)) {
+      return;
+    }
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    win.postMessage(
+      {
+        type: 'focus',
+        latitude: focusTarget.latitude,
+        longitude: focusTarget.longitude,
+      },
+      '*',
+    );
+  }, [focusTarget]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+      return;
+    }
+    const handleMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: unknown; labId?: unknown } | null;
+      if (data && data.type === 'select_lab' && typeof data.labId === 'string') {
+        onSelectLabRef.current(data.labId);
+      }
+    };
+    window.addEventListener('message', handleMessage);
+    return () => {
+      window.removeEventListener('message', handleMessage);
+    };
+  }, []);
+
   return (
     <View style={styles.webCard}>
-      <Text style={styles.webTitle}>Mode Web — Daftar Penanda Laboratorium</Text>
-      <Text style={styles.webSubtitle}>
-        Peta native interaktif (penanda lokasi perangkat, penanda lab, dan lingkaran radius) berjalan
-        penuh pada perangkat Android/iOS. Di browser, pilih laboratorium di bawah untuk melihat
-        jarak dan status radius lokal.
-      </Text>
+      <View style={styles.mapFrame}>
+        {React.createElement('iframe', {
+          ref: iframeRef,
+          title: 'Peta Laboratorium OpenStreetMap',
+          srcDoc: initialHtml,
+          sandbox: 'allow-scripts',
+          style: {
+            width: '100%',
+            height: 300,
+            border: 0,
+            display: 'block',
+          },
+        })}
+      </View>
 
-      <View style={styles.legendBar}>
+      <View style={styles.legendBar} accessibilityLabel="Keterangan simbol peta">
         <View style={styles.legendItem}>
           <View style={styles.legendDeviceDot} />
           <Text style={styles.legendText}>Lokasi perangkat</Text>
         </View>
         <View style={styles.legendItem}>
-          <View style={styles.legendLabSquare} />
+          <View style={[styles.legendLabSquare, { backgroundColor: WEB_MAP_PALETTE.selectedLabFill }]} />
           <Text style={styles.legendText}>Lab terpilih</Text>
         </View>
+        {hasOtherActiveLabs && (
+          <View style={styles.legendItem}>
+            <View style={[styles.legendLabSquare, { backgroundColor: WEB_MAP_PALETTE.activeLabFill }]} />
+            <Text style={styles.legendText}>Lab aktif lain</Text>
+          </View>
+        )}
         <View style={styles.legendItem}>
           <View style={styles.legendRadiusRing} />
           <Text style={styles.legendText}>Radius presensi</Text>
         </View>
       </View>
+
+      {unconfiguredCount > 0 && (
+        <Text style={styles.unconfiguredNote}>
+          Info: {unconfiguredCount} laboratorium belum memiliki koordinat/radius dari Aslab sehingga
+          tidak ditampilkan di peta.
+        </Text>
+      )}
 
       <View style={styles.userBox}>
         <View style={styles.userRow}>
@@ -105,10 +409,10 @@ export function MapsCanvas({
                       styles.pinBadge,
                       {
                         backgroundColor: !lab.active
-                          ? '#64748B'
+                          ? WEB_MAP_PALETTE.inactiveLabFill
                           : selected
-                            ? '#EA580C'
-                            : '#15803D',
+                            ? WEB_MAP_PALETTE.selectedLabFill
+                            : WEB_MAP_PALETTE.activeLabFill,
                       },
                     ]}
                   >
@@ -149,33 +453,31 @@ export function MapsCanvas({
 
 const styles = StyleSheet.create({
   webCard: {
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#DCE5F3',
-    backgroundColor: '#F8FAFF',
-    padding: 14,
+    borderColor: '#EDEEF3',
+    backgroundColor: '#FFFFFF',
+    padding: 12,
     gap: 10,
   },
-  webTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#122441',
-  },
-  webSubtitle: {
-    fontSize: 12,
-    color: '#465D7B',
-    lineHeight: 18,
+  mapFrame: {
+    height: 300,
+    borderRadius: 14,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#DDE0EE',
+    backgroundColor: '#F6F7FB',
   },
   legendBar: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 12,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 10,
+    backgroundColor: '#F6F7FB',
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#DCE5F3',
+    borderColor: '#EDEEF3',
     paddingHorizontal: 10,
-    paddingVertical: 7,
+    paddingVertical: 8,
   },
   legendItem: {
     flexDirection: 'row',
@@ -183,37 +485,45 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   legendDeviceDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: '#2563EB',
-    borderWidth: 2,
-    borderColor: '#BFDBFE',
-  },
-  legendLabSquare: {
-    width: 10,
-    height: 10,
-    borderRadius: 3,
-    backgroundColor: '#EA580C',
-  },
-  legendRadiusRing: {
     width: 11,
     height: 11,
     borderRadius: 6,
+    backgroundColor: WEB_MAP_PALETTE.deviceFill,
     borderWidth: 2,
-    borderColor: '#EA580C',
-    backgroundColor: 'rgba(234, 88, 12, 0.16)',
+    borderColor: '#C2E9FF',
+  },
+  legendLabSquare: {
+    width: 11,
+    height: 11,
+    borderRadius: 3,
+  },
+  legendRadiusRing: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: WEB_MAP_PALETTE.selectedLabFill,
+    backgroundColor: WEB_MAP_PALETTE.selectedRadiusFill,
   },
   legendText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#334155',
+    color: '#1D2A6F',
+  },
+  unconfiguredNote: {
+    fontSize: 12,
+    color: '#1D2A6F',
+    backgroundColor: '#FCF3D9',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    lineHeight: 17,
   },
   userBox: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 10,
+    backgroundColor: '#E7F6FD',
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: '#C2E9FF',
     padding: 10,
     gap: 3,
   },
@@ -225,31 +535,31 @@ const styles = StyleSheet.create({
   userLabel: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#122441',
+    color: '#1D2A6F',
   },
   userCoords: {
     fontSize: 12,
-    color: '#334155',
+    color: '#6A72A0',
   },
   emptyText: {
     fontSize: 13,
-    color: '#475569',
+    color: '#6A72A0',
   },
   pinList: {
     gap: 8,
   },
   pinItem: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 10,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: '#EDEEF3',
     padding: 10,
     gap: 4,
   },
   pinItemSelected: {
-    borderColor: '#EA580C',
+    borderColor: '#FF4F20',
     borderWidth: 2,
-    backgroundColor: '#FFF7ED',
+    backgroundColor: '#FFEDE9',
   },
   pinHeader: {
     flexDirection: 'row',
@@ -259,7 +569,7 @@ const styles = StyleSheet.create({
   pinBadge: {
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 5,
+    borderRadius: 6,
   },
   pinBadgeText: {
     color: '#FFFFFF',
@@ -269,31 +579,31 @@ const styles = StyleSheet.create({
   pinName: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#1D2A6F',
     flex: 1,
   },
   pinMeta: {
     fontSize: 12,
-    color: '#475569',
+    color: '#6A72A0',
   },
   statusInside: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#166534',
+    color: '#E0461C',
   },
   statusOutside: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#991B1B',
+    color: '#1D2A6F',
   },
   statusWarn: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#92400E',
+    color: '#1D2A6F',
   },
   statusMuted: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#475569',
+    color: '#6A72A0',
   },
 });

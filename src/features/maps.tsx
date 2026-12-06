@@ -30,9 +30,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { RoleScreen } from '../components/role-screen';
 import { LabRadiusDiagram } from '../components/lab-radius-diagram';
-import { SurfaceCard, type StatusTone } from '../components/presensi-ui';
+import { SurfaceCard, UI, type StatusTone } from '../components/presensi-ui';
 import { useWatchLocation } from '../hooks/use-lokasi';
 import { useNetwork } from '../hooks/use-network';
+import { aslabLaboratories } from '../services/aslab-sources';
 import { calculateHaversineDistanceMeters } from '../services/attendance-verification';
 import {
   subscribeLabActivity,
@@ -64,9 +65,9 @@ type Props = {
 type LabFilter = 'semua' | 'aktif' | 'nonaktif';
 
 const STATUS_META: Record<SessionStatus, { symbol: string; label: string; bg: string; fg: string }> = {
-  belum_dibuka: { symbol: '○', label: 'Belum Dibuka', bg: '#F1F5F9', fg: '#334155' },
-  dibuka: { symbol: '●', label: 'Dibuka', bg: '#DCFCE7', fg: '#166534' },
-  ditutup: { symbol: '■', label: 'Ditutup', bg: '#FEE2E2', fg: '#991B1B' },
+  belum_dibuka: { symbol: '○', label: 'Belum Dibuka', bg: '#E7F6FD', fg: '#1D2A6F' },
+  dibuka: { symbol: '●', label: 'Dibuka', bg: '#FF4F20', fg: '#FFFFFF' },
+  ditutup: { symbol: '■', label: 'Ditutup', bg: '#EDEEF3', fg: '#6A72A0' },
 };
 
 function friendlyError(err: unknown, fallback: string): string {
@@ -163,9 +164,9 @@ export default function MapsScreen({ user, initialLabId }: Props) {
     retry: retryLocation,
   } = useWatchLocation({ enabled: Boolean(user) });
 
-  /* ---- Listener realtime daftar laboratorium (kontrak Mischa) ---- */
+  /* ---- Listener realtime daftar laboratorium (lintas peran sesuai rules) ---- */
   const [labsAttempt, setLabsAttempt] = useState(0);
-  const labsSubKey = user ? `${user.uid}:${labsAttempt}` : null;
+  const labsSubKey = user ? `${user.uid}:${user.role}:${labsAttempt}` : null;
   const [labsState, setLabsState] = useState<{
     key: string | null;
     items: Laboratorium[];
@@ -174,26 +175,54 @@ export default function MapsScreen({ user, initialLabId }: Props) {
   }>({ key: null, items: [], error: null, ready: false });
 
   useEffect(() => {
-    if (!labsSubKey) {
+    if (!labsSubKey || !user) {
       return;
     }
+
+    const onError = (err: unknown) => {
+      setLabsState({
+        key: labsSubKey,
+        items: [],
+        error: friendlyError(err, 'Gagal memuat data laboratorium.'),
+        ready: true,
+      });
+    };
+
+    if (user.role === 'aslab') {
+      const subscribeScoped = aslabLaboratories(user.uid);
+      const unsubscribe = subscribeScoped(
+        (scopedLabs) => {
+          const items: Laboratorium[] = scopedLabs
+            .map((lab) => ({
+              id: lab.id,
+              name: lab.name,
+              latitude: lab.latitude ?? 0,
+              longitude: lab.longitude ?? 0,
+              radiusMeters: lab.radiusMeters ?? 0,
+              active: lab.active,
+              createdAt: lab.createdAt,
+              updatedAt: lab.updatedAt,
+            }))
+            .sort((a, b) => a.name.localeCompare(b.name, 'id'));
+          setLabsState({ key: labsSubKey, items, error: null, ready: true });
+        },
+        onError,
+      );
+      return () => {
+        unsubscribe();
+      };
+    }
+
     const unsubscribe = subscribeLaboratories(
       (items) => {
         setLabsState({ key: labsSubKey, items, error: null, ready: true });
       },
-      (err) => {
-        setLabsState({
-          key: labsSubKey,
-          items: [],
-          error: friendlyError(err, 'Gagal memuat data laboratorium.'),
-          ready: true,
-        });
-      },
+      onError,
     );
     return () => {
       unsubscribe();
     };
-  }, [labsSubKey]);
+  }, [labsSubKey, user]);
 
   const labsCurrent = labsSubKey !== null && labsState.key === labsSubKey;
   const allLabs = useMemo(
@@ -290,6 +319,16 @@ export default function MapsScreen({ user, initialLabId }: Props) {
       );
     };
 
+    if (user.role === 'praktikan') {
+      startClassFallback();
+      return () => {
+        disposed = true;
+        if (fallbackUnsub) {
+          fallbackUnsub();
+        }
+      };
+    }
+
     primaryUnsub = subscribeLabActivity(
       selectedLabId,
       (activity) => {
@@ -304,20 +343,6 @@ export default function MapsScreen({ user, initialLabId }: Props) {
       },
       (err) => {
         if (disposed) return;
-        const code =
-          err && typeof err === 'object' && 'code' in err && typeof err.code === 'string'
-            ? err.code
-            : null;
-
-        if (code === 'permission-denied' && user.role === 'praktikan') {
-          if (primaryUnsub) {
-            primaryUnsub();
-            primaryUnsub = null;
-          }
-          startClassFallback();
-          return;
-        }
-
         setActivityState({
           key: activitySubKey,
           activity: null,
@@ -466,7 +491,7 @@ export default function MapsScreen({ user, initialLabId }: Props) {
         {/* Kanvas peta & ringkasan status radius lab terpilih */}
         {labsLoading ? (
           <View style={styles.infoCard}>
-            <ActivityIndicator color="#1E53A9" />
+            <ActivityIndicator color={UI.primary} />
             <Text style={styles.bodyText}>Memuat marker laboratorium dari Firestore...</Text>
           </View>
         ) : labsError ? (
@@ -483,32 +508,20 @@ export default function MapsScreen({ user, initialLabId }: Props) {
           </View>
         ) : (
           <>
-            {Platform.OS === 'web' ? (
-              <>
-                {selectedLab && selectedLabConfigured && (
-                  <LabRadiusDiagram
-                    lab={selectedLab}
-                    position={userLocation}
-                    distance={selectedProximity?.distanceMeters}
-                  />
-                )}
-                <MapsCanvas
-                  labs={visibleLabs}
-                  selectedLabId={selectedLabId}
-                  userLocation={userLocation}
-                  onSelectLab={handleSelectLab}
-                  focusTarget={focusTarget}
-                />
-              </>
-            ) : (
-              <MapsCanvas
-                labs={visibleLabs}
-                selectedLabId={selectedLabId}
-                userLocation={userLocation}
-                onSelectLab={handleSelectLab}
-                focusTarget={focusTarget}
+            {Platform.OS === 'web' && !isOnline && selectedLab && selectedLabConfigured && (
+              <LabRadiusDiagram
+                lab={selectedLab}
+                position={userLocation}
+                distance={selectedProximity?.distanceMeters}
               />
             )}
+            <MapsCanvas
+              labs={visibleLabs}
+              selectedLabId={selectedLabId}
+              userLocation={userLocation}
+              onSelectLab={handleSelectLab}
+              focusTarget={focusTarget}
+            />
 
             {selectedLab && (
               <SurfaceCard
@@ -536,10 +549,8 @@ export default function MapsScreen({ user, initialLabId }: Props) {
                     styles.proximityText,
                     {
                       color: selectedProximity.eligible
-                        ? '#166534'
-                        : selectedProximity.reason === 'accuracy_too_low'
-                          ? '#92400E'
-                          : '#991B1B',
+                        ? '#E0461C'
+                        : '#1D2A6F',
                     },
                   ]}
                 >
@@ -554,28 +565,26 @@ export default function MapsScreen({ user, initialLabId }: Props) {
               </View>
             )}
 
-            {Platform.OS !== 'web' && (
-              <View style={styles.mapActionRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: !userLocation }}
-                  disabled={!userLocation}
-                  style={[styles.secondaryButton, !userLocation && styles.disabledButton]}
-                  onPress={handleFocusUser}
-                >
-                  <Text style={styles.secondaryButtonText}>Pusatkan ke Posisi Saya</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: !selectedLabConfigured }}
-                  disabled={!selectedLabConfigured}
-                  style={[styles.secondaryButton, !selectedLabConfigured && styles.disabledButton]}
-                  onPress={handleFocusSelectedLab}
-                >
-                  <Text style={styles.secondaryButtonText}>Pusatkan ke Lab</Text>
-                </Pressable>
-              </View>
-            )}
+            <View style={styles.mapActionRow}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: !userLocation }}
+                disabled={!userLocation}
+                style={[styles.secondaryButton, !userLocation && styles.disabledButton]}
+                onPress={handleFocusUser}
+              >
+                <Text style={styles.secondaryButtonText}>Pusatkan ke Posisi Saya</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: !selectedLabConfigured }}
+                disabled={!selectedLabConfigured}
+                style={[styles.secondaryButton, !selectedLabConfigured && styles.disabledButton]}
+                onPress={handleFocusSelectedLab}
+              >
+                <Text style={styles.secondaryButtonText}>Pusatkan ke Lab</Text>
+              </Pressable>
+            </View>
 
             <Text style={styles.captionNote}>
               Tampilan peta, lingkaran radius, dan jarak di layar hanya umpan balik lokal — bukan
@@ -720,13 +729,13 @@ export default function MapsScreen({ user, initialLabId }: Props) {
               <View
                 style={[
                   styles.badge,
-                  { backgroundColor: selectedLab.active ? '#DCFCE7' : '#F1F5F9' },
+                  { backgroundColor: selectedLab.active ? '#FF4F20' : '#EDEEF3' },
                 ]}
               >
                 <Text
                   style={[
                     styles.badgeText,
-                    { color: selectedLab.active ? '#166534' : '#475569' },
+                    { color: selectedLab.active ? '#FFFFFF' : '#6A72A0' },
                   ]}
                 >
                   {selectedLab.active ? '● Aktif' : '■ Nonaktif'}
@@ -763,6 +772,36 @@ export default function MapsScreen({ user, initialLabId }: Props) {
               <Text style={styles.detailVal}>{selectedStatusBadge.label}</Text>
             </View>
 
+            {user.role === 'aslab' && (
+              <Pressable
+                accessibilityRole="button"
+                style={styles.presensiShortcut}
+                onPress={() =>
+                  router.push({
+                    pathname: '/aslab-lab',
+                    params: { labId: selectedLab.id },
+                  } as Href)
+                }
+              >
+                <Text style={styles.presensiShortcutText}>Ubah Konfigurasi Lab →</Text>
+              </Pressable>
+            )}
+
+            {user.role === 'asprak' && (
+              <Pressable
+                accessibilityRole="button"
+                style={styles.secondaryButton}
+                onPress={() =>
+                  router.push({
+                    pathname: '/asprak-sesi',
+                    params: { tab: 'sesi' },
+                  } as Href)
+                }
+              >
+                <Text style={styles.secondaryButtonText}>Kelola Sesi & Rekap →</Text>
+              </Pressable>
+            )}
+
             <View style={styles.divider} />
             <Text style={styles.sectionHeading}>Aktivitas Laboratorium (Realtime)</Text>
 
@@ -775,7 +814,7 @@ export default function MapsScreen({ user, initialLabId }: Props) {
 
             {activityLoading ? (
               <View style={styles.inlineRow}>
-                <ActivityIndicator size="small" color="#1E53A9" />
+                <ActivityIndicator size="small" color={UI.primary} />
                 <Text style={styles.bodyText}>Memuat aktivitas laboratorium...</Text>
               </View>
             ) : activityError ? (
@@ -851,7 +890,7 @@ export default function MapsScreen({ user, initialLabId }: Props) {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#F5F7FD',
+    backgroundColor: '#F6F7FB',
   },
   container: {
     padding: 16,
@@ -865,18 +904,18 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#1D2A6F',
   },
   subtitle: {
     fontSize: 13,
-    color: '#475569',
+    color: '#6A72A0',
     lineHeight: 19,
   },
   statusStrip: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: '#EDEEF3',
     padding: 12,
     flexDirection: 'row',
     alignItems: 'center',
@@ -890,65 +929,65 @@ const styles = StyleSheet.create({
   statusTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#1D2A6F',
   },
   statusSub: {
     fontSize: 12,
-    color: '#475569',
+    color: '#6A72A0',
     lineHeight: 17,
   },
   warnCard: {
-    backgroundColor: '#FEF3C7',
-    borderRadius: 12,
+    backgroundColor: '#FCF3D9',
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#FDE68A',
+    borderColor: '#FBEECB',
     padding: 12,
     gap: 4,
   },
   warnTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#92400E',
+    color: '#1D2A6F',
   },
   warnText: {
     fontSize: 12,
-    color: '#92400E',
+    color: '#1D2A6F',
     lineHeight: 18,
   },
   errorCard: {
-    backgroundColor: '#FEF2F2',
-    borderRadius: 12,
+    backgroundColor: '#FFEDE9',
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#FECACA',
+    borderColor: '#FFD3C7',
     padding: 12,
     gap: 6,
   },
   errorTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#991B1B',
+    color: '#1D2A6F',
   },
   errorText: {
     fontSize: 13,
-    color: '#991B1B',
+    color: '#1D2A6F',
     lineHeight: 18,
   },
   infoCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: '#EDEEF3',
     padding: 16,
     gap: 8,
   },
   emptyTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#1D2A6F',
   },
   bodyText: {
     fontSize: 13,
-    color: '#334155',
+    color: '#6A72A0',
     lineHeight: 19,
   },
   chipRow: {
@@ -959,19 +998,21 @@ const styles = StyleSheet.create({
   chip: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: '#DDE0EE',
     borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    minHeight: 40,
+    justifyContent: 'center',
   },
   chipActive: {
-    backgroundColor: '#1E53A9',
-    borderColor: '#1E53A9',
+    backgroundColor: '#1D2A6F',
+    borderColor: '#1D2A6F',
   },
   chipText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#334155',
+    color: '#6A72A0',
   },
   chipTextActive: {
     color: '#FFFFFF',
@@ -988,25 +1029,27 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   secondaryButton: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#EDEEF3',
     borderWidth: 1,
-    borderColor: '#1E53A9',
-    borderRadius: 10,
-    paddingVertical: 9,
-    paddingHorizontal: 12,
+    borderColor: '#DDE0EE',
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    minHeight: 44,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   disabledButton: {
     opacity: 0.45,
   },
   secondaryButtonText: {
-    color: '#1D4ED8',
-    fontSize: 12,
+    color: '#1D2A6F',
+    fontSize: 13,
     fontWeight: '700',
   },
   captionNote: {
     fontSize: 12,
-    color: '#64748B',
+    color: '#6A72A0',
     lineHeight: 17,
   },
   selectorSection: {
@@ -1015,7 +1058,7 @@ const styles = StyleSheet.create({
   sectionHeading: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#1D2A6F',
   },
   labChipRow: {
     gap: 8,
@@ -1024,37 +1067,37 @@ const styles = StyleSheet.create({
   labChip: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 12,
+    borderColor: '#DDE0EE',
+    borderRadius: 14,
     paddingHorizontal: 12,
-    paddingVertical: 9,
-    minWidth: 130,
+    paddingVertical: 10,
+    minWidth: 136,
     gap: 2,
   },
   labChipSelected: {
-    backgroundColor: '#1D4ED8',
-    borderColor: '#1D4ED8',
+    backgroundColor: '#1D2A6F',
+    borderColor: '#1D2A6F',
   },
   labChipTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#1D2A6F',
   },
   labChipTitleSelected: {
     color: '#FFFFFF',
   },
   labChipSub: {
     fontSize: 11,
-    color: '#64748B',
+    color: '#6A72A0',
   },
   labChipSubSelected: {
-    color: '#DBEAFE',
+    color: 'rgba(255,255,255,0.8)',
   },
   detailPanel: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: '#EDEEF3',
     padding: 16,
     gap: 8,
   },
@@ -1068,7 +1111,7 @@ const styles = StyleSheet.create({
   detailTitle: {
     fontSize: 17,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#1D2A6F',
     flex: 1,
   },
   detailRow: {
@@ -1079,32 +1122,33 @@ const styles = StyleSheet.create({
   },
   detailKey: {
     fontSize: 13,
-    color: '#64748B',
+    color: '#6A72A0',
     minWidth: 90,
   },
   detailVal: {
     fontSize: 13,
-    color: '#0F172A',
+    color: '#1D2A6F',
+    fontWeight: '600',
     flex: 1,
     textAlign: 'right',
   },
   proximityPill: {
-    borderRadius: 10,
+    borderRadius: 12,
     borderWidth: 1,
-    padding: 10,
+    padding: 12,
     marginTop: 2,
   },
   proximityInside: {
-    backgroundColor: '#F0FDF4',
-    borderColor: '#86EFAC',
+    backgroundColor: '#FFEDE9',
+    borderColor: '#FFD3C7',
   },
   proximityWarn: {
-    backgroundColor: '#FEF3C7',
-    borderColor: '#FCD34D',
+    backgroundColor: '#FCF3D9',
+    borderColor: '#FBEECB',
   },
   proximityOutside: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
+    backgroundColor: '#E8EAF1',
+    borderColor: '#DDE0EE',
   },
   proximityText: {
     fontSize: 12,
@@ -1113,15 +1157,15 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
-    backgroundColor: '#E2E8F0',
+    backgroundColor: '#EDEEF3',
     marginVertical: 4,
   },
   scopeNote: {
     fontSize: 12,
-    color: '#1E40AF',
-    backgroundColor: '#EFF6FF',
-    borderRadius: 8,
-    padding: 9,
+    color: '#1D2A6F',
+    backgroundColor: '#E7F6FD',
+    borderRadius: 10,
+    padding: 10,
     lineHeight: 17,
   },
   inlineRow: {
@@ -1132,28 +1176,28 @@ const styles = StyleSheet.create({
   subHeading: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#334155',
+    color: '#1D2A6F',
     marginTop: 4,
   },
   activityList: {
     gap: 8,
   },
   activityCard: {
-    backgroundColor: '#F5F7FD',
-    borderRadius: 10,
+    backgroundColor: '#F6F7FB',
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: '#EDEEF3',
     padding: 12,
     gap: 4,
   },
   activityTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#1D2A6F',
   },
   activityMeta: {
     fontSize: 12,
-    color: '#475569',
+    color: '#6A72A0',
   },
   badge: {
     alignSelf: 'flex-start',
@@ -1163,32 +1207,34 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   badgeText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
   },
   presensiShortcut: {
     alignSelf: 'flex-start',
     marginTop: 6,
-    backgroundColor: '#1E53A9',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    backgroundColor: '#FF4F20',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    minHeight: 44,
+    justifyContent: 'center',
   },
   presensiShortcutText: {
     color: '#FFFFFF',
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: '700',
   },
   emptyActivityBox: {
-    backgroundColor: '#F5F7FD',
-    borderRadius: 10,
+    backgroundColor: '#F6F7FB',
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#EDEEF3',
     padding: 12,
   },
   emptyActivityText: {
     fontSize: 12,
-    color: '#64748B',
+    color: '#6A72A0',
     lineHeight: 18,
   },
 });
