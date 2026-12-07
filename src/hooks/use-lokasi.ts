@@ -41,9 +41,11 @@ export function useCurrentLocation(
   const autoFetch = options?.autoFetch ?? false;
   const timeoutMs = options?.timeoutMs;
   const accuracy = options?.accuracy;
+  const autoKey = autoFetch ? `${timeoutMs ?? ''}:${accuracy ?? ''}` : null;
 
   const [reading, setReading] = useState<LocationReading | null>(null);
-  const [loading, setLoading] = useState<boolean>(autoFetch);
+  const [manualLoading, setManualLoading] = useState<boolean>(false);
+  const [autoSettledKey, setAutoSettledKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<LocationErrorCode | null>(null);
   const [canAskAgain, setCanAskAgain] = useState<boolean>(true);
@@ -61,7 +63,7 @@ export function useCurrentLocation(
 
   const refresh = useCallback(async (): Promise<LocationReading | null> => {
     const requestId = ++requestIdRef.current;
-    setLoading(true);
+    setManualLoading(true);
     setError(null);
     setErrorCode(null);
 
@@ -75,7 +77,8 @@ export function useCurrentLocation(
       setErrorCode(null);
       setCanAskAgain(true);
       setLastUpdatedAt(new Date(next.timestamp));
-      setLoading(false);
+      setAutoSettledKey(autoKey);
+      setManualLoading(false);
       return next;
     } catch (err) {
       if (!mountedRef.current || requestId !== requestIdRef.current) {
@@ -85,13 +88,14 @@ export function useCurrentLocation(
       setError(normalized.message);
       setErrorCode(normalized.code);
       setCanAskAgain(normalized.canAskAgain);
-      setLoading(false);
+      setAutoSettledKey(autoKey);
+      setManualLoading(false);
       return null;
     }
-  }, [timeoutMs, accuracy]);
+  }, [timeoutMs, accuracy, autoKey]);
 
   useEffect(() => {
-    if (!autoFetch) {
+    if (!autoKey) {
       return;
     }
 
@@ -108,7 +112,7 @@ export function useCurrentLocation(
         setErrorCode(null);
         setCanAskAgain(true);
         setLastUpdatedAt(new Date(next.timestamp));
-        setLoading(false);
+        setAutoSettledKey(autoKey);
       })
       .catch((err) => {
         if (!active || !mountedRef.current || requestId !== requestIdRef.current) {
@@ -118,17 +122,19 @@ export function useCurrentLocation(
         setError(normalized.message);
         setErrorCode(normalized.code);
         setCanAskAgain(normalized.canAskAgain);
-        setLoading(false);
+        setAutoSettledKey(autoKey);
       });
 
     return () => {
       active = false;
     };
-  }, [autoFetch, timeoutMs, accuracy]);
+  }, [autoKey, timeoutMs, accuracy]);
+
+  const autoLoading = autoKey !== null && autoSettledKey !== autoKey;
 
   return {
     reading,
-    loading,
+    loading: manualLoading || autoLoading,
     error,
     errorCode,
     canAskAgain,

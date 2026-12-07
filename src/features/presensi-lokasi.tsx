@@ -29,6 +29,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Derived, Palette } from '../constants/design';
 import { UserHeader } from '../components/user-header';
 import { RoleScreen } from '../components/role-screen';
 import { LabRadiusDiagram } from '../components/lab-radius-diagram';
@@ -63,9 +64,9 @@ type Props = {
 };
 
 const STATUS_META: Record<SessionStatus, { symbol: string; label: string; bg: string; fg: string }> = {
-  belum_dibuka: { symbol: '○', label: 'Belum Dibuka', bg: '#E7F6FD', fg: '#1D2A6F' },
-  dibuka: { symbol: '●', label: 'Dibuka', bg: '#FF4F20', fg: '#FFFFFF' },
-  ditutup: { symbol: '■', label: 'Ditutup', bg: '#EDEEF3', fg: '#6A72A0' },
+  belum_dibuka: { symbol: '○', label: 'Belum Dibuka', bg: Derived.skyTint, fg: Palette.navy },
+  dibuka: { symbol: '●', label: 'Dibuka', bg: Palette.orange, fg: Palette.white },
+  ditutup: { symbol: '■', label: 'Ditutup', bg: Derived.navyTint, fg: Derived.inkSecondary },
 };
 
 function locationGuidance(code: LocationErrorCode | null): string {
@@ -220,8 +221,11 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
   const labError = labCurrent ? labState.error : null;
 
   /* ---- Listener status presensi pengguna sendiri pada sesi ini ---- */
+  const [attendanceAttempt, setAttendanceAttempt] = useState(0);
   const attendanceSubKey =
-    activeSessionId && user?.role === 'praktikan' ? `${activeSessionId}:${user.uid}` : null;
+    activeSessionId && user?.role === 'praktikan'
+      ? `${activeSessionId}:${user.uid}:${attendanceAttempt}`
+      : null;
 
   const [attendanceState, setAttendanceState] = useState<{
     key: string | null;
@@ -327,11 +331,19 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
   }, [lab, labLocationConfigured, proximity]);
 
   /* ---- Aksi kirim presensi terverifikasi (cegah klik ganda dengan ref + state) ---- */
+  const mountedRef = useRef(true);
   const submittingRef = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [successResult, setSuccessResult] = useState<AttendanceLocationResult | null>(null);
   const [settingsNotice, setSettingsNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const isPraktikan = user?.role === 'praktikan';
   const classMatches = Boolean(user?.classId && session && session.classId === user.classId);
@@ -387,7 +399,7 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
   async function handleOpenSettings() {
     setSettingsNotice(null);
     const opened = await openAppLocationSettings();
-    if (!opened) {
+    if (!opened && mountedRef.current) {
       setSettingsNotice('Tidak dapat membuka Pengaturan otomatis. Buka Pengaturan perangkat secara manual.');
     }
   }
@@ -396,7 +408,7 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
     setSubmitError(null);
     setSettingsNotice(null);
     const next = await refreshLocation();
-    if (next) {
+    if (next && mountedRef.current) {
       setNowMs(Date.now());
     }
   }
@@ -467,12 +479,18 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
         maxAccuracyMeters: MAX_ACCURACY_METERS,
         maxAgeMs: MAX_LOCATION_AGE_MS,
       });
-      setSuccessResult(result);
+      if (mountedRef.current) {
+        setSuccessResult(result);
+      }
     } catch (err) {
-      setSubmitError(mapAttendanceError(err));
+      if (mountedRef.current) {
+        setSubmitError(mapAttendanceError(err));
+      }
     } finally {
       submittingRef.current = false;
-      setSubmitting(false);
+      if (mountedRef.current) {
+        setSubmitting(false);
+      }
     }
   }
 
@@ -510,6 +528,24 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
             Pilih sesi kelas {user.classId ?? '-'} untuk melanjutkan verifikasi lokasi GPS.
           </Text>
 
+          {!isOnline && (
+            <View style={styles.errorCard} accessibilityRole="alert">
+              <Text style={styles.errorTitle}>✕ Perangkat Sedang Offline</Text>
+              <Text style={styles.errorText}>
+                Koneksi internet diperlukan untuk memuat sesi terbaru dan verifikasi presensi ke server.
+              </Text>
+            </View>
+          )}
+
+          {!user.classId && (
+            <View style={styles.infoCard}>
+              <Text style={styles.emptyTitle}>Kelas Belum Terdaftar</Text>
+              <Text style={styles.bodyText}>
+                Akun Anda belum terhubung ke kelas praktikum. Hubungi Aslab untuk memperbarui profil.
+              </Text>
+            </View>
+          )}
+
           {pickerLoading && (
             <View style={styles.infoCard}>
               <ActivityIndicator color={UI.primary} />
@@ -531,7 +567,7 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
             </View>
           )}
 
-          {!pickerLoading && !pickerError && pickerSessions.length === 0 && (
+          {user.classId && !pickerLoading && !pickerError && pickerSessions.length === 0 && (
             <View style={styles.infoCard}>
               <Text style={styles.emptyTitle}>Belum Ada Sesi</Text>
               <Text style={styles.bodyText}>
@@ -576,20 +612,22 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
         contentContainerStyle={styles.container}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.headerRow}>
-          {!trimmedInitialId && (
+        {!trimmedInitialId && (
+          <View style={styles.headerRow}>
             <Pressable
               accessibilityRole="button"
               style={styles.smallOutlineButton}
               onPress={() => {
                 setPickedSessionId(null);
                 setSubmitError(null);
+                setSuccessResult(null);
+                setSettingsNotice(null);
               }}
             >
               <Text style={styles.smallOutlineButtonText}>Ganti Sesi</Text>
             </Pressable>
-          )}
-        </View>
+          </View>
+        )}
 
         {!isOnline && (
           <View style={styles.errorCard} accessibilityRole="alert">
@@ -798,13 +836,13 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
                 <View
                   style={[
                     styles.badge,
-                    { backgroundColor: alreadyAttended ? '#FF4F20' : '#FCF3D9' },
+                    { backgroundColor: alreadyAttended ? Palette.orange : Derived.yellowTint },
                   ]}
                 >
                   <Text
                     style={[
                       styles.badgeText,
-                      { color: alreadyAttended ? '#FFFFFF' : '#1D2A6F' },
+                      { color: alreadyAttended ? Palette.white : Palette.navy },
                     ]}
                   >
                     Presensi:{' '}
@@ -818,7 +856,16 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
               </View>
 
               {attendanceError && (
-                <Text style={styles.inlineWarning}>{attendanceError}</Text>
+                <View style={styles.inlineBlock}>
+                  <Text style={styles.inlineWarning}>{attendanceError}</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    style={styles.smallOutlineButton}
+                    onPress={() => setAttendanceAttempt((n) => n + 1)}
+                  >
+                    <Text style={styles.smallOutlineButtonText}>Muat Ulang Status</Text>
+                  </Pressable>
+                </View>
               )}
 
               {attendanceRecord && (
@@ -894,7 +941,7 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
                     <Text
                       style={[
                         styles.detailVal,
-                        { color: lab.active ? '#E0461C' : '#6A72A0', fontWeight: '700' },
+                        { color: lab.active ? Derived.orangeDark : Derived.inkSecondary, fontWeight: '700' },
                       ]}
                     >
                       {lab.active ? '● Aktif' : '■ Nonaktif'}
@@ -972,7 +1019,9 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
                         styles.detailVal,
                         {
                           color:
-                            reading.accuracy <= MAX_ACCURACY_METERS ? '#1D2A6F' : '#E0461C',
+                            reading.accuracy <= MAX_ACCURACY_METERS
+                              ? Palette.navy
+                              : Derived.orangeDark,
                           fontWeight: '700',
                         },
                       ]}
@@ -1003,7 +1052,7 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
                       <Text
                         style={[
                           styles.proximityTitle,
-                          { color: proximity.eligible ? '#E0461C' : '#1D2A6F' },
+                          { color: proximity.eligible ? Derived.orangeDark : Palette.navy },
                         ]}
                       >
                         {proximity.eligible
@@ -1141,9 +1190,12 @@ export default function PresensiLokasiScreen({ user, initialSessionId }: Props) 
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#F6F7FB',
+    backgroundColor: Derived.surfaceAlt,
   },
   container: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
     padding: 16,
     paddingBottom: 40,
     gap: 12,
@@ -1164,18 +1216,18 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
   },
   subtitle: {
     fontSize: 13,
-    color: '#6A72A0',
+    color: Derived.inkSecondary,
     marginTop: 2,
   },
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Palette.white,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#EDEEF3',
+    borderColor: Derived.navyTint,
     padding: 16,
     gap: 8,
   },
@@ -1189,33 +1241,33 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
     textTransform: 'uppercase',
     letterSpacing: 0.4,
   },
   subSectionTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
   },
   cardTitle: {
     fontSize: 17,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
   },
   metaText: {
     fontSize: 13,
-    color: '#6A72A0',
+    color: Derived.inkSecondary,
   },
   bodyText: {
     fontSize: 14,
-    color: '#6A72A0',
+    color: Derived.inkSecondary,
     lineHeight: 20,
   },
   emptyTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
   },
   detailRow: {
     flexDirection: 'row',
@@ -1225,14 +1277,15 @@ const styles = StyleSheet.create({
   },
   detailKey: {
     fontSize: 13,
-    color: '#6A72A0',
+    color: Derived.inkSecondary,
     minWidth: 105,
   },
   detailVal: {
     fontSize: 13,
-    color: '#1D2A6F',
+    color: Palette.navy,
     fontWeight: '600',
     flex: 1,
+    minWidth: 0,
     textAlign: 'right',
   },
   badgeRow: {
@@ -1253,39 +1306,39 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
-    backgroundColor: '#EDEEF3',
+    backgroundColor: Derived.navyTint,
     marginVertical: 4,
   },
   infoCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Palette.white,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#EDEEF3',
+    borderColor: Derived.navyTint,
     padding: 16,
     gap: 8,
     alignItems: 'flex-start',
   },
   errorCard: {
-    backgroundColor: '#FFEDE9',
+    backgroundColor: Derived.orangeTint,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#FFD3C7',
+    borderColor: Derived.orangeBorder,
     padding: 14,
     gap: 6,
   },
   errorTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
   },
   errorText: {
     fontSize: 13,
-    color: '#1D2A6F',
+    color: Palette.navy,
     lineHeight: 19,
   },
   guidanceText: {
     fontSize: 12,
-    color: '#6A72A0',
+    color: Derived.inkSecondary,
     lineHeight: 18,
   },
   inlineWarningBox: {
@@ -1294,8 +1347,8 @@ const styles = StyleSheet.create({
   },
   inlineWarning: {
     fontSize: 13,
-    color: '#1D2A6F',
-    backgroundColor: '#FCF3D9',
+    color: Palette.navy,
+    backgroundColor: Derived.yellowTint,
     padding: 10,
     borderRadius: 10,
     lineHeight: 18,
@@ -1309,9 +1362,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   successBox: {
-    backgroundColor: '#FFEDE9',
+    backgroundColor: Derived.orangeTint,
     borderWidth: 1,
-    borderColor: '#FFD3C7',
+    borderColor: Derived.orangeBorder,
     borderRadius: 12,
     padding: 12,
     gap: 4,
@@ -1320,11 +1373,11 @@ const styles = StyleSheet.create({
   successBoxTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
   },
   successBoxText: {
     fontSize: 13,
-    color: '#1D2A6F',
+    color: Palette.navy,
   },
   gpsDetails: {
     gap: 8,
@@ -1337,12 +1390,12 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   proximityOk: {
-    backgroundColor: '#FFEDE9',
-    borderColor: '#FFD3C7',
+    backgroundColor: Derived.orangeTint,
+    borderColor: Derived.orangeBorder,
   },
   proximityWarn: {
-    backgroundColor: '#FCF3D9',
-    borderColor: '#FBEECB',
+    backgroundColor: Derived.yellowTint,
+    borderColor: Derived.yellowBorder,
   },
   proximityTitle: {
     fontSize: 14,
@@ -1351,33 +1404,33 @@ const styles = StyleSheet.create({
   proximityDistance: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#1D2A6F',
+    color: Palette.navy,
   },
   proximityMessage: {
     fontSize: 12,
-    color: '#6A72A0',
+    color: Derived.inkSecondary,
     lineHeight: 18,
   },
   policyNote: {
     fontSize: 12,
-    color: '#6A72A0',
+    color: Derived.inkSecondary,
     lineHeight: 17,
     marginTop: 4,
   },
   noticeBox: {
-    backgroundColor: '#E7F6FD',
+    backgroundColor: Derived.skyTint,
     borderWidth: 1,
-    borderColor: '#C2E9FF',
+    borderColor: Derived.skyBorder,
     borderRadius: 12,
     padding: 12,
   },
   noticeText: {
     fontSize: 13,
-    color: '#1D2A6F',
+    color: Palette.navy,
     lineHeight: 19,
   },
   primaryButton: {
-    backgroundColor: '#FF4F20',
+    backgroundColor: Palette.orange,
     borderRadius: 12,
     paddingVertical: 15,
     paddingHorizontal: 16,
@@ -1386,20 +1439,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   primaryButtonDisabled: {
-    backgroundColor: '#EDEEF3',
+    backgroundColor: Derived.navyTint,
   },
   primaryButtonText: {
-    color: '#FFFFFF',
+    color: Palette.white,
     fontSize: 15,
     fontWeight: '700',
   },
   primaryButtonTextDisabled: {
-    color: '#A5AAC5',
+    color: Derived.inkDisabled,
   },
   secondaryButton: {
-    backgroundColor: '#EDEEF3',
+    backgroundColor: Derived.navyTint,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: Derived.borderTint,
     borderRadius: 12,
     paddingVertical: 10,
     paddingHorizontal: 14,
@@ -1408,40 +1461,42 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   secondaryButtonText: {
-    color: '#1D2A6F',
+    color: Palette.navy,
     fontSize: 13,
     fontWeight: '700',
   },
   smallOutlineButton: {
     borderWidth: 1,
-    borderColor: '#C2E9FF',
+    borderColor: Derived.skyBorder,
     borderRadius: 10,
     paddingVertical: 8,
     paddingHorizontal: 12,
-    minHeight: 40,
+    minHeight: 44,
     justifyContent: 'center',
-    backgroundColor: '#E7F6FD',
+    backgroundColor: Derived.skyTint,
   },
   disabledOutline: {
     opacity: 0.5,
   },
   smallOutlineButtonText: {
-    color: '#1D2A6F',
+    color: Palette.navy,
     fontSize: 12,
     fontWeight: '700',
   },
   mapShortcutButton: {
     alignSelf: 'flex-start',
+    minHeight: 44,
+    justifyContent: 'center',
     paddingVertical: 6,
     marginTop: 2,
   },
   mapShortcutText: {
-    color: '#FF4F20',
+    color: Palette.orange,
     fontSize: 13,
     fontWeight: '700',
   },
   linkHint: {
-    color: '#FF4F20',
+    color: Palette.orange,
     fontSize: 13,
     fontWeight: '700',
     marginTop: 2,
@@ -1467,7 +1522,7 @@ const styles = StyleSheet.create({
   modalCard: {
     width: '100%',
     maxWidth: 360,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Palette.white,
     borderRadius: 18,
     padding: 20,
     gap: 8,
@@ -1476,28 +1531,28 @@ const styles = StyleSheet.create({
   modalIcon: {
     fontSize: 34,
     fontWeight: '700',
-    color: '#FF4F20',
+    color: Palette.orange,
   },
   modalTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
     textAlign: 'center',
   },
   modalDesc: {
     fontSize: 14,
-    color: '#6A72A0',
+    color: Derived.inkSecondary,
     textAlign: 'center',
     lineHeight: 20,
   },
   modalMeta: {
     fontSize: 13,
-    color: '#1D2A6F',
+    color: Palette.navy,
     textAlign: 'center',
   },
   modalButton: {
     marginTop: 8,
-    backgroundColor: '#FF4F20',
+    backgroundColor: Palette.orange,
     borderRadius: 12,
     paddingVertical: 12,
     paddingHorizontal: 28,
@@ -1507,7 +1562,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   modalButtonText: {
-    color: '#FFFFFF',
+    color: Palette.white,
     fontSize: 14,
     fontWeight: '700',
   },

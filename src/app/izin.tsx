@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Text } from 'react-native';
 
 import { longDate } from '../components/month-calendar';
-import { SurfaceCard, UI, sheet } from '../components/presensi-ui';
+import { Action, SurfaceCard, UI, sheet } from '../components/presensi-ui';
 import { RoleScreen } from '../components/role-screen';
 import { useAuth } from '../context/auth-context';
 import IzinPraktikan from '../features/izin-praktikan';
@@ -28,6 +28,7 @@ export default function IzinPage() {
     sessions,
     loading: sessionsLoading,
     error,
+    retry,
   } = usePresensi(user?.role === 'praktikan' ? user : null);
 
   const activeSessionId = initialSessionId || pickedSessionId;
@@ -65,6 +66,7 @@ export default function IzinPage() {
         <Text accessibilityRole="alert" style={sheet.alert}>
           {error}
         </Text>
+        {retry && <Action title="Coba lagi" secondary onPress={retry} />}
       </RoleScreen>
     );
   }

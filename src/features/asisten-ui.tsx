@@ -150,7 +150,7 @@ export function Button({
         inactive && styles.buttonDisabled,
       ]}>
       {loading ? (
-        <ActivityIndicator color={variant === 'secondary' ? UI.primary : '#FFFFFF'} />
+        <ActivityIndicator color={variant === 'secondary' ? UI.primary : UI.surface} />
       ) : (
         <Text
           style={[
@@ -287,7 +287,7 @@ export function Notice({ message }: { message: string | null }) {
 export function LoadingBox({ text = 'Memuat data…' }: { text?: string }) {
   return (
     <View style={styles.stateBox} accessibilityLiveRegion="polite">
-      <ActivityIndicator />
+      <ActivityIndicator color={UI.primary} />
       <Text style={styles.stateText}>{text}</Text>
     </View>
   );

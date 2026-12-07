@@ -637,3 +637,34 @@ test('IzinPage renders RoleScreen session picker and clean UTF-8 Ganti Sesi butt
   assert.match(html, /Sesi Basis Data/);
   assert.match(html, /aria-label="Kembali"/);
 });
+
+test('IzinPraktikan disables submission and shows offline alert when offline', () => {
+  const { default: IzinPraktikan } = loadTsx('./izin-praktikan.tsx', {
+    ...shared,
+    '../hooks/use-izin': {
+      useIzin: () => ({
+        permission: null,
+        permissions: [],
+        loading: false,
+        submitting: false,
+        isOnline: false,
+        error: null,
+        loadError: null,
+        retry: () => {},
+        requestPermission: async () => false,
+      }),
+    },
+  });
+
+  const html = renderToStaticMarkup(
+    React.createElement(IzinPraktikan, {
+      user: { uid: 'u1', name: 'Andi', email: 'andi@praktikum.test', role: 'praktikan', classId: 'SI-5B' },
+      session: calendarSession(),
+      onChangeSession: () => {},
+    }),
+  );
+
+  assert.match(html, /Perangkat sedang offline/);
+  assert.match(html, /← Ganti Sesi/);
+  assert.match(html, /aria-disabled="true"/);
+});

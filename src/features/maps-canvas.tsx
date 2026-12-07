@@ -17,6 +17,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
+import { Derived, Palette } from '../constants/design';
 import type { Laboratorium } from '../services/laboratorium';
 import {
   isLabLocationConfigured,
@@ -39,15 +40,15 @@ export type MapsCanvasProps = {
 };
 
 export const MAP_MARKER_PALETTE = {
-  deviceFill: '#34B7F1',
+  deviceFill: Palette.sky,
   deviceHalo: 'rgba(52, 183, 241, 0.26)',
-  selectedLabFill: '#FF4F20',
+  selectedLabFill: Palette.orange,
   selectedRadiusStroke: 'rgba(255, 79, 32, 0.92)',
   selectedRadiusFill: 'rgba(255, 79, 32, 0.16)',
-  activeLabFill: '#1D2A6F',
+  activeLabFill: Palette.navy,
   activeRadiusStroke: 'rgba(29, 42, 111, 0.78)',
   activeRadiusFill: 'rgba(29, 42, 111, 0.12)',
-  inactiveLabFill: '#A5AAC5',
+  inactiveLabFill: Derived.inkDisabled,
   inactiveRadiusStroke: 'rgba(165, 170, 197, 0.7)',
   inactiveRadiusFill: 'rgba(165, 170, 197, 0.14)',
 } as const;
@@ -97,12 +98,12 @@ export function buildLeafletMapHtml(initialState: MapWebViewStatePayload): strin
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
-    html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #F6F7FB; font-family: system-ui, -apple-system, sans-serif; }
-    .fallback { display: none; padding: 16px; color: #1D2A6F; font-size: 13px; line-height: 1.5; }
-    .lab-pin { display: flex; align-items: center; justify-content: center; border-radius: 8px; border: 2px solid #FFFFFF; color: #FFFFFF; font-size: 10px; font-weight: 800; letter-spacing: 0.4px; box-shadow: 0 2px 6px rgba(29, 42, 111, 0.35); }
+    html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: ${Derived.surfaceAlt}; font-family: system-ui, -apple-system, sans-serif; }
+    .fallback { display: none; padding: 16px; color: ${Palette.navy}; font-size: 13px; line-height: 1.5; }
+    .lab-pin { display: flex; align-items: center; justify-content: center; border-radius: 8px; border: 2px solid ${Palette.white}; color: ${Palette.white}; font-size: 10px; font-weight: 800; letter-spacing: 0.4px; box-shadow: 0 2px 6px rgba(29, 42, 111, 0.35); }
     .lab-pin-selected { border-width: 2.5px; }
     .device-halo { width: 28px; height: 28px; border-radius: 999px; background: ${MAP_MARKER_PALETTE.deviceHalo}; display: flex; align-items: center; justify-content: center; }
-    .device-core { width: 14px; height: 14px; border-radius: 999px; background: ${MAP_MARKER_PALETTE.deviceFill}; border: 2.5px solid #FFFFFF; box-shadow: 0 1px 4px rgba(29, 42, 111, 0.35); }
+    .device-core { width: 14px; height: 14px; border-radius: 999px; background: ${MAP_MARKER_PALETTE.deviceFill}; border: 2.5px solid ${Palette.white}; box-shadow: 0 1px 4px rgba(29, 42, 111, 0.35); }
   </style>
 </head>
 <body>
@@ -534,7 +535,7 @@ export function MapsCanvas({
 
             {!mapReady && (
               <View style={styles.loadingOverlay}>
-                <ActivityIndicator size="small" color="#1D2A6F" />
+                <ActivityIndicator size="small" color={Palette.navy} />
                 <Text style={styles.loadingText}>Memuat peta interaktif...</Text>
               </View>
             )}
@@ -589,23 +590,23 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    backgroundColor: '#EDEEF3',
+    borderColor: Derived.borderTint,
+    backgroundColor: Derived.navyTint,
   },
   map: {
     flex: 1,
     width: '100%',
     height: '100%',
-    backgroundColor: '#F6F7FB',
+    backgroundColor: Derived.surfaceAlt,
   },
   legendBar: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Palette.white,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#EDEEF3',
+    borderColor: Derived.navyTint,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
@@ -620,7 +621,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     backgroundColor: MAP_MARKER_PALETTE.deviceFill,
     borderWidth: 2,
-    borderColor: '#C2E9FF',
+    borderColor: Derived.skyBorder,
   },
   legendLabSquare: {
     width: 11,
@@ -637,13 +638,13 @@ const styles = StyleSheet.create({
   },
   legendText: {
     fontSize: 12,
-    color: '#1D2A6F',
+    color: Palette.navy,
     fontWeight: '600',
   },
   unconfiguredNote: {
     fontSize: 12,
-    color: '#1D2A6F',
-    backgroundColor: '#FCF3D9',
+    color: Palette.navy,
+    backgroundColor: Derived.yellowTint,
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 8,
@@ -664,35 +665,35 @@ const styles = StyleSheet.create({
   loadingText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#1D2A6F',
+    color: Palette.navy,
   },
   fallbackBox: {
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#FFD3C7',
-    backgroundColor: '#FFEDE9',
+    borderColor: Derived.orangeBorder,
+    backgroundColor: Derived.orangeTint,
     padding: 16,
     gap: 8,
   },
   fallbackTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
   },
   fallbackText: {
     fontSize: 13,
-    color: '#1D2A6F',
+    color: Palette.navy,
     lineHeight: 19,
   },
   fallbackHint: {
     fontSize: 12,
-    color: '#6A72A0',
+    color: Derived.inkSecondary,
     lineHeight: 18,
   },
   retryButton: {
     alignSelf: 'flex-start',
     marginTop: 4,
-    backgroundColor: '#1D2A6F',
+    backgroundColor: Palette.navy,
     borderRadius: 12,
     paddingVertical: 10,
     paddingHorizontal: 16,
@@ -700,7 +701,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   retryButtonText: {
-    color: '#FFFFFF',
+    color: Palette.white,
     fontSize: 13,
     fontWeight: '700',
   },

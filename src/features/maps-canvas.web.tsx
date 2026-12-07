@@ -13,6 +13,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Derived, Palette } from '../constants/design';
 import { calculateHaversineDistanceMeters } from '../services/attendance-verification';
 import type { Laboratorium } from '../services/laboratorium';
 import {
@@ -38,13 +39,13 @@ export type MapsCanvasProps = {
 };
 
 export const WEB_MAP_PALETTE = {
-  deviceFill: '#34B7F1',
+  deviceFill: Palette.sky,
   deviceHalo: 'rgba(52, 183, 241, 0.25)',
-  selectedLabFill: '#FF4F20',
+  selectedLabFill: Palette.orange,
   selectedRadiusFill: 'rgba(255, 79, 32, 0.16)',
-  activeLabFill: '#1D2A6F',
+  activeLabFill: Palette.navy,
   activeRadiusFill: 'rgba(29, 42, 111, 0.12)',
-  inactiveLabFill: '#A5AAC5',
+  inactiveLabFill: Derived.inkDisabled,
   inactiveRadiusFill: 'rgba(165, 170, 197, 0.16)',
 } as const;
 
@@ -87,11 +88,11 @@ export function buildLeafletMapHtml(initialState: MapStatePayload): string {
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
-    html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #F6F7FB; font-family: system-ui, -apple-system, sans-serif; }
-    .fallback { display: none; padding: 16px; color: #1D2A6F; font-size: 13px; line-height: 1.5; }
-    .lab-pin { display: flex; align-items: center; justify-content: center; border-radius: 8px; border: 2px solid #FFFFFF; color: #FFFFFF; font-size: 10px; font-weight: 800; letter-spacing: 0.4px; box-shadow: 0 2px 6px rgba(29, 42, 111, 0.35); }
+    html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: ${Derived.surfaceAlt}; font-family: system-ui, -apple-system, sans-serif; }
+    .fallback { display: none; padding: 16px; color: ${Palette.navy}; font-size: 13px; line-height: 1.5; }
+    .lab-pin { display: flex; align-items: center; justify-content: center; border-radius: 8px; border: 2px solid ${Palette.white}; color: ${Palette.white}; font-size: 10px; font-weight: 800; letter-spacing: 0.4px; box-shadow: 0 2px 6px rgba(29, 42, 111, 0.35); }
     .device-halo { width: 26px; height: 26px; border-radius: 999px; background: rgba(52, 183, 241, 0.28); display: flex; align-items: center; justify-content: center; }
-    .device-core { width: 13px; height: 13px; border-radius: 999px; background: #34B7F1; border: 2.5px solid #FFFFFF; box-shadow: 0 1px 4px rgba(29, 42, 111, 0.35); }
+    .device-core { width: 13px; height: 13px; border-radius: 999px; background: ${WEB_MAP_PALETTE.deviceFill}; border: 2.5px solid ${Palette.white}; box-shadow: 0 1px 4px rgba(29, 42, 111, 0.35); }
   </style>
 </head>
 <body>
@@ -172,7 +173,7 @@ export function buildLeafletMapHtml(initialState: MapStatePayload): string {
 
         (state.labs || []).forEach(function (lab) {
           var isSelected = lab.id === state.selectedLabId;
-          var color = !lab.active ? '#A5AAC5' : isSelected ? '#FF4F20' : '#1D2A6F';
+          var color = !lab.active ? '${WEB_MAP_PALETTE.inactiveLabFill}' : isSelected ? '${WEB_MAP_PALETTE.selectedLabFill}' : '${WEB_MAP_PALETTE.activeLabFill}';
           var fillOpacity = !lab.active ? 0.14 : isSelected ? 0.18 : 0.12;
 
           L.circle([lab.latitude, lab.longitude], {
@@ -294,6 +295,10 @@ export function MapsCanvas({
     () => configuredLabs.some((lab) => lab.id !== selectedLabId && lab.active),
     [configuredLabs, selectedLabId],
   );
+  const hasInactiveLabs = useMemo(
+    () => configuredLabs.some((lab) => !lab.active),
+    [configuredLabs],
+  );
 
   const validUserLocation = useMemo(
     () =>
@@ -401,6 +406,12 @@ export function MapsCanvas({
             <Text style={styles.legendText}>Lab aktif lain</Text>
           </View>
         )}
+        {hasInactiveLabs && (
+          <View style={styles.legendItem}>
+            <View style={[styles.legendLabSquare, { backgroundColor: WEB_MAP_PALETTE.inactiveLabFill }]} />
+            <Text style={styles.legendText}>Lab nonaktif</Text>
+          </View>
+        )}
         <View style={styles.legendItem}>
           <View style={styles.legendRadiusRing} />
           <Text style={styles.legendText}>Radius presensi</Text>
@@ -504,8 +515,8 @@ const styles = StyleSheet.create({
   webCard: {
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#EDEEF3',
-    backgroundColor: '#FFFFFF',
+    borderColor: Derived.navyTint,
+    backgroundColor: Palette.white,
     padding: 12,
     gap: 10,
   },
@@ -514,17 +525,17 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#DDE0EE',
-    backgroundColor: '#F6F7FB',
+    borderColor: Derived.borderTint,
+    backgroundColor: Derived.surfaceAlt,
   },
   legendBar: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 12,
-    backgroundColor: '#F6F7FB',
+    backgroundColor: Derived.surfaceAlt,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#EDEEF3',
+    borderColor: Derived.navyTint,
     paddingHorizontal: 10,
     paddingVertical: 8,
   },
@@ -539,7 +550,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     backgroundColor: WEB_MAP_PALETTE.deviceFill,
     borderWidth: 2,
-    borderColor: '#C2E9FF',
+    borderColor: Derived.skyBorder,
   },
   legendLabSquare: {
     width: 11,
@@ -557,22 +568,22 @@ const styles = StyleSheet.create({
   legendText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#1D2A6F',
+    color: Palette.navy,
   },
   unconfiguredNote: {
     fontSize: 12,
-    color: '#1D2A6F',
-    backgroundColor: '#FCF3D9',
+    color: Palette.navy,
+    backgroundColor: Derived.yellowTint,
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 8,
     lineHeight: 17,
   },
   userBox: {
-    backgroundColor: '#E7F6FD',
+    backgroundColor: Derived.skyTint,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#C2E9FF',
+    borderColor: Derived.skyBorder,
     padding: 10,
     gap: 3,
   },
@@ -584,31 +595,31 @@ const styles = StyleSheet.create({
   userLabel: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
   },
   userCoords: {
     fontSize: 12,
-    color: '#6A72A0',
+    color: Derived.inkSecondary,
   },
   emptyText: {
     fontSize: 13,
-    color: '#6A72A0',
+    color: Derived.inkSecondary,
   },
   pinList: {
     gap: 8,
   },
   pinItem: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Palette.white,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#EDEEF3',
+    borderColor: Derived.navyTint,
     padding: 10,
     gap: 4,
   },
   pinItemSelected: {
-    borderColor: '#FF4F20',
+    borderColor: Palette.orange,
     borderWidth: 2,
-    backgroundColor: '#FFEDE9',
+    backgroundColor: Derived.orangeTint,
   },
   pinHeader: {
     flexDirection: 'row',
@@ -621,38 +632,39 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   pinBadgeText: {
-    color: '#FFFFFF',
+    color: Palette.white,
     fontSize: 10,
     fontWeight: '800',
   },
   pinName: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
     flex: 1,
+    minWidth: 0,
   },
   pinMeta: {
     fontSize: 12,
-    color: '#6A72A0',
+    color: Derived.inkSecondary,
   },
   statusInside: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#E0461C',
+    color: Derived.orangeDark,
   },
   statusOutside: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
   },
   statusWarn: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
   },
   statusMuted: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#6A72A0',
+    color: Derived.inkSecondary,
   },
 });

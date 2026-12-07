@@ -199,14 +199,14 @@ export function LabForm({
   }
 
   const locationFields = [
-    ['Latitude', latitude, setLatitude],
-    ['Longitude', longitude, setLongitude],
+    ['Latitude', latitude, setLatitude, '-6.200000'],
+    ['Longitude', longitude, setLongitude, '106.816666'],
   ] as const;
 
   const policyFields = [
-    ['Radius GPS (m)', radius, setRadius],
-    ['Toleransi (menit)', gracePeriod, setGracePeriod],
-    ['Denda tetap (Rp)', fineAmount, setFineAmount],
+    ['Radius GPS (m)', radius, setRadius, '50'],
+    ['Toleransi (menit)', gracePeriod, setGracePeriod, '10'],
+    ['Denda tetap (Rp)', fineAmount, setFineAmount, '15000'],
   ] as const;
 
   return (
@@ -254,9 +254,10 @@ export function LabForm({
         )}
       </View>
       <View style={[sheet.panel, sheet.field, { paddingVertical: 2 }]}>
-        <Text style={sheet.label}>Nama laboratorium</Text>
-        <TextInput accessibilityLabel="Nama laboratorium" value={name} onChangeText={setName}
-          editable={!saving} style={[sheet.value, { flex: 1, minHeight: 44 }]} />
+        <Text style={[sheet.label, { flexShrink: 0 }]}>Nama laboratorium</Text>
+        <TextInput accessibilityLabel="Nama laboratorium" placeholder="Contoh: Lab Basis Data"
+          placeholderTextColor={Derived.inkDisabled} value={name} onChangeText={setName}
+          editable={!saving} style={[sheet.value, { flex: 1, minWidth: 0, minHeight: 44 }]} />
       </View>
       <View style={styles.gpsBox}>
         <Text style={styles.gpsTitle}>Koordinat Lokasi Laboratorium</Text>
@@ -289,20 +290,22 @@ export function LabForm({
           </View>
         )}
       </View>
-      {locationFields.map(([label, value, onChangeText]) => (
+      {locationFields.map(([label, value, onChangeText, placeholder]) => (
         <View key={label} style={[sheet.panel, sheet.field, { paddingVertical: 2 }]}>
-          <Text style={sheet.label}>{label}</Text>
-          <TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText}
+          <Text style={[sheet.label, { flexShrink: 0 }]}>{label}</Text>
+          <TextInput accessibilityLabel={label} placeholder={placeholder}
+            placeholderTextColor={Derived.inkDisabled} value={value} onChangeText={onChangeText}
             editable={!saving && !locating} keyboardType="numbers-and-punctuation"
-            style={[sheet.value, { flex: 1, minHeight: 44 }]} />
+            style={[sheet.value, { flex: 1, minWidth: 0, minHeight: 44 }]} />
         </View>
       ))}
-      {policyFields.map(([label, value, onChangeText]) => (
+      {policyFields.map(([label, value, onChangeText, placeholder]) => (
         <View key={label} style={[sheet.panel, sheet.field, { paddingVertical: 2 }]}>
-          <Text style={sheet.label}>{label}</Text>
-          <TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText}
+          <Text style={[sheet.label, { flexShrink: 0 }]}>{label}</Text>
+          <TextInput accessibilityLabel={label} placeholder={placeholder}
+            placeholderTextColor={Derived.inkDisabled} value={value} onChangeText={onChangeText}
             editable={!saving} keyboardType="numbers-and-punctuation"
-            style={[sheet.value, { flex: 1, minHeight: 44 }]} />
+            style={[sheet.value, { flex: 1, minWidth: 0, minHeight: 44 }]} />
         </View>
       ))}
       {!isOnline && (
@@ -764,6 +767,7 @@ function AslabLabContent({
     data: lab,
     loading,
     error,
+    retry: retryLab,
   } = useAslabLaboratorium(
     effectiveLabId,
   );
@@ -801,7 +805,10 @@ function AslabLabContent({
     else setSelectedLabId(null);
   }
   return <RoleScreen role="aslab" active="lab" title={title} back={selectedLabId || mode !== 'view' ? back : undefined}>
-    {mode === 'create' ? <LabEditor onSaved={handleSaved} onCancel={back} /> : !laboratoryList.available ? <Text style={sheet.note}>Sumber daftar laboratorium belum terhubung.</Text> : laboratoryList.loading || loading ? <ActivityIndicator color={UI.primary} /> : laboratoryList.error || error ? <Text accessibilityRole="alert" style={sheet.alert}>{laboratoryList.error || error}</Text> : allowed && lab && lab.id === effectiveLabId ? (
+    {mode === 'create' ? <LabEditor onSaved={handleSaved} onCancel={back} /> : !laboratoryList.available ? <Text style={sheet.note}>Sumber daftar laboratorium belum terhubung.</Text> : laboratoryList.loading || loading ? <ActivityIndicator color={UI.primary} /> : laboratoryList.error || error ? <>
+      <Text accessibilityRole="alert" style={sheet.alert}>{laboratoryList.error || error}</Text>
+      {error && retryLab && <Action title="Coba lagi" secondary onPress={retryLab} />}
+    </> : allowed && lab && lab.id === effectiveLabId ? (
       mode === 'edit' ? <LabEditor key={lab.id} lab={lab} onSaved={handleSaved} onCancel={back} /> : mode === 'members' || mode === 'add' ? <>
         <FieldRow label="Laboratorium" value={lab.name} />
         <AslabMembers key={lab.id} labId={lab.id} active={lab.active} laboratories={laboratoryList.data} adding={mode === 'add'} onAdd={() => setMode('add')} onList={() => setMode('members')} />

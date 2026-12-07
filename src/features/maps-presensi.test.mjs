@@ -60,6 +60,7 @@ function loadTsx(relativePath, mocks = {}) {
   return module.exports;
 }
 
+const designMod = loadTsx('../constants/design.ts');
 const uiMod = loadTsx('../components/presensi-ui.tsx');
 const roleScreenMod = loadTsx('../components/role-screen.tsx', { './presensi-ui': uiMod });
 const labDiagramMod = loadTsx('../components/lab-radius-diagram.tsx', { './presensi-ui': uiMod });
@@ -75,6 +76,7 @@ const lokasiMod = loadTsx('../services/lokasi.ts', {
   './attendance-verification': attendanceVerifMod,
 });
 const mapsCanvasWebMod = loadTsx('./maps-canvas.web.tsx', {
+  '../constants/design': designMod,
   '../services/attendance-verification': attendanceVerifMod,
   '../services/lokasi': lokasiMod,
 });
@@ -220,6 +222,7 @@ function createNativeCanvasHarness(initialProps) {
       default: WebViewMock,
       WebView: WebViewMock,
     },
+    '../constants/design': designMod,
     '../services/lokasi': lokasiMod,
   });
 
@@ -633,6 +636,7 @@ function renderMapsScreen({
   const { default: MapsScreen } = loadTsx('./maps.tsx', {
     react: reactHarness,
     'react-native': platformNative,
+    '../constants/design': designMod,
     '../components/role-screen': roleScreenMod,
     '../components/lab-radius-diagram': labDiagramMod,
     '../components/presensi-ui': uiMod,
@@ -865,6 +869,7 @@ function renderPresensiLokasiScreen({
   const { default: PresensiLokasiScreen } = loadTsx('./presensi-lokasi.tsx', {
     react: reactHarness,
     'react-native': { ...native, Platform: { ...native.Platform, OS: 'android' } },
+    '../constants/design': designMod,
     '../components/user-header': { UserHeader: () => null },
     '../components/role-screen': roleScreenMod,
     '../components/lab-radius-diagram': labDiagramMod,
@@ -998,4 +1003,51 @@ test('PresensiLokasiScreen handles inside/outside radius, low accuracy, denied G
   });
   assert.match(lateHtml, /Terlambat 7 menit/);
   assert.match(lateHtml, /Lihat Tagihan Denda/);
+});
+
+test('maps.tsx and presensi-lokasi.tsx use DESIGN.md tokens with zero hard-coded hex literals and safe null-coord handling', () => {
+  const mapsSource = readFileSync(new URL('./maps.tsx', import.meta.url), 'utf8');
+  const presensiSource = readFileSync(new URL('./presensi-lokasi.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(mapsSource, /#[0-9A-Fa-f]{3,8}/, 'maps.tsx should not contain hard-coded hex colors');
+  assert.doesNotMatch(
+    presensiSource,
+    /#[0-9A-Fa-f]{3,8}/,
+    'presensi-lokasi.tsx should not contain hard-coded hex colors',
+  );
+
+  // Lab with null latitude/longitude but non-zero radius must stay unconfigured (never plotted at 0,0)
+  const nullCoordAslabHtml = renderMapsScreen({
+    user: { uid: 'al1', name: 'Aslab Budi', email: 'budi@praktikum.test', role: 'aslab', classId: null },
+    initialLabId: 'lab-null-coords',
+    aslabScopedLabs: [
+      {
+        id: 'lab-null-coords',
+        name: 'Lab Tanpa Koordinat',
+        mataKuliah: 'Basis Data',
+        latitude: null,
+        longitude: null,
+        radiusMeters: 50,
+        gracePeriodMinutes: 10,
+        lateFineAmount: 15000,
+        active: true,
+        createdAt: null,
+        updatedAt: null,
+      },
+    ],
+  });
+  assert.match(nullCoordAslabHtml, /Lab Tanpa Koordinat/);
+  assert.match(nullCoordAslabHtml, /Radius belum diatur/);
+  assert.match(nullCoordAslabHtml, /Belum diatur Aslab/);
+
+  // Web MapsCanvas legend displays Lab nonaktif when inactive configured labs exist
+  const webInactiveHtml = renderToStaticMarkup(
+    React.createElement(mapsCanvasWebMod.MapsCanvas, {
+      labs: [labA, inactiveLab],
+      selectedLabId: labA.id,
+      userLocation: insideReading,
+      onSelectLab: () => {},
+      focusTarget: null,
+    }),
+  );
+  assert.match(webInactiveHtml, /Lab nonaktif/);
 });

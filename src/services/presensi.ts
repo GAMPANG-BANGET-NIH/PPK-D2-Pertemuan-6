@@ -146,15 +146,16 @@ function mapAttendance(data: DocumentData): Attendance {
 }
 
 function mapLaboratory(id: string, data: DocumentData): Laboratory {
+  const hasLat = typeof data.latitude === 'number' && Number.isFinite(data.latitude);
+  const hasLon = typeof data.longitude === 'number' && Number.isFinite(data.longitude);
+  const hasRadius =
+    typeof data.radiusMeters === 'number' && Number.isFinite(data.radiusMeters) && data.radiusMeters > 0;
   return {
     id,
     name: typeof data.name === 'string' && data.name.trim() ? data.name.trim() : id,
-    latitude: typeof data.latitude === 'number' && Number.isFinite(data.latitude) ? data.latitude : 0,
-    longitude: typeof data.longitude === 'number' && Number.isFinite(data.longitude) ? data.longitude : 0,
-    radiusMeters:
-      typeof data.radiusMeters === 'number' && Number.isFinite(data.radiusMeters)
-        ? data.radiusMeters
-        : 0,
+    latitude: hasLat ? data.latitude : 0,
+    longitude: hasLon ? data.longitude : 0,
+    radiusMeters: hasLat && hasLon && hasRadius ? data.radiusMeters : 0,
     active: data.active !== false,
     createdAt: toDate(data.createdAt),
     updatedAt: toDate(data.updatedAt),

@@ -678,7 +678,7 @@ const styles = StyleSheet.create({
   quickRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    gap: 10,
+    gap: 6,
   },
   quickItem: {
     flex: 1,
@@ -719,7 +719,8 @@ const styles = StyleSheet.create({
   },
   quickLabel: {
     color: UI.inkMuted,
-    fontSize: 12,
+    fontSize: 11,
+    lineHeight: 15,
     fontWeight: '600',
     textAlign: 'center',
   },
@@ -744,6 +745,7 @@ const styles = StyleSheet.create({
   },
   cardBody: {
     flex: 1,
+    minWidth: 0,
     gap: 3,
   },
   cardTitle: {
@@ -869,6 +871,7 @@ const styles = StyleSheet.create({
     color: UI.inkNavy,
     fontSize: 14,
     fontWeight: '700',
+    textAlign: 'center',
   },
   modalConfirmBtn: {
     flex: 1,
@@ -883,6 +886,7 @@ const styles = StyleSheet.create({
     color: UI.surface,
     fontSize: 14,
     fontWeight: '700',
+    textAlign: 'center',
   },
   btnDisabled: {
     opacity: 0.55,
@@ -907,7 +911,7 @@ export function Action({ title, onPress, secondary, disabled = false, busy = fal
 }
 
 export function FieldRow({ label, value }: { label: string; value: string }) {
-  return <View style={[sheet.panel, sheet.field]}><Text style={sheet.label}>{label}</Text><Text style={sheet.value}>{value}</Text></View>;
+  return <View style={[sheet.panel, sheet.field]}><Text style={[sheet.label, { flexShrink: 0, maxWidth: '48%' }]}>{label}</Text><Text style={[sheet.value, { flex: 1 }]}>{value}</Text></View>;
 }
 
 export function Chips<T extends string>({ items, value, onChange }: {
@@ -935,7 +939,7 @@ export const sheet = StyleSheet.create({
   content: { width: '100%', alignSelf: 'center', maxWidth: 720, padding: 16, gap: 12, paddingBottom: 24 },
   panel: { padding: 14, gap: 6, borderWidth: 1, borderColor: UI.border, backgroundColor: UI.surface, borderRadius: 16 },
   field: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, gap: 12 },
-  label: { fontSize: 14, color: UI.inkMuted }, value: { flexShrink: 1, fontSize: 15, fontWeight: '700', textAlign: 'right', color: UI.ink },
+  label: { fontSize: 14, color: UI.inkMuted }, value: { flexShrink: 1, minWidth: 0, fontSize: 15, fontWeight: '700', textAlign: 'right', color: UI.ink },
   heading: { fontSize: 16, fontWeight: '700', color: UI.ink }, note: { color: UI.inkMuted, fontSize: 13, lineHeight: 19 },
   alert: { color: UI.dangerFg, fontSize: 14, fontWeight: '600', paddingVertical: 4 }, count: { fontSize: 22, color: UI.ink, fontWeight: '700' },
   action: { backgroundColor: UI.accent, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, minHeight: 48, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
