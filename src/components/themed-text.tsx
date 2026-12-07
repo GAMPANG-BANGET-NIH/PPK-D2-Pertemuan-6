@@ -31,39 +31,42 @@ export function ThemedText({ style, type = 'default', themeColor, ...rest }: The
 }
 
 const styles = StyleSheet.create({
+  // Skala tipografi DESIGN.md Bab 3: h1 24sp, body 15, meta kecil 13.
   small: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: 500,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '500',
   },
   smallBold: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: 700,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '700',
   },
   default: {
-    fontSize: 16,
-    lineHeight: 24,
-    fontWeight: 500,
+    fontSize: 15,
+    lineHeight: 22,
+    fontWeight: '400',
   },
   title: {
-    fontSize: 48,
-    fontWeight: 600,
-    lineHeight: 52,
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: '600',
   },
   subtitle: {
-    fontSize: 32,
-    lineHeight: 44,
-    fontWeight: 600,
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: '600',
   },
   link: {
-    lineHeight: 30,
-    fontSize: 14,
+    lineHeight: 18,
+    fontSize: 13,
+    fontWeight: '500',
   },
   linkPrimary: {
-    lineHeight: 30,
-    fontSize: 14,
-    color: '#3c87f7',
+    lineHeight: 18,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#FF4F20',
   },
   code: {
     fontFamily: Fonts.mono,

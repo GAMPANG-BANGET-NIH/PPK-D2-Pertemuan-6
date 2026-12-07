@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 
 import type { AttendanceWithSession } from '../services/presensi';
 import {
-  markAttendance,
   subscribeMyAttendance,
   subscribeMySchedules,
   subscribeMySessions,
@@ -39,8 +38,6 @@ export function usePresensi(user: AppUser | null) {
     loadedCount: 0,
     error: null,
   });
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!uid || !classId || !subscriptionKey) return;
@@ -66,6 +63,7 @@ export function usePresensi(user: AppUser | null) {
     };
 
     const onError = (err: Error) => {
+      console.error('[usePresensi error]', err);
       update(() => ({
         error: toFriendlyError(err, 'Gagal memuat data praktikum.'),
         loadedCount: 3,
@@ -78,7 +76,7 @@ export function usePresensi(user: AppUser | null) {
         loaded.add('sessions');
         update((prev) => ({ sessions: data, loadedCount: loaded.size, error: prev.error }));
       },
-      onError
+      onError,
     );
 
     const unsubscribeSchedules = subscribeMySchedules(
@@ -87,7 +85,7 @@ export function usePresensi(user: AppUser | null) {
         loaded.add('schedules');
         update((prev) => ({ schedules: data, loadedCount: loaded.size, error: prev.error }));
       },
-      onError
+      onError,
     );
 
     const unsubscribeAttendance = subscribeMyAttendance(
@@ -96,7 +94,7 @@ export function usePresensi(user: AppUser | null) {
         loaded.add('attendance');
         update((prev) => ({ attendance: data, loadedCount: loaded.size, error: prev.error }));
       },
-      onError
+      onError,
     );
 
     return () => {
@@ -112,39 +110,13 @@ export function usePresensi(user: AppUser | null) {
   const schedules = isCurrent ? state.schedules : [];
   const attendance = isCurrent ? state.attendance : [];
   const loading = subscriptionKey !== null && (!isCurrent || state.loadedCount < 3);
-  const error = submitError ?? (isCurrent ? state.error : null);
-
-  const attend = async (session: Session): Promise<boolean> => {
-    if (!user) {
-      setSubmitError('Pengguna belum login.');
-      return false;
-    }
-
-    if (submitting) {
-      return false;
-    }
-
-    setSubmitting(true);
-    setSubmitError(null);
-
-    try {
-      await markAttendance(user, session);
-      return true;
-    } catch (err) {
-      setSubmitError(toFriendlyError(err, 'Gagal mencatat presensi.'));
-      return false;
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  const error = isCurrent ? state.error : null;
 
   return {
     sessions,
     schedules,
     attendance,
     loading,
-    submitting,
     error,
-    attend,
   };
 }

@@ -8,15 +8,13 @@ import {
   ActivityIndicator,
   Modal,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-
-import { UserHeader } from '@/components/user-header';
+import { RoleScreen } from '../components/role-screen';
+import { UI } from '../components/presensi-ui';
 import type { SessionStatus } from '@/types';
 
 /* ------------------------------------------------------------------ */
@@ -87,20 +85,10 @@ export function Screen({
   children: ReactNode;
 }) {
   return (
-    <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
-      <UserHeader />
-      <ScrollView
-        contentContainerStyle={styles.container}
-        keyboardShouldPersistTaps="handled">
-        <View style={styles.titleBlock}>
-          <Text accessibilityRole="header" style={styles.title}>
-            {title}
-          </Text>
-          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-        </View>
-        {children}
-      </ScrollView>
-    </SafeAreaView>
+    <RoleScreen role="asprak" active="sesi" title={title} back>
+      {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
+      {children}
+    </RoleScreen>
   );
 }
 
@@ -162,7 +150,7 @@ export function Button({
         inactive && styles.buttonDisabled,
       ]}>
       {loading ? (
-        <ActivityIndicator color={variant === 'secondary' ? '#1B1F24' : '#FFFFFF'} />
+        <ActivityIndicator color={variant === 'secondary' ? UI.primary : '#FFFFFF'} />
       ) : (
         <Text
           style={[
@@ -257,7 +245,7 @@ export function Field({
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor="#6B7280"
+        placeholderTextColor={UI.inkMuted}
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType={keyboardType}
@@ -402,30 +390,26 @@ export function ConfirmModal({
 /* ------------------------------------------------------------------ */
 
 const badgeStyles = StyleSheet.create({
-  belum_dibuka: { backgroundColor: '#F1F3F5', borderColor: '#5C6670' },
-  dibuka: { backgroundColor: '#E6F4EA', borderColor: '#1E6B3A' },
-  ditutup: { backgroundColor: '#FDECEA', borderColor: '#9B2C2C' },
+  belum_dibuka: { backgroundColor: UI.skyTint, borderColor: UI.skyBorder },
+  dibuka: { backgroundColor: UI.accentTint, borderColor: UI.accentBorder },
+  ditutup: { backgroundColor: UI.surfaceMuted, borderColor: UI.borderInput },
 });
 
 export const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F7F8FA' },
-  container: { padding: 16, paddingBottom: 32, gap: 16 },
-  titleBlock: { gap: 4 },
-  title: { fontSize: 24, fontWeight: '700', color: '#1B1F24' },
-  subtitle: { fontSize: 14, color: '#4A5159' },
+  subtitle: { fontSize: 14, color: UI.inkMuted },
   section: { gap: 8 },
-  sectionTitle: { fontSize: 17, fontWeight: '600', color: '#1B1F24' },
+  sectionTitle: { fontSize: 16, lineHeight: 22, fontWeight: '600', color: UI.ink },
   card: {
     padding: 16,
-    borderRadius: 12,
-    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    backgroundColor: UI.surface,
     borderWidth: 1,
-    borderColor: '#D5DAE0',
+    borderColor: UI.border,
     gap: 8,
   },
-  cardTitle: { fontSize: 17, fontWeight: '700', color: '#1B1F24' },
-  line: { fontSize: 15, color: '#2B3037' },
-  meta: { fontSize: 14, color: '#4A5159' },
+  cardTitle: { fontSize: 16, lineHeight: 22, fontWeight: '600', color: UI.ink },
+  line: { fontSize: 14, lineHeight: 20, color: UI.ink },
+  meta: { fontSize: 13, lineHeight: 18, color: UI.inkMuted },
   row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   rowBetween: {
     flexDirection: 'row',
@@ -436,106 +420,112 @@ export const styles = StyleSheet.create({
   },
   button: {
     minHeight: 48,
-    borderRadius: 8,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingVertical: 12,
     borderWidth: 1,
     borderColor: 'transparent',
   },
-  buttonPrimary: { backgroundColor: '#1F4FD8' },
-  buttonSecondary: { backgroundColor: '#FFFFFF', borderColor: '#5C6670' },
-  buttonDanger: { backgroundColor: '#B42318' },
-  buttonDisabled: { backgroundColor: '#E3E6EA', borderColor: '#E3E6EA' },
-  buttonText: { fontSize: 16, fontWeight: '700', color: '#FFFFFF', textAlign: 'center' },
-  buttonTextSecondary: { color: '#1B1F24' },
-  buttonTextDisabled: { color: '#4A5159' },
+  buttonPrimary: { backgroundColor: UI.accent },
+  buttonSecondary: { backgroundColor: UI.surfaceMuted },
+  buttonDanger: { backgroundColor: UI.primary },
+  buttonDisabled: { backgroundColor: UI.surfaceMuted, borderColor: 'transparent' },
+  buttonText: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: UI.surface, textAlign: 'center' },
+  buttonTextSecondary: { color: UI.primary },
+  buttonTextDisabled: { color: UI.inkSubtle },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     minHeight: 44,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     paddingVertical: 8,
-    borderRadius: 8,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#B8BFC7',
-    backgroundColor: '#FFFFFF',
+    borderColor: UI.border,
+    backgroundColor: UI.surface,
     justifyContent: 'center',
   },
-  chipSelected: { borderWidth: 2, borderColor: '#1F4FD8', backgroundColor: '#E8EEFF' },
-  chipText: { fontSize: 15, fontWeight: '600', color: '#1B1F24' },
-  chipTextSelected: { color: '#12308C' },
+  chipSelected: { borderColor: UI.softBlueBorder, backgroundColor: UI.softBlue },
+  chipText: { fontSize: 14, lineHeight: 18, fontWeight: '600', color: UI.ink },
+  chipTextSelected: { color: UI.primary },
   badge: {
     alignSelf: 'flex-start',
     borderWidth: 1,
     borderRadius: 999,
-    paddingVertical: 3,
-    paddingHorizontal: 10,
+    paddingVertical: 4,
+    paddingHorizontal: 12,
   },
-  badgeText: { fontSize: 13, fontWeight: '600', color: '#1B1F24' },
-  tag: { backgroundColor: '#F1F3F5', borderColor: '#5C6670' },
-  field: { gap: 4 },
-  fieldLabel: { fontSize: 14, fontWeight: '600', color: '#1B1F24' },
+  badgeText: { fontSize: 12, lineHeight: 16, fontWeight: '700', color: UI.ink },
+  tag: { backgroundColor: UI.softBlue, borderColor: UI.softBlueBorder },
+  field: { gap: 6 },
+  fieldLabel: { fontSize: 13, lineHeight: 18, fontWeight: '600', color: UI.ink },
   input: {
     minHeight: 48,
     borderWidth: 1,
-    borderColor: '#B8BFC7',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    fontSize: 16,
-    color: '#1B1F24',
-    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    fontSize: 15,
+    color: UI.ink,
+    backgroundColor: UI.surface,
+    borderColor: UI.borderInput,
   },
-  inputDisabled: { backgroundColor: '#E3E6EA' },
-  hint: { fontSize: 13, color: '#4A5159' },
+  inputDisabled: { backgroundColor: UI.border },
+  hint: { fontSize: 12, lineHeight: 16, color: UI.inkMuted },
   formError: {
-    fontSize: 14,
-    color: '#8A1C14',
-    backgroundColor: '#FDECEA',
-    padding: 10,
-    borderRadius: 8,
+    fontSize: 13,
+    lineHeight: 18,
+    color: UI.ink,
+    backgroundColor: UI.accentTint,
+    borderWidth: 1,
+    borderColor: UI.accentBorder,
+    padding: 12,
+    borderRadius: 12,
   },
   notice: {
-    fontSize: 14,
-    color: '#12308C',
-    backgroundColor: '#E8EEFF',
-    padding: 10,
-    borderRadius: 8,
+    fontSize: 13,
+    lineHeight: 18,
+    color: UI.ink,
+    backgroundColor: UI.skyTint,
+    borderWidth: 1,
+    borderColor: UI.skyBorder,
+    padding: 12,
+    borderRadius: 12,
   },
   stateBox: {
     padding: 16,
-    borderRadius: 8,
-    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    backgroundColor: UI.surface,
     borderWidth: 1,
-    borderColor: '#D5DAE0',
+    borderColor: UI.border,
     alignItems: 'center',
     gap: 8,
   },
-  errorBox: { borderColor: '#9B2C2C', backgroundColor: '#FDECEA' },
-  errorTitle: { fontSize: 15, fontWeight: '700', color: '#8A1C14' },
-  stateText: { fontSize: 14, color: '#2B3037', textAlign: 'center' },
+  errorBox: { borderColor: UI.accentBorder, backgroundColor: UI.accentTint },
+  errorTitle: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: UI.ink },
+  stateText: { fontSize: 13, lineHeight: 18, color: UI.inkMuted, textAlign: 'center' },
   empty: {
-    padding: 12,
-    borderRadius: 8,
+    padding: 16,
+    borderRadius: 16,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: '#B8BFC7',
-    backgroundColor: '#FFFFFF',
+    borderColor: UI.inkSubtle,
+    backgroundColor: UI.surface,
   },
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(22,32,83,0.55)',
     justifyContent: 'center',
     padding: 16,
   },
   modalCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    backgroundColor: UI.surface,
+    borderRadius: 16,
     padding: 16,
     gap: 12,
   },
-  modalTitle: { fontSize: 18, fontWeight: '700', color: '#1B1F24' },
-  modalMessage: { fontSize: 15, color: '#2B3037' },
+  modalTitle: { fontSize: 18, lineHeight: 24, fontWeight: '700', color: UI.ink },
+  modalMessage: { fontSize: 14, lineHeight: 20, color: UI.inkMuted },
   modalActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   modalAction: { flexGrow: 1, flexBasis: 130 },
 });

@@ -14,7 +14,9 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
+  getDocsFromServer,
   limit,
   onSnapshot,
   query,
@@ -109,6 +111,8 @@ export type ScheduleInput = {
   startTime: string;
   endTime: string;
   room: string;
+  /** Relasi lab Sprint 3 (opsional agar pemanggil lama tetap valid). */
+  labId?: string | null;
 };
 
 export type SessionInput = {
@@ -118,6 +122,8 @@ export type SessionInput = {
   date: string;
   startTime: string;
   endTime: string;
+  /** Relasi lab Sprint 3 (opsional agar pemanggil lama tetap valid). */
+  labId?: string | null;
 };
 
 export function validateScheduleInput(input: ScheduleInput): string | null {
@@ -144,6 +150,9 @@ export function validateSessionInput(input: SessionInput): string | null {
   if (!input.classId) {
     return 'Pilih kelas terlebih dahulu.';
   }
+  if (!validLabId(input.labId)) {
+    return 'Pilih laboratorium dari daftar penugasan.';
+  }
   if (!input.title.trim()) {
     return 'Judul sesi tidak boleh kosong.';
   }
@@ -155,6 +164,11 @@ export function validateSessionInput(input: SessionInput): string | null {
 
 function fail(message: string): never {
   throw new ValidationError(message);
+}
+
+function validLabId(labId: unknown): labId is string {
+  return typeof labId === 'string' && !!labId.trim() && !labId.includes('/')
+    && labId !== '.' && labId !== '..';
 }
 
 /* ------------------------------------------------------------------ */
@@ -185,6 +199,7 @@ function mapSchedule(id: string, d: DocumentData): Schedule {
     startTime: str(d.startTime),
     endTime: str(d.endTime),
     room: str(d.room),
+    ...(typeof d.labId === 'string' && { labId: d.labId }),
   };
 }
 
@@ -202,6 +217,7 @@ function mapSession(id: string, d: DocumentData): Session {
       status === 'dibuka' || status === 'ditutup' ? status : 'belum_dibuka',
     openedAt: toDate(d.openedAt),
     closedAt: toDate(d.closedAt),
+    ...(typeof d.labId === 'string' && { labId: d.labId }),
   };
 }
 
@@ -274,14 +290,15 @@ export function subscribeClasses(
   );
 }
 
-/** `classId = null` → semua jadwal (asprak). */
+/** Filter kelas untuk praktikan; CRUD Asprak memasok `labId` penugasan. */
 export function subscribeSchedules(
   classId: string | null,
   cb: Callback<Schedule>,
   onError: ErrorCallback,
+  labId?: string,
 ): Unsubscribe {
   const base = collection(db, 'schedules');
-  const q = classId ? query(base, where('classId', '==', classId)) : base;
+  const q = scopedPraktikumQuery(base, classId, labId);
   return onSnapshot(
     q,
     (snap) =>
@@ -300,14 +317,15 @@ export function subscribeSchedules(
   );
 }
 
-/** `classId = null` → semua sesi (asprak). */
+/** Filter kelas untuk praktikan; CRUD Asprak memasok `labId` penugasan. */
 export function subscribeSessions(
   classId: string | null,
   cb: Callback<Session>,
   onError: ErrorCallback,
+  labId?: string,
 ): Unsubscribe {
   const base = collection(db, 'sessions');
-  const q = classId ? query(base, where('classId', '==', classId)) : base;
+  const q = scopedPraktikumQuery(base, classId, labId);
   return onSnapshot(
     q,
     (snap) =>
@@ -323,6 +341,11 @@ export function subscribeSessions(
       ),
     onError,
   );
+}
+
+function scopedPraktikumQuery(base: Query, classId: string | null, labId?: string): Query {
+  const byClass = classId ? query(base, where('classId', '==', classId)) : base;
+  return labId === undefined ? byClass : query(byClass, where('labId', '==', labId));
 }
 
 /** Praktikan (role praktikan) pada satu kelas, atau semua bila `null`. Asprak saja. */
@@ -381,8 +404,7 @@ async function classExists(classId: string): Promise<boolean> {
 }
 
 async function hasAny(q: Query): Promise<boolean> {
-  const snap = await getDocs(query(q, limit(1)));
-  return !snap.empty;
+  return !(await getDocsFromServer(query(q, limit(1)))).empty;
 }
 
 function currentUid(): string {
@@ -391,6 +413,28 @@ function currentUid(): string {
     fail('Anda belum login. Silakan login kembali.');
   }
   return uid;
+}
+
+/** Lab yang dihubungkan wajib ada dan aktif (relasi Sprint 3). */
+async function assertLabUsable(labId: string) {
+  const snap = await getDocFromServer(doc(db, 'laboratories', labId));
+  if (!snap.exists()) {
+    fail('Laboratorium yang dipilih tidak ada. Mungkin sudah dihapus.');
+  }
+  if (snap.data().active === false) {
+    fail('Laboratorium yang dipilih sedang nonaktif. Hubungi Aslab.');
+  }
+}
+
+async function assertAssignedLab(labId: unknown): Promise<string> {
+  if (!validLabId(labId)) {
+    fail('Pilih laboratorium dari daftar penugasan.');
+  }
+  const member = await getDocFromServer(doc(db, 'laboratories', labId, 'asprak', currentUid()));
+  if (!member.exists()) {
+    fail('Laboratorium tidak termasuk dalam penugasan Anda.');
+  }
+  return labId;
 }
 
 /* ------------------------------------------------------------------ */
@@ -491,6 +535,8 @@ export async function createSchedule(input: ScheduleInput): Promise<void> {
   if (!(await classExists(input.classId))) {
     fail('Kelas yang dipilih tidak ada.');
   }
+  const labId = await assertAssignedLab(input.labId);
+  await assertLabUsable(labId);
   await assertScheduleUnique(input);
   await setDoc(doc(collection(db, 'schedules')), {
     classId: input.classId,
@@ -499,6 +545,7 @@ export async function createSchedule(input: ScheduleInput): Promise<void> {
     startTime: input.startTime,
     endTime: input.endTime,
     room: input.room.trim(),
+    labId,
     createdAt: serverTimestamp(),
   });
 }
@@ -511,14 +558,20 @@ export async function updateSchedule(
   if (error) {
     fail(error);
   }
-  if (!(await getDoc(doc(db, 'schedules', id))).exists()) {
+  const ref = doc(db, 'schedules', id);
+  const snap = await getDocFromServer(ref);
+  if (!snap.exists()) {
     fail('Jadwal tidak ditemukan. Mungkin sudah dihapus.');
+  }
+  const labId = await assertAssignedLab(snap.data().labId);
+  if (input.labId !== undefined && input.labId !== labId) {
+    fail('Laboratorium jadwal tidak dapat diubah.');
   }
   if (!(await classExists(input.classId))) {
     fail('Kelas yang dipilih tidak ada.');
   }
   await assertScheduleUnique(input, id);
-  await updateDoc(doc(db, 'schedules', id), {
+  await updateDoc(ref, {
     classId: input.classId,
     course: input.course.trim(),
     dayOfWeek: input.dayOfWeek,
@@ -529,29 +582,33 @@ export async function updateSchedule(
 }
 
 export async function deleteSchedule(id: string): Promise<void> {
-  if (!(await getDoc(doc(db, 'schedules', id))).exists()) {
+  const ref = doc(db, 'schedules', id);
+  const snap = await getDocFromServer(ref);
+  if (!snap.exists()) {
     fail('Jadwal tidak ditemukan. Mungkin sudah dihapus.');
   }
-  await deleteDoc(doc(db, 'schedules', id));
+  await assertAssignedLab(snap.data().labId);
+  await deleteDoc(ref);
 }
 
 /* ------------------------------------------------------------------ */
 /* CRUD sesi                                                           */
 /* ------------------------------------------------------------------ */
 
-async function assertScheduleBelongsToClass(
-  scheduleId: string | null,
-  classId: string,
-) {
+async function assertSessionSchedule(scheduleId: string | null, classId: string, labId: string) {
   if (!scheduleId) {
     return;
   }
-  const snap = await getDoc(doc(db, 'schedules', scheduleId));
+  const snap = await getDocFromServer(doc(db, 'schedules', scheduleId));
   if (!snap.exists()) {
     fail('Jadwal yang dipilih tidak ada.');
   }
-  if (str(snap.data().classId) !== classId) {
+  const schedule = snap.data();
+  if (schedule.classId !== classId) {
     fail('Jadwal yang dipilih bukan milik kelas ini.');
+  }
+  if (schedule.labId !== labId) {
+    fail('Jadwal yang dipilih bukan dari laboratorium sesi ini.');
   }
 }
 
@@ -579,11 +636,15 @@ export async function createSession(input: SessionInput): Promise<void> {
     fail(error);
   }
   const uid = currentUid();
+  const labId = await assertAssignedLab(input.labId);
   if (!(await classExists(input.classId))) {
     fail('Kelas yang dipilih tidak ada.');
   }
-  await assertScheduleBelongsToClass(input.scheduleId, input.classId);
+  await assertSessionSchedule(input.scheduleId, input.classId, labId);
+  await assertLabUsable(labId);
   await assertSessionUnique(input);
+  const profile = await getDocFromServer(doc(db, 'users', uid));
+  const asprakName = str(profile.data()?.name);
   await setDoc(doc(collection(db, 'sessions')), {
     classId: input.classId,
     scheduleId: input.scheduleId,
@@ -591,10 +652,12 @@ export async function createSession(input: SessionInput): Promise<void> {
     date: input.date,
     startTime: input.startTime,
     endTime: input.endTime,
+    labId,
     status: 'belum_dibuka',
     openedAt: null,
     closedAt: null,
     createdBy: uid,
+    ...(asprakName ? { asprakName } : {}),
     createdAt: serverTimestamp(),
   });
 }
@@ -604,19 +667,24 @@ export async function updateSession(
   id: string,
   input: SessionInput,
 ): Promise<void> {
-  const error = validateSessionInput(input);
-  if (error) {
-    fail(error);
-  }
   const ref = doc(db, 'sessions', id);
-  const snap = await getDoc(ref);
+  const snap = await getDocFromServer(ref);
   if (!snap.exists()) {
     fail('Sesi tidak ditemukan. Mungkin sudah dihapus.');
+  }
+  const previous = snap.data();
+  const labId = await assertAssignedLab(previous.labId);
+  if (input.labId !== undefined && input.labId !== labId) {
+    fail('Laboratorium sesi tidak dapat diubah.');
+  }
+  const error = validateSessionInput({ ...input, labId });
+  if (error) {
+    fail(error);
   }
   if (!(await classExists(input.classId))) {
     fail('Kelas yang dipilih tidak ada.');
   }
-  if (str(snap.data().classId) !== input.classId) {
+  if (str(previous.classId) !== input.classId) {
     const hasAttendance = await hasAny(
       collection(db, 'sessions', id, 'attendance'),
     );
@@ -624,7 +692,7 @@ export async function updateSession(
       fail('Kelas sesi tidak dapat diubah karena sesi sudah memiliki presensi.');
     }
   }
-  await assertScheduleBelongsToClass(input.scheduleId, input.classId);
+  await assertSessionSchedule(input.scheduleId, input.classId, labId);
   await assertSessionUnique(input, id);
   await updateDoc(ref, {
     classId: input.classId,
@@ -637,13 +705,16 @@ export async function updateSession(
 }
 
 export async function deleteSession(id: string): Promise<void> {
-  if (!(await getDoc(doc(db, 'sessions', id))).exists()) {
+  const ref = doc(db, 'sessions', id);
+  const snap = await getDocFromServer(ref);
+  if (!snap.exists()) {
     fail('Sesi tidak ditemukan. Mungkin sudah dihapus.');
   }
+  await assertAssignedLab(snap.data().labId);
   if (await hasAny(collection(db, 'sessions', id, 'attendance'))) {
     fail('Sesi tidak dapat dihapus karena sudah memiliki presensi.');
   }
-  await deleteDoc(doc(db, 'sessions', id));
+  await deleteDoc(ref);
 }
 
 /* ------------------------------------------------------------------ */

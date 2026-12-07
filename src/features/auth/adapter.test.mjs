@@ -69,6 +69,9 @@ test('Firebase adapter waits for server before declaring a user document missing
   assert.equal(profiles.at(-1).classId, 'SI-5B');
   h.snapshot({ ...profile, classId: 'SI-5A' });
   assert.equal(profiles.at(-1).classId, 'SI-5A');
+  h.snapshot({ name: 'Aslab Koordinator', email: 'aslab@praktikum.test', role: 'aslab', classId: null });
+  assert.equal(profiles.at(-1).role, 'aslab');
+  assert.equal(profiles.at(-1).classId, null);
   stop();
   assert.equal(h.stopped, 1);
 });
@@ -127,14 +130,22 @@ test('Firebase persistence uses AsyncStorage on native and browser storage on we
         browserLocalPersistence: browserPersistence,
         getReactNativePersistence: (received) => { nativeStorage = received; return nativePersistence; },
         initializeAuth: (received, options) => { assert.equal(received, app); persistence = options.persistence; return auth; },
+        connectAuthEmulator: () => {},
       },
-      'firebase/firestore': { getFirestore: (received) => { assert.equal(received, app); return db; } },
+      'firebase/firestore': {
+        getFirestore: (received) => { assert.equal(received, app); return db; },
+        connectFirestoreEmulator: () => {},
+      },
       'react-native': { Platform: { OS: os } },
     };
     const result = load('../../lib/firebase.ts', imports, { process: { env } });
     assert.equal(result.app, app);
     assert.equal(result.auth, auth);
     assert.equal(result.db, db);
+    assert.equal(result.backendUrl, '');
+    assert.equal(typeof result.requireBackendUrl, 'function');
+    assert.equal(typeof result.postBackendJson, 'function');
+    assert.throws(() => result.requireBackendUrl(), /Alamat backend belum diatur/);
     assert.equal(persistence, os === 'web' ? browserPersistence : nativePersistence);
     assert.equal(nativeStorage, os === 'web' ? undefined : storage);
     imports['firebase/app'] = { getApps: () => [app], getApp: () => app };
@@ -155,7 +166,14 @@ test('login form renders labeled native controls and disables submit during load
       react: React,
       'react/jsx-runtime': requireForUi('react/jsx-runtime'),
       'react-native': native,
-      'react-native-safe-area-context': { SafeAreaView: native.View },
+      'react-native-safe-area-context': {
+        SafeAreaView: native.View,
+        useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+      },
+      'expo-symbols': { SymbolView: () => null },
+      'expo-router': { router: { push() {} } },
+      '@/constants/design': { Derived: { inkSecondary: '#475569' }, Palette: { navy: '#1d2a6f' } },
+      '../../../assets/images/hero-statue.png': { uri: 'hero-statue.png' },
       '@/context/auth-context': { useAuth: () => ({ signIn: async () => {}, loading }), useAuthNotice: () => 'Akun belum terdaftar di sistem' },
       '@/hooks/use-network': { useNetwork: () => ({ isOnline: true }) },
       './validation': { validateLogin },
@@ -163,11 +181,12 @@ test('login form renders labeled native controls and disables submit during load
     const html = renderToStaticMarkup(React.createElement(Login));
     assert.match(html, /aria-label="Email"/);
     assert.match(html, /aria-label="Password"/);
+    assert.match(html, /aria-label="Tampilkan (?:password|kata sandi)"/);
     assert.match(html, /type="password"/);
     assert.match(html, /Akun belum terdaftar di sistem/);
-    assert.match(html, loading ? /Memuat/ : /Login/);
+    assert.match(html, loading ? /Memuat/ : /Masuk/);
     assert.equal(html.includes('aria-disabled="true"'), loading);
-    assert.doesNotMatch(html, /Registrasi|Register/);
+    assert.match(html, /Daftar akun/);
   }
 });
 
@@ -197,13 +216,13 @@ test('offline banner and user header render clear status and logout control', ()
     const html = renderToStaticMarkup(React.createElement(OfflineBanner));
     assert.equal(html.includes('Anda sedang offline'), !isOnline);
   }
-  for (const role of ['asprak', 'praktikan']) {
+  for (const role of ['asprak', 'aslab', 'praktikan']) {
     const { UserHeader } = load('../../components/user-header.tsx', {
       ...imports, '@/context/auth-context': { useAuth: () => ({ user: { ...profile, role }, signOut: async () => {} }) },
     });
     const html = renderToStaticMarkup(React.createElement(UserHeader));
     assert.match(html, /Andi/);
-    assert.match(html, role === 'asprak' ? /Asprak/ : /Praktikan/);
+    assert.match(html, role === 'asprak' ? /Asprak/ : role === 'aslab' ? /Aslab/ : /Praktikan/);
     assert.match(html, /Logout/);
   }
 });
@@ -216,4 +235,41 @@ test('Firebase initialization refuses absent config without constructing fake in
     'firebase/auth': {}, 'firebase/firestore': {}, 'react-native': { Platform: { OS: 'web' } },
   }, { process: { env: {} } }), /Konfigurasi Firebase belum lengkap/);
   assert.equal(initialized, 0);
+});
+
+test('Firebase emulator mode isolates projectId and selects host by platform', () => {
+  const calls = [];
+  const app = {};
+  const auth = {};
+  const db = {};
+  let capturedConfig;
+  const env = {
+    EXPO_PUBLIC_USE_FIREBASE_EMULATOR: 'true',
+    EXPO_PUBLIC_FIREBASE_EMULATOR_PROJECT_ID: 'demo-praktikum',
+    EXPO_PUBLIC_FIREBASE_PROJECT_ID: 'online-prod-project',
+  };
+  const result = load('../../lib/firebase.ts', {
+    '@react-native-async-storage/async-storage': {},
+    'firebase/app': { getApps: () => [], initializeApp: (cfg) => { capturedConfig = cfg; return app; } },
+    'firebase/auth': {
+      browserLocalPersistence: {},
+      getReactNativePersistence: () => ({}),
+      initializeAuth: () => auth,
+      connectAuthEmulator: (_a, url) => calls.push(['auth', url]),
+    },
+    'firebase/firestore': {
+      getFirestore: () => db,
+      connectFirestoreEmulator: (_d, host, port) => calls.push(['firestore', host, port]),
+    },
+    'react-native': { Platform: { OS: 'android' } },
+  }, { process: { env } });
+  assert.equal(capturedConfig.projectId, 'demo-praktikum');
+  assert.equal(capturedConfig.authDomain, 'demo-praktikum.firebaseapp.com');
+  assert.equal(capturedConfig.storageBucket, 'demo-praktikum.appspot.com');
+  assert.ok(!JSON.stringify(capturedConfig).includes('online-prod-project'));
+  assert.equal(result.backendUrl, '');
+  assert.deepEqual(calls, [
+    ['auth', 'http://10.0.2.2:9099'],
+    ['firestore', '10.0.2.2', 8080],
+  ]);
 });
