@@ -1,8 +1,7 @@
-import { httpsCallable } from 'firebase/functions';
+import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 
-import { functions } from '../lib/firebase';
+import { db } from '../lib/firebase';
 import { AppUser } from '../types';
-import { getErrorMessage } from '../utils/errors';
 
 export interface GeolocationCoords {
   latitude: number;
@@ -101,8 +100,9 @@ export function validateGeolocation(input: GeolocationValidationInput): Geolocat
 }
 
 /**
- * Memanggil backend Cloud Function `recordAttendance` untuk validasi radius,
- * keanggotaan lab, status sesi, timestamp server, dan pencatatan presensi atomik.
+ * Mencatat presensi langsung ke `sessions/{id}/attendance/{uid}`.
+ * Radius, status sesi, dan keanggotaan kelas ditegakkan Security Rules (level C);
+ * `onTime`/`lateMinutes` diisi server lewat Admin SDK.
  * Catatan batas: validasi koordinat di server tidak membuktikan GPS perangkat bebas spoof.
  */
 export async function verifyAndRecordAttendance(
@@ -123,36 +123,70 @@ export async function verifyAndRecordAttendance(
     throw new Error('Sesi praktikum tidak valid.');
   }
 
-  const callable = httpsCallable<
-    { sessionId: string; latitude: number; longitude: number; accuracy: number },
-    RecordAttendanceResult
-  >(functions, 'recordAttendance');
+  if (!user.uid) {
+    throw new Error('Sesi login berakhir. Silakan login ulang.');
+  }
 
   try {
-    const response = await callable({
-      sessionId: trimmedSessionId,
+    const [profileSnap, sessionSnap] = await Promise.all([
+      getDoc(doc(db, 'users', user.uid)),
+      getDoc(doc(db, 'sessions', trimmedSessionId)).catch(() => null),
+    ]);
+
+    const profile = profileSnap.data() ?? {};
+    const name = typeof profile.name === 'string' ? profile.name.trim() : '';
+    const classId = typeof profile.classId === 'string' ? profile.classId.trim() : '';
+    if (!name || !classId) {
+      throw new Error('Profil akun belum lengkap. Hubungi Aslab.');
+    }
+
+    // Pratinjau jarak lokal supaya pesan penolakan ramah; penentu tetap Security Rules.
+    const labId = typeof sessionSnap?.data()?.labId === 'string' ? (sessionSnap.data()?.labId as string).trim() : '';
+    const lab = labId ? (await getDoc(doc(db, 'laboratories', labId)).catch(() => null))?.data() : null;
+    const labLat = typeof lab?.latitude === 'number' ? lab.latitude : null;
+    const labLon = typeof lab?.longitude === 'number' ? lab.longitude : null;
+    const labRadius = typeof lab?.radiusMeters === 'number' ? lab.radiusMeters : null;
+    const validation = labLat !== null && labLon !== null && labRadius !== null
+      ? validateGeolocation({
+          userLat: userLocation.latitude,
+          userLon: userLocation.longitude,
+          userAccuracy: userLocation.accuracy,
+          labLat,
+          labLon,
+          labRadiusMeters: labRadius,
+        })
+      : null;
+    if (validation && !validation.valid) {
+      throw new Error(validation.message);
+    }
+
+    await setDoc(doc(db, 'sessions', trimmedSessionId, 'attendance', user.uid), {
+      uid: user.uid,
+      name,
+      classId,
+      attendedAt: serverTimestamp(),
       latitude: userLocation.latitude,
       longitude: userLocation.longitude,
       accuracy: userLocation.accuracy,
     });
-    const data = response.data;
-    if (!data?.success) {
-      throw new Error(data?.message || 'Gagal mencatat presensi.');
-    }
-    return data;
+
+    return {
+      success: true,
+      distanceMeters: validation?.distanceMeters ?? 0,
+      message: validation?.message ?? 'Presensi tercatat.',
+    };
   } catch (error) {
+    if (error instanceof Error && !('code' in error)) throw error;
     const code =
       error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
         ? error.code
         : '';
-    if (
-      code.startsWith('functions/') &&
-      error instanceof Error &&
-      error.message.trim().length > 0 &&
-      !/internal|deadline-exceeded|unavailable/i.test(code)
-    ) {
-      throw new Error(error.message);
+    if (code === 'permission-denied') {
+      throw new Error('Presensi ditolak sistem. Pastikan sesi masih dibuka, Anda berada di dalam radius lab, dan belum presensi.');
     }
-    throw new Error(getErrorMessage(error));
+    if (code === 'unavailable' || code === 'deadline-exceeded') {
+      throw new Error('Koneksi ke server bermasalah. Periksa jaringan Anda lalu coba lagi.');
+    }
+    throw new Error('Gagal mencatat presensi. Silakan coba lagi.');
   }
 }

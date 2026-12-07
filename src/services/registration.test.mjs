@@ -18,10 +18,9 @@ function setup() {
     'firebase/firestore': { doc: (_db, ...path) => path.join('/'), collection: (_db, name) => name,
       query: (...args) => args, where: (...args) => args,
       onSnapshot: (ref, ...args) => { const sub = { ref, next: args.at(-2), stop: false }; watches.push(sub); return () => { sub.stop = true; }; } },
-    'firebase/functions': { httpsCallable: (_functions, name) => async data => {
-      calls.push({ name, data: { ...data } }); if (failSubmit) throw { code: 'functions/unavailable' }; return { data: {} };
-    } },
-    '../lib/firebase': { auth, db: {}, functions: {} }, '../features/auth/registration-model': model,
+    '../lib/firebase': { auth, db: {}, postBackendJson: async (path, data) => {
+      calls.push({ path, data: { ...data } }); if (failSubmit) throw { code: 'backend/unavailable' }; return {};
+    } }, '../features/auth/registration-model': model,
   };
   const exports = {};
   const { outputText } = ts.transpileModule(readFileSync(new URL('./registration.ts', import.meta.url), 'utf8'), {
@@ -36,7 +35,7 @@ function setup() {
 }
 const pending = { uid: 'a', email: 'a@example.test', name: 'Alya', requestedRole: 'asprak', status: 'pending' };
 
-test('Auth creation is separate from retryable request; no password in draft storage or callable payload', async () => {
+test('Auth creation is separate from retryable request; no password in draft storage or backend payload', async () => {
   const h = setup(); await h.api.createRegistrationAccount(' a@example.test ', ' password ');
   const states = [], stop = h.api.observeRegistration('a', state => states.push(state), assert.fail);
   await h.emit(null, true); assert.equal(states.length, 0);
@@ -45,7 +44,7 @@ test('Auth creation is separate from retryable request; no password in draft sto
   h.failSubmit(true); await assert.rejects(h.api.sendRegistration('a', 'Alya', 'asprak')); h.failSubmit(false);
   await h.api.sendRegistration('a', 'Alya', 'asprak');
   assert.equal(h.calls.filter(c => 'password' in c).length, 1);
-  assert.deepEqual(h.calls.at(-1), { name: 'submitRegistration', data: { name: 'Alya', requestedRole: 'asprak' } });
+  assert.deepEqual(h.calls.at(-1), { path: '/registration/submit', data: { name: 'Alya', requestedRole: 'asprak' } });
   await h.emit(pending); assert.equal(states.at(-1).status, 'pending');
   assert.equal(h.storage.size, 0); stop(); assert.equal(h.watches[0].stop, true);
 });
@@ -67,5 +66,5 @@ test('stale client session cannot submit or review; review sends only target, de
   await assert.rejects(h.api.decideRegistration('reviewer', 'reviewer', 'approved', '5B', 'praktikan'));
   await assert.rejects(h.api.createRegistrationAccount('a@example.test', 'unused'));
   assert.deepEqual(h.calls, []); await h.api.decideRegistration('reviewer', 'a', 'approved', '5B', 'praktikan');
-  assert.deepEqual(h.calls.at(-1), { name: 'reviewRegistration', data: { uid: 'a', decision: 'approved', classId: '5B', finalRole: 'praktikan' } });
+  assert.deepEqual(h.calls.at(-1), { path: '/registration/review', data: { uid: 'a', decision: 'approved', classId: '5B', finalRole: 'praktikan' } });
 });

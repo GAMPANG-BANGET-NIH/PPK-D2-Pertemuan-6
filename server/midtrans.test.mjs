@@ -3,7 +3,9 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { parseEnv } from 'node:util';
-import { createSnap, isSandboxKey, verifyNotice, getStatus } from './midtrans.ts';
+import midtrans from './midtrans.js';
+
+const { createSnap, isSandboxKey, verifyNotice, getStatus } = midtrans;
 
 // Transport fixtures only. No environment access or network.
 const key = 'SB-Mid-server-' + 'fixture';
@@ -15,11 +17,11 @@ const sample = { order_id: order, gross_amount: gross, status_code: '200', curre
   transaction_id: 'attempt-1', transaction_status: 'settlement', payment_type: 'qris', transaction_time: '2026-11-29 08:30:00' };
 const json = (value, status = 200) => Response.json(value, { status });
 
-test('public emulator template disables checkout without requesting a cloud secret', () => {
-  const example = readFileSync(new URL('../.secret.local.example', import.meta.url), 'utf8');
-  const { MIDTRANS_SERVER_KEY: localOverride } = parseEnv(example);
-  assert.equal(localOverride, 'DISABLED_NO_CHECKOUT'); // Firebase CLI treats an empty override as missing.
-  assert.equal(isSandboxKey(localOverride), false);
+test('public env template disables checkout without a real Sandbox key', () => {
+  const example = readFileSync(new URL('.env.example', import.meta.url), 'utf8');
+  const { MIDTRANS_SERVER_KEY: templateKey } = parseEnv(example);
+  assert.equal(templateKey, '');
+  assert.equal(isSandboxKey(templateKey), false);
 });
 
 test('Snap POST sends only server pricing, fixed Sandbox auth and a bounded checkout lifetime', async () => {

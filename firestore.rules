@@ -177,11 +177,41 @@ service cloud.firestore {
       allow delete: if isAsprakForLab(resource.data.labId);
 
       match /attendance/{uid} {
+        function lab() {
+          return get(/databases/$(database)/documents/laboratories/$(session(sessionId).labId)).data;
+        }
+
+        // Jarak equirectangular. math.cos() tidak ada di Security Rules, jadi skala
+        // longitude tetap memakai faktor ekuator: cos(-6..-7 LS) ~ 0.993, galat < 1%
+        // dan cenderung lebih ketat di tepi radius.
+        function inRadius() {
+          let dLat = (request.resource.data.latitude - lab().latitude) * 111320;
+          let dLng = (request.resource.data.longitude - lab().longitude) * 111320;
+          return math.sqrt(dLat * dLat + dLng * dLng) <= lab().radiusMeters;
+        }
+
         allow get: if isAsprakForLab(session(sessionId).labId)
           || (isPraktikan() && uid == request.auth.uid);
         allow list: if isAsprakForLab(session(sessionId).labId);
-        // Presensi ditulis secara atomik oleh backend tepercaya (Cloud Function recordAttendance).
-        allow create, update, delete: if false;
+        // Presensi ditulis langsung oleh praktikan; radius divalidasi di sini.
+        // Koordinat tetap berasal dari perangkat, anti-spoofing di luar cakupan.
+        allow create: if isPraktikan()
+          && uid == request.auth.uid
+          && session(sessionId).status == 'dibuka'
+          && session(sessionId).labId is string
+          && lab().active == true
+          && request.resource.data.keys().hasOnly(
+            ['uid', 'name', 'classId', 'attendedAt', 'latitude', 'longitude', 'accuracy'])
+          && request.resource.data.uid == uid
+          && request.resource.data.name == user().name
+          && request.resource.data.classId == user().classId
+          && request.resource.data.attendedAt == request.time
+          && request.resource.data.latitude is number
+          && request.resource.data.longitude is number
+          && request.resource.data.accuracy is number
+          && inRadius();
+        // onTime dan lateMinutes diisi server lewat Admin SDK (bypass rules).
+        allow update, delete: if false;
       }
     }
 

@@ -123,7 +123,6 @@ test('Firebase persistence uses AsyncStorage on native and browser storage on we
     const browserPersistence = {};
     const nativePersistence = {};
     const db = {};
-    const fns = {};
     const imports = {
       '@react-native-async-storage/async-storage': storage,
       'firebase/app': { getApps: () => [], initializeApp: () => app },
@@ -137,17 +136,16 @@ test('Firebase persistence uses AsyncStorage on native and browser storage on we
         getFirestore: (received) => { assert.equal(received, app); return db; },
         connectFirestoreEmulator: () => {},
       },
-      'firebase/functions': {
-        getFunctions: (received) => { assert.equal(received, app); return fns; },
-        connectFunctionsEmulator: () => {},
-      },
       'react-native': { Platform: { OS: os } },
     };
     const result = load('../../lib/firebase.ts', imports, { process: { env } });
     assert.equal(result.app, app);
     assert.equal(result.auth, auth);
     assert.equal(result.db, db);
-    assert.equal(result.functions, fns);
+    assert.equal(result.backendUrl, '');
+    assert.equal(typeof result.requireBackendUrl, 'function');
+    assert.equal(typeof result.postBackendJson, 'function');
+    assert.throws(() => result.requireBackendUrl(), /Alamat backend belum diatur/);
     assert.equal(persistence, os === 'web' ? browserPersistence : nativePersistence);
     assert.equal(nativeStorage, os === 'web' ? undefined : storage);
     imports['firebase/app'] = { getApps: () => [app], getApp: () => app };
@@ -234,7 +232,7 @@ test('Firebase initialization refuses absent config without constructing fake in
   assert.throws(() => load('../../lib/firebase.ts', {
     '@react-native-async-storage/async-storage': {},
     'firebase/app': { initializeApp: () => initialized++ },
-    'firebase/auth': {}, 'firebase/firestore': {}, 'firebase/functions': {}, 'react-native': { Platform: { OS: 'web' } },
+    'firebase/auth': {}, 'firebase/firestore': {}, 'react-native': { Platform: { OS: 'web' } },
   }, { process: { env: {} } }), /Konfigurasi Firebase belum lengkap/);
   assert.equal(initialized, 0);
 });
@@ -244,14 +242,13 @@ test('Firebase emulator mode isolates projectId and selects host by platform', (
   const app = {};
   const auth = {};
   const db = {};
-  const fns = {};
   let capturedConfig;
   const env = {
     EXPO_PUBLIC_USE_FIREBASE_EMULATOR: 'true',
     EXPO_PUBLIC_FIREBASE_EMULATOR_PROJECT_ID: 'demo-praktikum',
     EXPO_PUBLIC_FIREBASE_PROJECT_ID: 'online-prod-project',
   };
-  load('../../lib/firebase.ts', {
+  const result = load('../../lib/firebase.ts', {
     '@react-native-async-storage/async-storage': {},
     'firebase/app': { getApps: () => [], initializeApp: (cfg) => { capturedConfig = cfg; return app; } },
     'firebase/auth': {
@@ -264,16 +261,15 @@ test('Firebase emulator mode isolates projectId and selects host by platform', (
       getFirestore: () => db,
       connectFirestoreEmulator: (_d, host, port) => calls.push(['firestore', host, port]),
     },
-    'firebase/functions': {
-      getFunctions: () => fns,
-      connectFunctionsEmulator: (_f, host, port) => calls.push(['functions', host, port]),
-    },
     'react-native': { Platform: { OS: 'android' } },
   }, { process: { env } });
   assert.equal(capturedConfig.projectId, 'demo-praktikum');
+  assert.equal(capturedConfig.authDomain, 'demo-praktikum.firebaseapp.com');
+  assert.equal(capturedConfig.storageBucket, 'demo-praktikum.appspot.com');
+  assert.ok(!JSON.stringify(capturedConfig).includes('online-prod-project'));
+  assert.equal(result.backendUrl, '');
   assert.deepEqual(calls, [
     ['auth', 'http://10.0.2.2:9099'],
     ['firestore', '10.0.2.2', 8080],
-    ['functions', '10.0.2.2', 5001],
   ]);
 });

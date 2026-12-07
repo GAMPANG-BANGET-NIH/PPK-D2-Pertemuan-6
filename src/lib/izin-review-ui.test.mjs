@@ -20,7 +20,7 @@ function screen() {
     useEffect: (fn, deps) => { const i = cursor++; if (!effects[i] || deps === undefined || deps.some((dep, n) => dep !== effects[i].deps?.[n])) pending.push(() => { effects[i]?.cleanup?.(); effects[i] = { deps, cleanup: fn() }; }); },
     useMemo: fn => fn(), useCallback: fn => fn,
   };
-  const filename = new URL('../features/izin-review.tsx', import.meta.url);
+  const filename = new URL('../features/izin-review-view.tsx', import.meta.url);
   const code = ts.transpileModule(readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const module = new Module(filename.pathname);
   module.require = name => {
@@ -29,11 +29,18 @@ function screen() {
     if (name === 'react-native') return Object.fromEntries(['ActivityIndicator', 'Button', 'Modal', 'ScrollView', 'StyleSheet', 'Text', 'View'].map(key => [key, key === 'StyleSheet' ? { create: value => value } : key]));
     if (name === 'react-native-safe-area-context') return { SafeAreaView: 'SafeAreaView' };
     if (name === '../components/role-screen') return { RoleScreen: 'RoleScreen' };
+    if (name === '@/components/role-screen') return { RoleScreen: 'RoleScreen' };
     if (name === '../components/presensi-ui') return {
       Action: 'Action', FieldRow: ({label,value}) => `${label}: ${value}`, sheet:{}, UI:{},
       SurfaceCard: ({title,subtitle,pillLabel,onPress}) => React.createElement('Card',{title,onPress},title,subtitle,pillLabel),
       Chips: ({items,onChange}) => items.map(item => React.createElement('Filter',{key:item.key,title:item.label,onPress:()=>onChange(item.key)},item.label)),
     };
+    if (name === '@/components/presensi-ui') return {
+      Action: 'Action', FieldRow: ({label,value}) => `${label}: ${value}`, sheet:{}, UI:{},
+      SurfaceCard: ({title,subtitle,pillLabel,onPress}) => React.createElement('Card',{title,onPress},title,subtitle,pillLabel),
+      Chips: ({items,onChange}) => items.map(item => React.createElement('Filter',{key:item.key,title:item.label,onPress:()=>onChange(item.key)},item.label)),
+    };
+    if (name === '@/services/sesi') return { subscribeAsprakWorkspace: (uid, cb) => { cb({ sessions: [{ id: 's1' }], probes: [{ labId: 'lab-1', isMember: true, subcollectionReadable: true }] }); return () => {}; } };
     if (name === '@/components/user-header') return { UserHeader: 'UserHeader' };
     if (name === '@/context/auth-context') return { useAuth: () => ({ user, loading: false }) };
     if (name === '@/hooks/use-network') return { useNetwork: () => ({ isOnline: online }) };

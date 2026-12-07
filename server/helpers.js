@@ -1,16 +1,16 @@
-export type AttendanceLatenessResult = {
-  onTime: boolean;
-  lateMinutes: number;
-};
-
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const JAKARTA_UTC_OFFSET = '+07:00';
 
-export function parseSessionStartMs(
-  sessionDate: string | null | undefined,
-  sessionStartTime: string | null | undefined,
-): number | null {
+class HttpError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+function parseSessionStartMs(sessionDate, sessionStartTime) {
   if (typeof sessionDate !== 'string' || typeof sessionStartTime !== 'string') {
     return null;
   }
@@ -36,12 +36,7 @@ export function parseSessionStartMs(
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-export function evaluateAttendanceLateness(params: {
-  attendedAtMs: number;
-  sessionDate?: string | null;
-  sessionStartTime?: string | null;
-  gracePeriodMinutes?: number | null;
-}): AttendanceLatenessResult {
+function evaluateAttendanceLateness(params) {
   const { attendedAtMs, sessionDate, sessionStartTime, gracePeriodMinutes } = params;
   const startMs = parseSessionStartMs(sessionDate, sessionStartTime);
   if (startMs === null || !Number.isFinite(attendedAtMs)) {
@@ -64,7 +59,7 @@ export function evaluateAttendanceLateness(params: {
   return { onTime: false, lateMinutes };
 }
 
-export function isLocalSimulatorUrl(rawUrl: string): boolean {
+function isLocalSimulatorUrl(rawUrl) {
   try {
     const parsed = new URL(rawUrl);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
@@ -81,12 +76,7 @@ export function isLocalSimulatorUrl(rawUrl: string): boolean {
   }
 }
 
-export function buildPushMessage(
-  type: 'fine.created' | 'payment.success' | 'payment.failed',
-  sessionTitle: string,
-  amount: number,
-  refId: string,
-): { title: string; body: string; data: Record<string, string> } {
+function buildPushMessage(type, sessionTitle, amount, refId) {
   const formatted = `Rp${amount.toLocaleString('id-ID')}`;
   if (type === 'fine.created') {
     return {
@@ -108,3 +98,33 @@ export function buildPushMessage(
     data: { type, orderId: refId },
   };
 }
+
+async function refreshLabFineDay(db, labId, date) {
+  // Jakarta is UTC+7 year-round. Bucket fines by creation time, not webhook time.
+  const day = new Date(date.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
+  const start = new Date(`${day}T00:00:00+07:00`);
+  const end = new Date(start.getTime() + 24 * 3600_000);
+  const fines = db.collection('fines').where('labId', '==', labId)
+    .where('createdAt', '>=', start).where('createdAt', '<', end);
+  const ref = db.collection('laboratories').doc(labId).collection('fineDaily').doc(day);
+  await db.runTransaction(async (tx) => {
+    await tx.get(ref);
+    const snapshot = await tx.get(fines);
+    if (snapshot.empty) {
+      tx.delete(ref);
+      return;
+    }
+    const summary = { totalAmount: 0, paidAmount: 0, pendingAmount: 0, totalCount: 0 };
+    for (const fine of snapshot.docs) {
+      const { amount, status } = fine.data();
+      if (!Number.isSafeInteger(amount) || amount < 0 || !['paid', 'pending', 'failed'].includes(status)) continue;
+      summary.totalAmount += amount;
+      summary.totalCount++;
+      if (status === 'paid') summary.paidAmount += amount;
+      else summary.pendingAmount += amount;
+    }
+    tx.set(ref, summary);
+  });
+}
+
+module.exports = { HttpError, parseSessionStartMs, evaluateAttendanceLateness, isLocalSimulatorUrl, buildPushMessage, refreshLabFineDay };

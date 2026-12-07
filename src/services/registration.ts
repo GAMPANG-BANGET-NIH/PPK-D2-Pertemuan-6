@@ -8,7 +8,6 @@ import {
   query,
   where,
 } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
 
 import {
   readRegistration,
@@ -18,7 +17,7 @@ import {
   type RequestedRole,
 } from '../features/auth/registration-model';
 
-import { auth, db, functions } from '../lib/firebase';
+import { auth, db, postBackendJson } from '../lib/firebase';
 
 // ==================================================
 // REGISTRATION DRAFT
@@ -181,10 +180,7 @@ export async function sendRegistration(
 ) {
   sameAccount(uid);
 
-  await httpsCallable(
-    functions,
-    'submitRegistration',
-  )({
+  await postBackendJson<{ ok?: boolean }>('/registration/submit', {
     name: name.trim(),
     requestedRole,
   });
@@ -255,11 +251,8 @@ export async function decideRegistration(
     );
   }
 
-  // Send the final decision to Firebase Functions.
-  await httpsCallable(
-    functions,
-    'reviewRegistration',
-  )({
+  // Send the final decision to the local backend.
+  await postBackendJson<{ ok?: boolean }>('/registration/review', {
     uid,
     decision,
 

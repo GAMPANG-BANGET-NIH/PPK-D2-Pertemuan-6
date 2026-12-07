@@ -6,9 +6,19 @@ import { assertReviewActor, permissionDecisionPatch, PermissionReviewError, read
 import type { PermissionDecision } from '@/lib/izin-review-policy';
 import type { PermissionRequest } from '@/types';
 
+export type SubscribeOptions = {
+  /**
+   * Review izin ter-scope ke penugasan Asprak (SRS-F11): hanya izin yang sesinya ada di
+   * daftar ini (hasil `subscribeAsprakWorkspace`, konsisten dengan PendingLeaveCard beranda)
+   * yang tampil. undefined = tanpa filter (dipakai beranda untuk kartu pending lintas sesi).
+   */
+  sessionIds?: readonly string[];
+};
+
 export function subscribeAllPermissions(
   cb: (permissions: PermissionRequest[]) => void,
   onError: (error: unknown) => void,
+  options?: SubscribeOptions,
 ): Unsubscribe {
   let active = true;
   let unsubscribe: Unsubscribe | undefined;
@@ -19,6 +29,10 @@ export function subscribeAllPermissions(
       let rows: PermissionRequest[];
       try {
         rows = sortPermissions(snapshot.docs.map(item => readPermission(item.id, item.data())));
+        if (options?.sessionIds) {
+          const allowed = new Set(options.sessionIds);
+          rows = rows.filter(row => allowed.has(row.sessionId));
+        }
       } catch (error) {
         onError(error);
         return;
