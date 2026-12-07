@@ -64,12 +64,17 @@ type MapStatePayload = {
 };
 
 function safeJsonForHtml(value: unknown): string {
-  return JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
 }
 
 /**
  * Menghasilkan dokumen HTML Leaflet + OpenStreetMap mandiri.
- * Dapat dipasang di Web (`iframe srcDoc`) maupun `react-native-webview` saat Fase 0 masuk.
+ * Mengirimkan `Referrer-Policy: strict-origin-when-cross-origin` agar
+ * tile server OpenStreetMap menerima header `Referer` sesuai Tile Usage Policy.
  */
 export function buildLeafletMapHtml(initialState: MapStatePayload): string {
   const initialJson = safeJsonForHtml(initialState);
@@ -78,6 +83,8 @@ export function buildLeafletMapHtml(initialState: MapStatePayload): string {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <link rel="icon" href="data:," />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #F6F7FB; font-family: system-ui, -apple-system, sans-serif; }
@@ -98,6 +105,24 @@ export function buildLeafletMapHtml(initialState: MapStatePayload): string {
     (function () {
       var fallbackEl = document.getElementById('fallback');
       var mapEl = document.getElementById('map');
+
+      function escapeHtml(text) {
+        return String(text == null ? '' : text)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function emitToParent(msg) {
+        if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+          window.ReactNativeWebView.postMessage(JSON.stringify(msg));
+        } else if (window.parent && window.parent !== window) {
+          window.parent.postMessage(msg, '*');
+        }
+      }
+
       if (typeof L === 'undefined') {
         mapEl.style.display = 'none';
         fallbackEl.style.display = 'block';
@@ -106,33 +131,44 @@ export function buildLeafletMapHtml(initialState: MapStatePayload): string {
 
       var state = ${initialJson};
       var fallbackCenter = [-6.2, 106.816666];
-      var startCenter = fallbackCenter;
-      var selected = state.labs.find(function (l) { return l.id === state.selectedLabId; });
-      if (selected) startCenter = [selected.latitude, selected.longitude];
-      else if (state.labs.length > 0) startCenter = [state.labs[0].latitude, state.labs[0].longitude];
-      else if (state.userLocation) startCenter = [state.userLocation.latitude, state.userLocation.longitude];
 
-      var map = L.map('map', { zoomControl: true }).setView(startCenter, 17);
+      function resolveCenter(src) {
+        var labs = (src && src.labs) || [];
+        var selected = labs.find(function (l) { return l.id === src.selectedLabId; });
+        if (selected) return [selected.latitude, selected.longitude];
+        var firstActive = labs.find(function (l) { return l.active; }) || labs[0];
+        if (firstActive) return [firstActive.latitude, firstActive.longitude];
+        if (src && src.userLocation) return [src.userLocation.latitude, src.userLocation.longitude];
+        return null;
+      }
+
+      var initialCenter = resolveCenter(state);
+      var hasInitialCenter = initialCenter !== null;
+      var map = L.map('map', { zoomControl: true }).setView(initialCenter || fallbackCenter, 17);
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
-        attribution: '&copy; OpenStreetMap'
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors',
+        referrerPolicy: 'strict-origin-when-cross-origin'
       }).addTo(map);
 
       var labLayer = L.layerGroup().addTo(map);
       var deviceMarker = null;
 
       function emitSelectLab(labId) {
-        var msg = { type: 'select_lab', labId: labId };
-        if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
-          window.ReactNativeWebView.postMessage(JSON.stringify(msg));
-        } else if (window.parent && window.parent !== window) {
-          window.parent.postMessage(msg, '*');
-        }
+        emitToParent({ type: 'select_lab', labId: labId });
       }
 
       function renderState(next) {
         state = next || state;
         labLayer.clearLayers();
+
+        if (!hasInitialCenter) {
+          var nextCenter = resolveCenter(state);
+          if (nextCenter) {
+            hasInitialCenter = true;
+            map.setView(nextCenter, 17);
+          }
+        }
 
         (state.labs || []).forEach(function (lab) {
           var isSelected = lab.id === state.selectedLabId;
@@ -161,7 +197,7 @@ export function buildLeafletMapHtml(initialState: MapStatePayload): string {
             zIndexOffset: isSelected ? 200 : 100
           }).addTo(labLayer);
 
-          marker.bindTooltip(lab.name + ' (Radius ' + lab.radiusMeters + ' m)', { direction: 'top' });
+          marker.bindTooltip(escapeHtml(lab.name) + ' (Radius ' + lab.radiusMeters + ' m)', { direction: 'top' });
           marker.on('click', function () {
             emitSelectLab(lab.id);
           });
@@ -169,6 +205,10 @@ export function buildLeafletMapHtml(initialState: MapStatePayload): string {
 
         if (state.userLocation) {
           var pos = [state.userLocation.latitude, state.userLocation.longitude];
+          var accText = typeof state.userLocation.accuracy === 'number' && isFinite(state.userLocation.accuracy)
+            ? ' (±' + Math.round(state.userLocation.accuracy) + ' m)'
+            : '';
+          var deviceTooltip = 'Lokasi Perangkat Anda' + accText;
           if (!deviceMarker) {
             var devIcon = L.divIcon({
               className: '',
@@ -177,10 +217,11 @@ export function buildLeafletMapHtml(initialState: MapStatePayload): string {
               html: '<div class="device-halo"><div class="device-core"></div></div>'
             });
             deviceMarker = L.marker(pos, { icon: devIcon, zIndexOffset: 300 })
-              .bindTooltip('Lokasi Perangkat Anda')
+              .bindTooltip(deviceTooltip)
               .addTo(map);
           } else {
             deviceMarker.setLatLng(pos);
+            deviceMarker.setTooltipContent(deviceTooltip);
           }
         } else if (deviceMarker) {
           map.removeLayer(deviceMarker);
@@ -209,6 +250,7 @@ export function buildLeafletMapHtml(initialState: MapStatePayload): string {
       });
 
       renderState(state);
+      emitToParent({ type: 'map_ready' });
     })();
   </script>
 </body>
@@ -227,6 +269,7 @@ export function MapsCanvas({
   focusTarget,
 }: MapsCanvasProps) {
   const iframeRef = useRef<IframeHandle | null>(null);
+  const [mapReady, setMapReady] = useState(false);
   const onSelectLabRef = useRef(onSelectLab);
   useEffect(() => {
     onSelectLabRef.current = onSelectLab;
@@ -274,7 +317,7 @@ export function MapsCanvas({
 
   useEffect(() => {
     const win = iframeRef.current?.contentWindow;
-    if (!win) return;
+    if (!win || !mapReady) return;
     win.postMessage(
       {
         type: 'update_state',
@@ -286,10 +329,10 @@ export function MapsCanvas({
       },
       '*',
     );
-  }, [configuredLabs, selectedLabId, validUserLocation]);
+  }, [mapReady, configuredLabs, selectedLabId, validUserLocation]);
 
   useEffect(() => {
-    if (!focusTarget || !isValidCoordinatePair(focusTarget.latitude, focusTarget.longitude)) {
+    if (!mapReady || !focusTarget || !isValidCoordinatePair(focusTarget.latitude, focusTarget.longitude)) {
       return;
     }
     const win = iframeRef.current?.contentWindow;
@@ -302,16 +345,21 @@ export function MapsCanvas({
       },
       '*',
     );
-  }, [focusTarget]);
+  }, [mapReady, focusTarget]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
       return;
     }
     const handleMessage = (event: MessageEvent) => {
+      if (iframeRef.current?.contentWindow && event.source !== iframeRef.current.contentWindow) {
+        return;
+      }
       const data = event.data as { type?: unknown; labId?: unknown } | null;
       if (data && data.type === 'select_lab' && typeof data.labId === 'string') {
         onSelectLabRef.current(data.labId);
+      } else if (data && data.type === 'map_ready') {
+        setMapReady(true);
       }
     };
     window.addEventListener('message', handleMessage);
@@ -327,7 +375,8 @@ export function MapsCanvas({
           ref: iframeRef,
           title: 'Peta Laboratorium OpenStreetMap',
           srcDoc: initialHtml,
-          sandbox: 'allow-scripts',
+          referrerPolicy: 'strict-origin-when-cross-origin',
+          onLoad: () => setMapReady(true),
           style: {
             width: '100%',
             height: 300,
