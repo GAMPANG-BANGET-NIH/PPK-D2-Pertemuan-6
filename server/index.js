@@ -5,7 +5,7 @@ const { FieldValue, Timestamp } = require('firebase-admin/firestore');
 const { getAuth } = require('firebase-admin/auth');
 
 const { db } = require('./firebase');
-const { HttpError } = require('./helpers');
+const { HttpError, isAllowedCorsOrigin } = require('./helpers');
 const { PROVIDER, matchesOrder, payable, toExpiresAtMs, reconcilePayment } = require('./billing');
 const { createSnap, isAmount, isOrderId, isSandboxKey, isSnapCheckout, SNAP_MINUTES } = require('./midtrans');
 const { submitRegistration, reviewRegistration } = require('./registration');
@@ -150,6 +150,7 @@ async function createPayment(uid, body) {
         }
       });
       if (err instanceof HttpError) throw err;
+      console.error('[payment/create]', err?.stack ?? err);
       throw new HttpError(503, 'unavailable', 'Checkout Midtrans Sandbox belum tersedia.');
     }
   }
@@ -181,6 +182,24 @@ async function checkPaymentStatus(uid, body) {
 
 const app = express();
 app.disable('x-powered-by');
+app.use((req, res, next) => {
+  const origin = req.get('origin');
+  if (origin && isAllowedCorsOrigin(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type');
+    res.setHeader('Access-Control-Max-Age', '600');
+    if (req.get('access-control-request-private-network') === 'true') {
+      res.setHeader('Access-Control-Allow-Private-Network', 'true');
+    }
+  }
+  if (req.method === 'OPTIONS') {
+    res.sendStatus(204);
+    return;
+  }
+  next();
+});
 app.use(express.json({ limit: '32kb' }));
 
 app.get('/health', (_req, res) => {
