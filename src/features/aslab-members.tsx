@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Text,
@@ -53,6 +53,18 @@ export default function AslabMembers({
   const [searching, setSearching] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const searchingRef = useRef(false);
+  const lookupOpRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      lookupOpRef.current += 1;
+      searchingRef.current = false;
+    };
+  }, []);
 
   const members = useLabMembers(labId, role);
   const mutation = useAslabMutation();
@@ -61,6 +73,9 @@ export default function AslabMembers({
   const disabled = mutation.saving || searching || !mutation.isOnline || !active;
 
   function resetForm() {
+    lookupOpRef.current += 1;
+    searchingRef.current = false;
+    setSearching(false);
     setEmail('');
     setCandidate(null);
     setValidationError(null);
@@ -69,7 +84,7 @@ export default function AslabMembers({
   }
 
   function changeRole(nextRole: LabMemberRole) {
-    if (mutation.saving || searching) return;
+    if (mutation.saving || searchingRef.current) return;
     setRole(nextRole);
     resetForm();
   }
@@ -81,14 +96,14 @@ export default function AslabMembers({
   }
 
   function handleCancel() {
-    if (mutation.saving || searching) return;
+    if (mutation.saving || searchingRef.current) return;
     resetForm();
     onList();
   }
 
   /** Langkah 1: Cari akun berdasarkan email lalu tampilkan preview Nama & Kelas untuk konfirmasi. */
   async function handleLookup() {
-    if (disabled) return;
+    if (disabled || searchingRef.current) return;
 
     setValidationError(null);
     setSuccess(null);
@@ -107,9 +122,12 @@ export default function AslabMembers({
       return;
     }
 
+    const opId = ++lookupOpRef.current;
+    searchingRef.current = true;
     setSearching(true);
     try {
       const found = await lookupUserByEmail(normalizedEmail, role);
+      if (!mountedRef.current || opId !== lookupOpRef.current) return;
 
       if (members.data.some((item) => item.uid === found.uid)) {
         setValidationError('Pengguna sudah terdaftar di laboratorium ini.');
@@ -129,13 +147,19 @@ export default function AslabMembers({
 
       setCandidate(found);
     } catch (err) {
+      if (!mountedRef.current || opId !== lookupOpRef.current) return;
       setValidationError(
         err instanceof Error && err.message.trim()
           ? err.message
           : 'Gagal mencari akun pengguna.',
       );
     } finally {
-      setSearching(false);
+      if (opId === lookupOpRef.current) {
+        searchingRef.current = false;
+        if (mountedRef.current) {
+          setSearching(false);
+        }
+      }
     }
   }
 
@@ -293,9 +317,14 @@ export default function AslabMembers({
           {members.loading ? (
             <ActivityIndicator color={UI.primary} />
           ) : members.error ? (
-            <Text style={sheet.alert} accessibilityRole="alert">
-              {members.error}
-            </Text>
+            <>
+              <Text style={sheet.alert} accessibilityRole="alert">
+                {members.error}
+              </Text>
+              {members.retry && (
+                <Action title="Coba lagi" secondary onPress={members.retry} />
+              )}
+            </>
           ) : (
             <>
               {members.data.map((member) => (

@@ -74,7 +74,7 @@ const INSERT_OPTIONS: {
     title: 'Laboratorium',
     description:
       'Impor identitas dan konfigurasi laboratorium.',
-    color: '#1D2A6F',
+    color: UI.primary,
   },
   {
     kind: 'praktikan',
@@ -82,7 +82,7 @@ const INSERT_OPTIONS: {
     title: 'Praktikan',
     description:
       'Distribusi peserta ke laboratorium (via email / UID).',
-    color: '#FF4F20',
+    color: UI.accent,
   },
   {
     kind: 'asprak',
@@ -90,7 +90,7 @@ const INSERT_OPTIONS: {
     title: 'Asprak',
     description:
       'Distribusi asisten ke laboratorium (via email / UID).',
-    color: '#34B7F1',
+    color: UI.sky,
   },
 ];
 
@@ -292,16 +292,18 @@ function closeConfirmation() {
 
 function changeKind(nextKind: InsertKind) {
   if (savingRef.current || fileBusyRef.current || commitResult !== null) {
-  return;
-}
-    if (nextKind === kind) return;
+    return;
+  }
+  if (nextKind === kind) return;
 
+  lookupOperationRef.current += 1;
+  setResolvingEmails(false);
   setKind(nextKind);
   setDestinationLabId(null);
   setCommitError(null);
   setCsvText('');
-    setFileName(null);
-    setFileError(null);
+  setFileName(null);
+  setFileError(null);
   setRows([]);
   setEditingRow(null);
   setParseError(null);
@@ -409,6 +411,8 @@ function cancelFileOperation() {
 
 function resetInput(value:string) {
   if (savingRef.current || fileBusyRef.current || commitResult !== null) return;
+  lookupOperationRef.current += 1;
+  setResolvingEmails(false);
   setCsvText(value); setFileName(null); setFileError(null); setRows([]); setEditingRow(null); setParseError(null);
 }
 async function resolveMemberEmailRows(
@@ -751,6 +755,8 @@ async function handleCommit() {
 
   function startNewBatch() {
     if (savingRef.current || !commitResult) return;
+    lookupOperationRef.current += 1;
+    setResolvingEmails(false);
     setCsvText('');
     setFileName(null);
     setFileError(null);
@@ -771,6 +777,8 @@ async function handleCommit() {
   const context = [option.title, destination?.name].filter(Boolean).join(' · ');
   const back = () => {
     if (savingRef.current || fileBusyRef.current) return;
+    lookupOperationRef.current += 1;
+    setResolvingEmails(false);
     if (commitResult) {startNewBatch();setStage('types');}
     else setStage(stage === 'review' ? 'input' : 'types');
   };
@@ -801,7 +809,7 @@ async function handleCommit() {
       <Action secondary title={paste ? 'Tutup input teks' : 'Tempel data CSV'} disabled={isLocked} onPress={() => setPaste(!paste)} />
       {paste && <View style={sheet.panel}><Text style={sheet.heading}>Data CSV</Text><Text selectable style={sheet.note}>{template.content.trim()}</Text>
         <Action secondary title="Gunakan header template" disabled={isLocked} onPress={()=>resetInput(template.content)} />
-        <TextInput accessibilityLabel="Input data CSV" style={[sheet.input,{minHeight:90}]} multiline autoCapitalize="none" autoCorrect={false} editable={!isLocked} value={csvText} onChangeText={resetInput} placeholder="Tempelkan isi CSV" />
+        <TextInput accessibilityLabel="Input data CSV" style={[sheet.input,{minHeight:90}]} multiline autoCapitalize="none" autoCorrect={false} editable={!isLocked} value={csvText} onChangeText={resetInput} placeholder="Tempelkan isi CSV" placeholderTextColor={UI.inkMuted} />
       </View>}
       {!!parseError && <Text accessibilityRole="alert" style={sheet.alert}>{parseError}</Text>}
       <Action title="Periksa data" disabled={isLocked || !csvText.trim()} onPress={handleParse} />

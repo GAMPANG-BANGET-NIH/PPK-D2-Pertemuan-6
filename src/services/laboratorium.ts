@@ -175,21 +175,21 @@ function str(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback;
 }
 
-function num(value: unknown, fallback = 0): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
-}
-
 function toDate(value: unknown): Date | null {
   return value instanceof Timestamp ? value.toDate() : null;
 }
 
 function mapLaboratorium(id: string, d: DocumentData): Laboratorium {
+  const hasLat = typeof d.latitude === 'number' && Number.isFinite(d.latitude);
+  const hasLon = typeof d.longitude === 'number' && Number.isFinite(d.longitude);
+  const hasRadius =
+    typeof d.radiusMeters === 'number' && Number.isFinite(d.radiusMeters) && d.radiusMeters > 0;
   return {
     id,
     name: str(d.name, id),
-    latitude: num(d.latitude),
-    longitude: num(d.longitude),
-    radiusMeters: num(d.radiusMeters),
+    latitude: hasLat ? d.latitude : 0,
+    longitude: hasLon ? d.longitude : 0,
+    radiusMeters: hasLat && hasLon && hasRadius ? d.radiusMeters : 0,
     active: d.active !== false,
     createdAt: toDate(d.createdAt),
     updatedAt: toDate(d.updatedAt),
@@ -341,13 +341,18 @@ export function subscribeLabActivity(
 ): Unsubscribe {
   let sessions: SessionLabInfo[] = [];
   let classNames = new Map<string, string>();
+  let sessionsReady = false;
 
-  const emit = () => onData(computeLabActivity(labId, sessions, classNames));
+  const emit = () => {
+    if (!sessionsReady) return;
+    onData(computeLabActivity(labId, sessions, classNames));
+  };
 
   const stopSessions = onSnapshot(
     query(collection(db, 'sessions'), where('labId', '==', labId)),
     (snap) => {
       sessions = snap.docs.map((d) => mapSessionLab(d.id, d.data()));
+      sessionsReady = true;
       emit();
     },
     onError,

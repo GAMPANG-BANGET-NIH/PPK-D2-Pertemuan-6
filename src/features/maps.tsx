@@ -28,6 +28,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Derived, Palette } from '../constants/design';
 import { RoleScreen } from '../components/role-screen';
 import { LabRadiusDiagram } from '../components/lab-radius-diagram';
 import { SurfaceCard, UI, type StatusTone } from '../components/presensi-ui';
@@ -65,9 +66,9 @@ type Props = {
 type LabFilter = 'semua' | 'aktif' | 'nonaktif';
 
 const STATUS_META: Record<SessionStatus, { symbol: string; label: string; bg: string; fg: string }> = {
-  belum_dibuka: { symbol: '○', label: 'Belum Dibuka', bg: '#E7F6FD', fg: '#1D2A6F' },
-  dibuka: { symbol: '●', label: 'Dibuka', bg: '#FF4F20', fg: '#FFFFFF' },
-  ditutup: { symbol: '■', label: 'Ditutup', bg: '#EDEEF3', fg: '#6A72A0' },
+  belum_dibuka: { symbol: '○', label: 'Belum Dibuka', bg: Derived.skyTint, fg: Palette.navy },
+  dibuka: { symbol: '●', label: 'Dibuka', bg: Palette.orange, fg: Palette.white },
+  ditutup: { symbol: '■', label: 'Ditutup', bg: Derived.navyTint, fg: Derived.inkSecondary },
 };
 
 function friendlyError(err: unknown, fallback: string): string {
@@ -193,16 +194,23 @@ export default function MapsScreen({ user, initialLabId }: Props) {
       const unsubscribe = subscribeScoped(
         (scopedLabs) => {
           const items: Laboratorium[] = scopedLabs
-            .map((lab) => ({
-              id: lab.id,
-              name: lab.name,
-              latitude: lab.latitude ?? 0,
-              longitude: lab.longitude ?? 0,
-              radiusMeters: lab.radiusMeters ?? 0,
-              active: lab.active,
-              createdAt: lab.createdAt,
-              updatedAt: lab.updatedAt,
-            }))
+            .map((lab) => {
+              const hasCoords =
+                lab.latitude !== null &&
+                lab.longitude !== null &&
+                lab.radiusMeters !== null &&
+                lab.radiusMeters > 0;
+              return {
+                id: lab.id,
+                name: lab.name,
+                latitude: lab.latitude ?? 0,
+                longitude: lab.longitude ?? 0,
+                radiusMeters: hasCoords ? (lab.radiusMeters ?? 0) : 0,
+                active: lab.active,
+                createdAt: lab.createdAt,
+                updatedAt: lab.updatedAt,
+              };
+            })
             .sort((a, b) => a.name.localeCompare(b.name, 'id'));
           setLabsState({ key: labsSubKey, items, error: null, ready: true });
         },
@@ -239,6 +247,17 @@ export default function MapsScreen({ user, initialLabId }: Props) {
   );
   const [focusTarget, setFocusTarget] = useState<MapFocusTarget | null>(null);
   const [settingsNotice, setSettingsNotice] = useState<string | null>(null);
+
+  const normalizedInitialLabId = initialLabId?.trim() || null;
+  const [syncedInitialLabId, setSyncedInitialLabId] = useState<string | null>(
+    normalizedInitialLabId,
+  );
+  if (normalizedInitialLabId !== syncedInitialLabId) {
+    setSyncedInitialLabId(normalizedInitialLabId);
+    if (normalizedInitialLabId) {
+      setManualLabId(normalizedInitialLabId);
+    }
+  }
 
   const visibleLabs = useMemo(
     () =>
@@ -549,8 +568,8 @@ export default function MapsScreen({ user, initialLabId }: Props) {
                     styles.proximityText,
                     {
                       color: selectedProximity.eligible
-                        ? '#E0461C'
-                        : '#1D2A6F',
+                        ? Derived.orangeDark
+                        : Palette.navy,
                     },
                   ]}
                 >
@@ -729,13 +748,13 @@ export default function MapsScreen({ user, initialLabId }: Props) {
               <View
                 style={[
                   styles.badge,
-                  { backgroundColor: selectedLab.active ? '#FF4F20' : '#EDEEF3' },
+                  { backgroundColor: selectedLab.active ? Palette.orange : Derived.navyTint },
                 ]}
               >
                 <Text
                   style={[
                     styles.badgeText,
-                    { color: selectedLab.active ? '#FFFFFF' : '#6A72A0' },
+                    { color: selectedLab.active ? Palette.white : Derived.inkSecondary },
                   ]}
                 >
                   {selectedLab.active ? '● Aktif' : '■ Nonaktif'}
@@ -890,9 +909,12 @@ export default function MapsScreen({ user, initialLabId }: Props) {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#F6F7FB',
+    backgroundColor: Derived.surfaceAlt,
   },
   container: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
     padding: 16,
     paddingBottom: 44,
     gap: 12,
@@ -904,18 +926,18 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
   },
   subtitle: {
     fontSize: 13,
-    color: '#6A72A0',
+    color: Derived.inkSecondary,
     lineHeight: 19,
   },
   statusStrip: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Palette.white,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#EDEEF3',
+    borderColor: Derived.navyTint,
     padding: 12,
     flexDirection: 'row',
     alignItems: 'center',
@@ -924,70 +946,71 @@ const styles = StyleSheet.create({
   },
   statusLeft: {
     flex: 1,
+    minWidth: 0,
     gap: 3,
   },
   statusTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
   },
   statusSub: {
     fontSize: 12,
-    color: '#6A72A0',
+    color: Derived.inkSecondary,
     lineHeight: 17,
   },
   warnCard: {
-    backgroundColor: '#FCF3D9',
+    backgroundColor: Derived.yellowTint,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#FBEECB',
+    borderColor: Derived.yellowBorder,
     padding: 12,
     gap: 4,
   },
   warnTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
   },
   warnText: {
     fontSize: 12,
-    color: '#1D2A6F',
+    color: Palette.navy,
     lineHeight: 18,
   },
   errorCard: {
-    backgroundColor: '#FFEDE9',
+    backgroundColor: Derived.orangeTint,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#FFD3C7',
+    borderColor: Derived.orangeBorder,
     padding: 12,
     gap: 6,
   },
   errorTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
   },
   errorText: {
     fontSize: 13,
-    color: '#1D2A6F',
+    color: Palette.navy,
     lineHeight: 18,
   },
   infoCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Palette.white,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#EDEEF3',
+    borderColor: Derived.navyTint,
     padding: 16,
     gap: 8,
   },
   emptyTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
   },
   bodyText: {
     fontSize: 13,
-    color: '#6A72A0',
+    color: Derived.inkSecondary,
     lineHeight: 19,
   },
   chipRow: {
@@ -996,26 +1019,26 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   chip: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Palette.white,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: Derived.borderTint,
     borderRadius: 999,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    minHeight: 40,
+    minHeight: 44,
     justifyContent: 'center',
   },
   chipActive: {
-    backgroundColor: '#1D2A6F',
-    borderColor: '#1D2A6F',
+    backgroundColor: Palette.navy,
+    borderColor: Palette.navy,
   },
   chipText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#6A72A0',
+    color: Derived.inkSecondary,
   },
   chipTextActive: {
-    color: '#FFFFFF',
+    color: Palette.white,
   },
   mapActionRow: {
     flexDirection: 'row',
@@ -1029,9 +1052,9 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   secondaryButton: {
-    backgroundColor: '#EDEEF3',
+    backgroundColor: Derived.navyTint,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: Derived.borderTint,
     borderRadius: 12,
     paddingVertical: 10,
     paddingHorizontal: 14,
@@ -1043,13 +1066,13 @@ const styles = StyleSheet.create({
     opacity: 0.45,
   },
   secondaryButtonText: {
-    color: '#1D2A6F',
+    color: Palette.navy,
     fontSize: 13,
     fontWeight: '700',
   },
   captionNote: {
     fontSize: 12,
-    color: '#6A72A0',
+    color: Derived.inkSecondary,
     lineHeight: 17,
   },
   selectorSection: {
@@ -1058,46 +1081,47 @@ const styles = StyleSheet.create({
   sectionHeading: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
   },
   labChipRow: {
     gap: 8,
     paddingVertical: 2,
   },
   labChip: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Palette.white,
     borderWidth: 1,
-    borderColor: '#DDE0EE',
+    borderColor: Derived.borderTint,
     borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 10,
     minWidth: 136,
+    maxWidth: 260,
     gap: 2,
   },
   labChipSelected: {
-    backgroundColor: '#1D2A6F',
-    borderColor: '#1D2A6F',
+    backgroundColor: Palette.navy,
+    borderColor: Palette.navy,
   },
   labChipTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
   },
   labChipTitleSelected: {
-    color: '#FFFFFF',
+    color: Palette.white,
   },
   labChipSub: {
     fontSize: 11,
-    color: '#6A72A0',
+    color: Derived.inkSecondary,
   },
   labChipSubSelected: {
     color: 'rgba(255,255,255,0.8)',
   },
   detailPanel: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Palette.white,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#EDEEF3',
+    borderColor: Derived.navyTint,
     padding: 16,
     gap: 8,
   },
@@ -1111,8 +1135,10 @@ const styles = StyleSheet.create({
   detailTitle: {
     fontSize: 17,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
     flex: 1,
+    minWidth: 0,
+    flexShrink: 1,
   },
   detailRow: {
     flexDirection: 'row',
@@ -1122,14 +1148,15 @@ const styles = StyleSheet.create({
   },
   detailKey: {
     fontSize: 13,
-    color: '#6A72A0',
+    color: Derived.inkSecondary,
     minWidth: 90,
   },
   detailVal: {
     fontSize: 13,
-    color: '#1D2A6F',
+    color: Palette.navy,
     fontWeight: '600',
     flex: 1,
+    minWidth: 0,
     textAlign: 'right',
   },
   proximityPill: {
@@ -1139,16 +1166,16 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   proximityInside: {
-    backgroundColor: '#FFEDE9',
-    borderColor: '#FFD3C7',
+    backgroundColor: Derived.orangeTint,
+    borderColor: Derived.orangeBorder,
   },
   proximityWarn: {
-    backgroundColor: '#FCF3D9',
-    borderColor: '#FBEECB',
+    backgroundColor: Derived.yellowTint,
+    borderColor: Derived.yellowBorder,
   },
   proximityOutside: {
-    backgroundColor: '#E8EAF1',
-    borderColor: '#DDE0EE',
+    backgroundColor: Derived.navyTintStrong,
+    borderColor: Derived.borderTint,
   },
   proximityText: {
     fontSize: 12,
@@ -1157,13 +1184,13 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
-    backgroundColor: '#EDEEF3',
+    backgroundColor: Derived.navyTint,
     marginVertical: 4,
   },
   scopeNote: {
     fontSize: 12,
-    color: '#1D2A6F',
-    backgroundColor: '#E7F6FD',
+    color: Palette.navy,
+    backgroundColor: Derived.skyTint,
     borderRadius: 10,
     padding: 10,
     lineHeight: 17,
@@ -1176,28 +1203,28 @@ const styles = StyleSheet.create({
   subHeading: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
     marginTop: 4,
   },
   activityList: {
     gap: 8,
   },
   activityCard: {
-    backgroundColor: '#F6F7FB',
+    backgroundColor: Derived.surfaceAlt,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#EDEEF3',
+    borderColor: Derived.navyTint,
     padding: 12,
     gap: 4,
   },
   activityTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1D2A6F',
+    color: Palette.navy,
   },
   activityMeta: {
     fontSize: 12,
-    color: '#6A72A0',
+    color: Derived.inkSecondary,
   },
   badge: {
     alignSelf: 'flex-start',
@@ -1213,7 +1240,7 @@ const styles = StyleSheet.create({
   presensiShortcut: {
     alignSelf: 'flex-start',
     marginTop: 6,
-    backgroundColor: '#FF4F20',
+    backgroundColor: Palette.orange,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -1221,20 +1248,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   presensiShortcutText: {
-    color: '#FFFFFF',
+    color: Palette.white,
     fontSize: 14,
     fontWeight: '700',
   },
   emptyActivityBox: {
-    backgroundColor: '#F6F7FB',
+    backgroundColor: Derived.surfaceAlt,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#EDEEF3',
+    borderColor: Derived.navyTint,
     padding: 12,
   },
   emptyActivityText: {
     fontSize: 12,
-    color: '#6A72A0',
+    color: Derived.inkSecondary,
     lineHeight: 18,
   },
 });

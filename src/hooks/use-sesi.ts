@@ -184,7 +184,15 @@ export type SessionActionResult =
 export function useSessionTransition() {
   const { isOnline } = useNetwork();
   const busyRef = useRef(false);
+  const mountedRef = useRef(true);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const execute = useCallback(
     async (
@@ -203,7 +211,7 @@ export function useSessionTransition() {
       }
 
       busyRef.current = true;
-      setBusy(true);
+      if (mountedRef.current) setBusy(true);
       try {
         if (action === 'dibuka') {
           await openSession(sessionId);
@@ -215,7 +223,7 @@ export function useSessionTransition() {
         return { ok: false, message: mapSessionError(err) };
       } finally {
         busyRef.current = false;
-        setBusy(false);
+        if (mountedRef.current) setBusy(false);
       }
     },
     [isOnline],

@@ -237,6 +237,16 @@ export default function AsprakSesiScreen(props: AsprakSesiScreenProps = {}) {
       </> : !workspace.responsibleLabs.length ? <Text style={sheet.note}>Belum ada penugasan laboratorium. Hubungi Aslab.</Text> : pending ? <>
         <SurfaceCard icon="calendar" title={pending.target === 'dibuka' ? 'Buka sesi praktikum?' : 'Tutup sesi praktikum?'} subtitle={`${pending.session.title} · ${resolveClassName(pending.session.classId)} · ${longDate(pending.session.date)} · ${pending.session.startTime}`} pillLabel={labels[pendingLiveSession?.status ?? pending.session.status]} />
         {pending.target === 'ditutup' && <Text style={sheet.note}>Sesi yang ditutup tidak dapat dibuka ulang.</Text>}
+        {pendingLiveSession && pendingLiveSession.status !== pending.session.status && (
+          <Text accessibilityRole="alert" style={sheet.alert}>
+            Status sesi telah berubah menjadi &quot;{labels[pendingLiveSession.status]}&quot;. Kembali untuk melihat status terbaru.
+          </Text>
+        )}
+        {!pendingLiveSession && (
+          <Text accessibilityRole="alert" style={sheet.alert}>
+            Sesi tidak lagi tersedia dalam daftar penugasan Anda.
+          </Text>
+        )}
         {!!modalError && <Text accessibilityRole="alert" style={sheet.alert}>{modalError}</Text>}
         <Action title={pending.target === 'dibuka' ? 'Ya, buka sesi' : 'Ya, tutup sesi'} busy={transition.busy} disabled={!transition.isOnline || pendingLiveSession?.status !== pending.session.status} onPress={confirmSessionTransition} />
         <Action title="Batal" secondary disabled={transition.busy} onPress={cancelTransitionModal} />

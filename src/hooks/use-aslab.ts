@@ -55,13 +55,15 @@ function resolveError(error: unknown): string {
  */
 export function useAslabLaboratorium(
   labId: string | null,
-): QueryState<AslabLaboratorium | null> {
+): QueryState<AslabLaboratorium | null> & { retry: () => void } {
+  const [attempt, setAttempt] = useState(0);
+  const queryKey = labId ? `${labId}:${attempt}` : null;
   const [snapshot, setSnapshot] = useState<
     QuerySnapshot<AslabLaboratorium | null> | null
   >(null);
 
   useEffect(() => {
-    if (!labId) return;
+    if (!labId || !queryKey) return;
 
     let active = true;
 
@@ -71,7 +73,7 @@ export function useAslabLaboratorium(
         if (!active) return;
 
         setSnapshot({
-          key: labId,
+          key: queryKey,
           state: {
             data: lab,
             loading: false,
@@ -83,7 +85,7 @@ export function useAslabLaboratorium(
         if (!active) return;
 
         setSnapshot({
-          key: labId,
+          key: queryKey,
           state: {
             data: null,
             loading: false,
@@ -97,24 +99,30 @@ export function useAslabLaboratorium(
       active = false;
       unsubscribe();
     };
-  }, [labId]);
+  }, [labId, queryKey]);
 
-  if (!labId) {
+  const retry = useCallback(() => {
+    setAttempt((n) => n + 1);
+  }, []);
+
+  if (!queryKey) {
     return {
       data: null,
       loading: false,
       error: null,
+      retry,
     };
   }
 
-  if (snapshot?.key === labId) {
-    return snapshot.state;
+  if (snapshot?.key === queryKey) {
+    return { ...snapshot.state, retry };
   }
 
   return {
     data: null,
     loading: true,
     error: null,
+    retry,
   };
 }
 
@@ -125,9 +133,10 @@ export function useAslabLaboratorium(
 export function useLabMembers(
   labId: string | null,
   role: LabMemberRole,
-): QueryState<LabMember[]> {
+): QueryState<LabMember[]> & { retry: () => void } {
+  const [attempt, setAttempt] = useState(0);
   const queryKey = labId
-    ? `${labId}:${role}`
+    ? `${labId}:${role}:${attempt}`
     : null;
 
   const [snapshot, setSnapshot] = useState<
@@ -174,22 +183,28 @@ export function useLabMembers(
     };
   }, [labId, role, queryKey]);
 
+  const retry = useCallback(() => {
+    setAttempt((n) => n + 1);
+  }, []);
+
   if (!queryKey) {
     return {
       data: [],
       loading: false,
       error: null,
+      retry,
     };
   }
 
   if (snapshot?.key === queryKey) {
-    return snapshot.state;
+    return { ...snapshot.state, retry };
   }
 
   return {
     data: [],
     loading: true,
     error: null,
+    retry,
   };
 }
 
@@ -204,6 +219,14 @@ export function useAslabMutation() {
   const [error, setError] = useState<string | null>(null);
 
   const busyRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const execute = useCallback(
     async <T,>(
@@ -219,29 +242,31 @@ export function useAslabMutation() {
         const message =
           'Tidak ada koneksi internet. Periksa jaringan Anda.';
 
-        setError(message);
+        if (mountedRef.current) setError(message);
         throw new Error(message);
       }
 
       busyRef.current = true;
-      setSaving(true);
-      setError(null);
+      if (mountedRef.current) {
+        setSaving(true);
+        setError(null);
+      }
 
       try {
         return await operation();
       } catch (err) {
-        setError(resolveError(err));
+        if (mountedRef.current) setError(resolveError(err));
         throw err;
       } finally {
         busyRef.current = false;
-        setSaving(false);
+        if (mountedRef.current) setSaving(false);
       }
     },
     [isOnline],
   );
 
   const clearError = useCallback(() => {
-    setError(null);
+    if (mountedRef.current) setError(null);
   }, []);
 
   return {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import type { AttendanceWithSession } from '../services/presensi';
 import {
@@ -26,9 +26,10 @@ type PresensiState = {
 };
 
 export function usePresensi(user: AppUser | null) {
+  const [attempt, setAttempt] = useState(0);
   const uid = user?.uid ?? null;
   const classId = user?.classId ?? null;
-  const subscriptionKey = uid && classId ? `${uid}:${classId}` : null;
+  const subscriptionKey = uid && classId ? `${uid}:${classId}:${attempt}` : null;
 
   const [state, setState] = useState<PresensiState>({
     key: null,
@@ -43,6 +44,9 @@ export function usePresensi(user: AppUser | null) {
     if (!uid || !classId || !subscriptionKey) return;
     let active = true;
     const loaded = new Set<string>();
+    const errors = new Map<string, string>();
+
+    const currentError = () => errors.values().next().value ?? null;
 
     const update = (patch: (prev: PresensiState) => Partial<PresensiState>) => {
       if (!active) return;
@@ -62,11 +66,13 @@ export function usePresensi(user: AppUser | null) {
       });
     };
 
-    const onError = (err: Error) => {
+    const onError = (source: string) => (err: Error) => {
       console.error('[usePresensi error]', err);
+      loaded.add(source);
+      errors.set(source, toFriendlyError(err, 'Gagal memuat data praktikum.'));
       update(() => ({
-        error: toFriendlyError(err, 'Gagal memuat data praktikum.'),
-        loadedCount: 3,
+        error: currentError(),
+        loadedCount: loaded.size,
       }));
     };
 
@@ -74,27 +80,30 @@ export function usePresensi(user: AppUser | null) {
       classId,
       (data) => {
         loaded.add('sessions');
-        update((prev) => ({ sessions: data, loadedCount: loaded.size, error: prev.error }));
+        errors.delete('sessions');
+        update(() => ({ sessions: data, loadedCount: loaded.size, error: currentError() }));
       },
-      onError,
+      onError('sessions'),
     );
 
     const unsubscribeSchedules = subscribeMySchedules(
       classId,
       (data) => {
         loaded.add('schedules');
-        update((prev) => ({ schedules: data, loadedCount: loaded.size, error: prev.error }));
+        errors.delete('schedules');
+        update(() => ({ schedules: data, loadedCount: loaded.size, error: currentError() }));
       },
-      onError,
+      onError('schedules'),
     );
 
     const unsubscribeAttendance = subscribeMyAttendance(
       uid,
       (data) => {
         loaded.add('attendance');
-        update((prev) => ({ attendance: data, loadedCount: loaded.size, error: prev.error }));
+        errors.delete('attendance');
+        update(() => ({ attendance: data, loadedCount: loaded.size, error: currentError() }));
       },
-      onError,
+      onError('attendance'),
     );
 
     return () => {
@@ -104,6 +113,10 @@ export function usePresensi(user: AppUser | null) {
       unsubscribeAttendance();
     };
   }, [uid, classId, subscriptionKey]);
+
+  const retry = useCallback(() => {
+    setAttempt((n) => n + 1);
+  }, []);
 
   const isCurrent = subscriptionKey !== null && state.key === subscriptionKey;
   const sessions = isCurrent ? state.sessions : [];
@@ -118,5 +131,6 @@ export function usePresensi(user: AppUser | null) {
     attendance,
     loading,
     error,
+    retry,
   };
 }

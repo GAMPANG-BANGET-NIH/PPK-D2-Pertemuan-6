@@ -23,7 +23,7 @@ export default function PraktikanScreen({ user }: { user: AppUser | null }) {
   const router = useRouter();
   const params = useLocalSearchParams<{tab?:string; day?:string}>();
   const tab = Object.hasOwn(titles,params.tab ?? '') ? params.tab as keyof typeof titles : 'home';
-  const { sessions, schedules, loading: loadingSessions, error: sessionsError } = usePresensi(user?.role === 'praktikan' ? user : null);
+  const { sessions, schedules, loading: loadingSessions, error: sessionsError, retry: retrySessions } = usePresensi(user?.role === 'praktikan' ? user : null);
   const standing = usePraktikanAttendanceStanding(user, sessions);
   const [chosenMonth, setMonth] = useState<string | null>(null);
   const [recapDay, setRecapDay] = useState<string>();
@@ -40,6 +40,7 @@ export default function PraktikanScreen({ user }: { user: AppUser | null }) {
   const dayLink = (value: string) => go({ pathname:'/praktikan',params:{tab:'jadwal',day:value} });
   const route = (pathname: '/izin' | '/presensi-lokasi', sessionId?: string) => go(sessionId ? {pathname,params:{sessionId}} : pathname);
   const error = sessionsError || standing.error;
+  const retryAll = retrySessions || standing.retry ? () => { retrySessions?.(); standing.retry?.(); } : undefined;
   const loading = loadingSessions || standing.loading;
   const selectedDay = date ?? scheduleDay;
   const daySessions = selectedDay ? ordered.filter(s => s.date === selectedDay) : [];
@@ -64,7 +65,10 @@ export default function PraktikanScreen({ user }: { user: AppUser | null }) {
         { key:'lainnya', label:'Lainnya', icon:'dots', onPress:() => go('/praktikan?tab=lainnya') },
       ]} />
     </>}
-    {(tab === 'jadwal' || tab === 'rekap' || tab === 'home') && (error ? <Text accessibilityRole="alert" style={sheet.alert}>{error}</Text> : loading ? <ActivityIndicator accessibilityLabel="Memuat data praktikum" color={UI.primary} /> : null)}
+    {(tab === 'jadwal' || tab === 'rekap' || tab === 'home') && (error ? <>
+      <Text accessibilityRole="alert" style={sheet.alert}>{error}</Text>
+      {retryAll && <Action title="Coba lagi" secondary onPress={retryAll} />}
+    </> : loading ? <ActivityIndicator accessibilityLabel="Memuat data praktikum" color={UI.primary} /> : null)}
     {tab === 'home' && !error && !loading && <>
       <SurfaceCard icon="calendar" title={focus?.date === today ? 'Jadwal presensi hari ini' : focus && focus.date < today ? 'Sesi terakhir' : 'Jadwal presensi berikutnya'}
         subtitle={focus ? `${focus.title} · ${range(focus)}` : 'Belum ada sesi untuk kelas Anda.'} onPress={() => focus ? dayLink(focus.date) : go('/praktikan?tab=jadwal')} />
@@ -72,7 +76,10 @@ export default function PraktikanScreen({ user }: { user: AppUser | null }) {
       <SurfaceCard icon="wallet" title="Tagihan denda" subtitle={standing.unpaidFines.length ? `${standing.unpaidFines.length} tagihan menunggu pembayaran · ${formatRupiah(standing.totalUnpaidAmount)}` : 'Tidak ada tagihan tertunggak.'} pillLabel={standing.unpaidFines.length ? `${standing.unpaidFines.length} belum dibayar` : undefined} pillTone={standing.unpaidFines.length ? 'warning' : undefined} onPress={() => go('/tagihan')} />
       <SurfaceCard icon="pin" title="Peta Lab" subtitle="Pantau lokasi, radius presensi, dan aktivitas laboratorium" onPress={() => go('/maps')} />
     </>}
-    {tab === 'izin' && (sessionsError ? <Text accessibilityRole="alert" style={sheet.alert}>{sessionsError}</Text> : loadingSessions ?
+    {tab === 'izin' && (sessionsError ? <>
+      <Text accessibilityRole="alert" style={sheet.alert}>{sessionsError}</Text>
+      {retrySessions && <Action title="Coba lagi" secondary onPress={retrySessions} />}
+    </> : loadingSessions ?
       <ActivityIndicator accessibilityLabel="Memuat sesi kelas" color={UI.primary} /> : ordered.length ? ordered.map(s =>
       <SurfaceCard key={s.id} icon="calendar" title={s.title} subtitle={`${longDate(s.date)} · ${range(s)} · ${s.classId}`}
         pillLabel={status[s.status]} pillTone={s.status === 'dibuka' ? 'success' : 'neutral'} onPress={() => route('/izin', s.id)} />)
@@ -107,7 +114,7 @@ export default function PraktikanScreen({ user }: { user: AppUser | null }) {
     {tab === 'jadwal' && selectedDay && !loading && !error && !daySessions.length && <Text style={sheet.note}>Tidak ada jadwal praktikum pada tanggal ini.</Text>}
     {tab === 'jadwal' && weekly.length > 0 && <><Text style={sheet.heading}>Jadwal mingguan kelas</Text>{weekly.map(s => <SurfaceCard key={s.id} icon="calendar" title={s.course} subtitle={[days[s.dayOfWeek-1],range(s),s.room,s.labId && standing.labsById.get(s.labId)?.name].filter(Boolean).join(' · ')} />)}</>}
     {tab === 'rekap' && <>
-      <View style={{flexDirection:'row',gap:7}}><StatusPill label="Hadir" tone="success" /><StatusPill label="Terlambat" tone="warning" /><StatusPill label="Izin" tone="info" /></View>
+      <View style={{flexDirection:'row',flexWrap:'wrap',gap:7}}><StatusPill label="Hadir" tone="success" /><StatusPill label="Terlambat" tone="warning" /><StatusPill label="Izin" tone="info" /></View>
       {showRecap.map(s => { const st = standing.standingBySession.get(s.id);
         return <SurfaceCard key={s.id} icon={st?.status === 'izin' ? 'doc' : 'check'} title={`${longDate(s.date)} · ${s.title}`}
           subtitle={[st?.presentation.praktikanLabel,st?.attendedAt && clock(st.attendedAt),st?.permissionStatus && `Izin ${st.permissionStatus}`,st?.fine && `${formatRupiah(st.fine.amount)} · ${formatFineStatusLabel(st.fine.status)}`].filter(Boolean).join(' · ') || status[s.status]}

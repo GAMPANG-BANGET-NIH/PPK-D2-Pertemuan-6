@@ -336,7 +336,7 @@ export default function AslabDashboardScreen({
                     subtitle={`Dibayar ${money(data.fines.paidAmount)} · Menunggu ${money(data.fines.pendingAmount)}`}
                   />
                   <Text style={sheet.note}>
-                    Hanya menampilkan agregat harian laboratorium penugasan (`fineDaily`), tanpa data
+                    Hanya menampilkan agregat harian laboratorium penugasan, tanpa data
                     pembayaran pribadi praktikan.
                   </Text>
                 </>

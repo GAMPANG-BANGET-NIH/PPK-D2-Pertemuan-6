@@ -150,9 +150,11 @@ export function useSessionRecap(
   const labLoading = labKey !== null && (!labCurrent || !labState.ready);
 
   /* 3. Presensi, Izin Disetujui, Daftar Anggota, dan Tagihan Sesi */
+  const sessionClassId = session?.classId ?? null;
+  const sessionLabId = session?.labId ?? null;
   const dataKey =
     session && trimmedSessionId
-      ? `${trimmedSessionId}:${session.classId}:${session.labId ?? '-'}:${attempt}`
+      ? `${trimmedSessionId}:${sessionClassId ?? ''}:${sessionLabId ?? '-'}:${attempt}`
       : null;
 
   const [dataState, setDataState] = useState<{
@@ -176,7 +178,7 @@ export function useSessionRecap(
   });
 
   useEffect(() => {
-    if (!dataKey || !trimmedSessionId || !session) {
+    if (!dataKey || !trimmedSessionId || sessionClassId === null) {
       return;
     }
 
@@ -236,7 +238,7 @@ export function useSessionRecap(
     );
 
     const stopRoster = subscribeSessionRoster(
-      { classId: session.classId, labId: session.labId },
+      { classId: sessionClassId, labId: sessionLabId ?? undefined },
       (items, source) => {
         roster = items;
         rosterSource = source;
@@ -261,7 +263,7 @@ export function useSessionRecap(
       stopRoster();
       stopFines();
     };
-  }, [dataKey, trimmedSessionId, session]);
+  }, [dataKey, trimmedSessionId, sessionClassId, sessionLabId]);
 
   const dataCurrent = dataKey !== null && dataState.key === dataKey;
   const dataLoading = dataKey !== null && (!dataCurrent || dataState.readyMask !== 0b1111);
@@ -334,6 +336,7 @@ export type PraktikanStandingState = {
   totalUnpaidAmount: number;
   loading: boolean;
   error: string | null;
+  retry?: () => void;
 };
 
 function friendlyLoadError(error: unknown): string {
@@ -349,8 +352,9 @@ export function usePraktikanAttendanceStanding(
   user: AppUser | null,
   sessions: readonly Session[],
 ): PraktikanStandingState {
-  const subKey =
-    user && user.role === 'praktikan' && user.uid ? user.uid : null;
+  const [attempt, setAttempt] = useState(0);
+  const uid = user && user.role === 'praktikan' && user.uid ? user.uid : null;
+  const subKey = uid ? `${uid}:${attempt}` : null;
 
   const [state, setState] = useState<{
     key: string | null;
@@ -371,7 +375,7 @@ export function usePraktikanAttendanceStanding(
   });
 
   useEffect(() => {
-    if (!subKey) {
+    if (!subKey || !uid) {
       return;
     }
 
@@ -422,7 +426,7 @@ export function usePraktikanAttendanceStanding(
     );
 
     const stopAttendance = subscribeMyAttendanceWithTiming(
-      subKey,
+      uid,
       (items) => {
         attendance = items;
         push(0b0010);
@@ -431,7 +435,7 @@ export function usePraktikanAttendanceStanding(
     );
 
     const stopPermissions = subscribeMyPermissionsMap(
-      subKey,
+      uid,
       (items) => {
         permissions = items;
         push(0b0100);
@@ -442,7 +446,7 @@ export function usePraktikanAttendanceStanding(
     );
 
     const stopFines = subscribeMyFinesSummary(
-      subKey,
+      uid,
       (items) => {
         fines = items;
         push(0b1000);
@@ -459,7 +463,11 @@ export function usePraktikanAttendanceStanding(
       stopPermissions();
       stopFines();
     };
-  }, [subKey]);
+  }, [subKey, uid]);
+
+  const retry = useCallback(() => {
+    setAttempt((n) => n + 1);
+  }, []);
 
   const isCurrent = subKey !== null && state.key === subKey;
   const labs = useMemo(() => (isCurrent ? state.labs : []), [isCurrent, state.labs]);
@@ -602,5 +610,6 @@ export function usePraktikanAttendanceStanding(
     totalUnpaidAmount: computed.totalUnpaidAmount,
     loading: subKey !== null && (!isCurrent || state.readyMask !== 0b1111),
     error: isCurrent ? state.error : null,
+    retry,
   };
 }
