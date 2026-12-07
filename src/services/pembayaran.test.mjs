@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { setImmediate as flush } from 'node:timers/promises';
 import ts from 'typescript';
 
-function loadPembayaranService(invoke = () => assert.fail('unexpected callable'), firestore = {}) {
+function loadPembayaranService(post = () => assert.fail('unexpected backend call'), firestore = {}) {
   const source = readFileSync(new URL('./pembayaran.ts', import.meta.url), 'utf8');
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: {
@@ -29,12 +29,7 @@ function loadPembayaranService(invoke = () => assert.fail('unexpected callable')
         ...firestore,
       };
     }
-    if (id === 'firebase/functions') {
-      return {
-        httpsCallable: (_, name) => data => invoke(name, data),
-      };
-    }
-    if (id === '../lib/firebase') return { db: {}, functions: {} };
+    if (id === '../lib/firebase') return { db: {}, postBackendJson: post };
     throw new Error(`Unexpected require: ${id}`);
   }, mod);
   return mod.exports;
@@ -160,24 +155,26 @@ test('createPayment sends only fineId, exposes only Sandbox hosted checkout', as
   const token = 'fixture-token';
   for (const path of ['v2/vtweb', 'v4/redirection']) {
     const redirectUrl = `https://app.sandbox.midtrans.com/snap/${path}/${token}`;
-    const service = loadPembayaranService(async (name, data) => {
-      calls.push([name, data]); return { data: { token, redirectUrl, extra: 'not shipped' } };
+    const service = loadPembayaranService(async (backendPath, payload) => {
+      calls.push([backendPath, payload]); return { token, redirectUrl, extra: 'not shipped' };
     });
+    const before = calls.length;
     await assert.rejects(() => service.createPayment('   '));
+    assert.equal(calls.length, before, 'invalid fineId must not reach the backend');
     assert.deepEqual(await service.createPayment('s1_u1'), { token, redirectUrl });
-    assert.deepEqual(calls.at(-1), ['createPayment', { fineId: 's1_u1' }]);
+    assert.deepEqual(calls.at(-1), ['/payment/create', { fineId: 's1_u1' }]);
   }
   for (const redirectUrl of ['http://localhost/checkout', `https://app.midtrans.com/snap/v2/vtweb/${token}`,
     `https://app.sandbox.midtrans.com/snap/v2/vtweb/different`, null]) {
-    const service = loadPembayaranService(async () => ({ data: { token, redirectUrl } }));
+    const service = loadPembayaranService(async () => ({ token, redirectUrl }));
     await assert.rejects(() => service.createPayment('s1_u1'));
   }
 });
 
 test('checkPaymentStatus requests backend verification by fineId and rejects unknown responses', async () => {
   let status = 'pending';
-  const service = loadPembayaranService(async (name, data) => {
-    assert.equal(name, 'checkPaymentStatus'); assert.deepEqual(data, { fineId: 'f1' }); return { data: { status } };
+  const service = loadPembayaranService(async (path, payload) => {
+    assert.equal(path, '/payment/status'); assert.deepEqual(payload, { fineId: 'f1' }); return { status };
   });
   assert.equal(await service.checkPaymentStatus('f1'), 'pending');
   status = 'something-else'; await assert.rejects(service.checkPaymentStatus('f1'));

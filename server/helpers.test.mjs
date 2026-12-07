@@ -1,28 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import ts from 'typescript';
-
-function loadHelpers() {
-  const source = readFileSync(new URL('./helpers.ts', import.meta.url), 'utf8');
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2022,
-      esModuleInterop: true,
-    },
-  });
-  const mod = { exports: {} };
-  const fn = new Function('exports', 'require', 'module', outputText);
-  fn(mod.exports, id => { throw new Error(`Unexpected require: ${id}`); }, mod);
-  return mod.exports;
-}
-
-const {
+import {
   evaluateAttendanceLateness,
   isLocalSimulatorUrl,
   buildPushMessage,
-} = loadHelpers();
+} from './helpers.js';
 
 test('isLocalSimulatorUrl permits only loopback/emulator hosts for the push collector', () => {
   assert.equal(isLocalSimulatorUrl('http://127.0.0.1:5050/push'), true);

@@ -66,8 +66,13 @@ const roleScreenMod = loadTsx('../components/role-screen.tsx', { './presensi-ui'
 const labDiagramMod = loadTsx('../components/lab-radius-diagram.tsx', { './presensi-ui': uiMod });
 const errorsMod = loadTsx('../utils/errors.ts');
 const attendanceVerifMod = loadTsx('../services/attendance-verification.ts', {
-  'firebase/functions': { httpsCallable: () => async () => ({ data: { success: true } }) },
-  '../lib/firebase': { functions: {} },
+  'firebase/firestore': {
+    doc: (_db, ...segments) => segments.join('/'),
+    getDoc: async () => ({ data: () => undefined }),
+    setDoc: async () => {},
+    serverTimestamp: () => 'SERVER_TS',
+  },
+  '../lib/firebase': { db: {} },
   '../utils/errors': errorsMod,
 });
 const lokasiMod = loadTsx('../services/lokasi.ts', {

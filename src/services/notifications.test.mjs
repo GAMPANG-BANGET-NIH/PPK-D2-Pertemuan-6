@@ -22,10 +22,15 @@ function loadNotificationsService(extra = {}) {
         AndroidImportance: { MAX: 5 },
         setNotificationChannelAsync: async (...args) => {
           calls.channels.push(args);
+          calls.order = [...(calls.order ?? []), 'channel'];
         },
         getPermissionsAsync: async () => ({ status: 'granted', canAskAgain: true }),
         requestPermissionsAsync: async () => ({ status: 'granted', canAskAgain: true }),
-        getExpoPushTokenAsync: async () => ({ data: 'ExponentPushToken[mock]' }),
+        getDevicePushTokenAsync: async () => {
+          calls.tokens = (calls.tokens ?? 0) + 1;
+          calls.order = [...(calls.order ?? []), 'token'];
+          return { data: 'native-token-1' };
+        },
         ...extra.notifications,
       };
     }
@@ -145,20 +150,22 @@ test('formatTargetedNotification formats fine.created, payment.success, and paym
   assert.equal(failedPayload.data?.orderId, 'ORD-2');
 });
 
-test('token rotation exchanges the supplied native token without requesting a second one', async () => {
-  let options;
-  const { mod } = loadNotificationsService({ notifications: { getExpoPushTokenAsync: async opts => { options = opts; return { data: 'expo-next' }; } } });
+test('token rotation uses the supplied native token without requesting a second one', async () => {
+  let requested = 0;
+  const { mod } = loadNotificationsService({ notifications: { getDevicePushTokenAsync: async () => { requested += 1; return { data: 'native-next' }; } } });
   const rotated = { type: 'android', data: 'fixture-native' };
-  assert.equal(await mod.getPushToken(rotated), 'expo-next');
-  assert.deepEqual(options.devicePushToken, rotated);
+  assert.equal(await mod.getPushToken(rotated), 'fixture-native');
+  assert.equal(requested, 0);
 });
 
 test('Android notification channel is configured before getPushToken and token registration/logout works per UID', async () => {
   const { mod, calls } = loadNotificationsService({ isDevice: true });
   const token = await mod.getPushToken();
-  assert.equal(token, 'ExponentPushToken[mock]');
+  assert.equal(token, 'native-token-1');
   assert.equal(calls.channels.length, 1);
   assert.equal(calls.channels[0][0], 'default');
+  assert.equal(calls.tokens, 1);
+  assert.deepEqual(calls.order, ['channel', 'token']);
 
   await mod.registerPushToken('uid-andi', token, 'dev-1', 'android');
   assert.equal(calls.sets.length, 1);

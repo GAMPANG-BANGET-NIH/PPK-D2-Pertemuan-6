@@ -1,6 +1,5 @@
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
-import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { doc, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
@@ -54,7 +53,8 @@ export async function requestNotificationPermission(): Promise<PermissionStatusR
 }
 
 /**
- * Mengambil Expo Push Token untuk perangkat fisik.
+ * Mengambil token push native perangkat (FCM di Android, APNs di iOS).
+ * Pengiriman dilakukan server lewat Admin SDK; aplikasi tidak mengirim push sendiri.
  * Melewati proses secara anggun pada simulator / web tanpa token.
  */
 export async function getPushToken(devicePushToken?: Notifications.DevicePushToken): Promise<string | null> {
@@ -65,13 +65,9 @@ export async function getPushToken(devicePushToken?: Notifications.DevicePushTok
       return null;
     }
 
-    const projectId = Constants.expoConfig?.extra?.eas?.projectId;
-    const tokenData = await Notifications.getExpoPushTokenAsync({
-      projectId: projectId || undefined,
-      ...(devicePushToken ? { devicePushToken } : {}),
-    });
+    const token = devicePushToken ?? (await Notifications.getDevicePushTokenAsync());
 
-    return tokenData.data;
+    return token.data;
   } catch (error) {
     console.warn('Gagal mendapatkan push token:', error);
     return null;
@@ -171,46 +167,5 @@ export function formatTargetedNotification(
         body: `Pembayaran denda Rp${event.amount.toLocaleString('id-ID')} untuk sesi ${event.sessionTitle} gagal atau kedaluwarsa. Silakan coba lagi.`,
         data: { type: event.type, orderId: event.orderId },
       };
-  }
-}
-
-/**
- * Mengirim pesan push melalui layanan Expo Push API (dipakai oleh backend tepercaya atau simulasi).
- */
-export async function sendExpoPushNotification(
-  pushTokens: string[],
-  payload: NotificationPayload
-): Promise<void> {
-  if (!pushTokens || pushTokens.length === 0) return;
-
-  const validTokens = pushTokens.filter(
-    (token) => typeof token === 'string' && (token.startsWith('ExponentPushToken') || token.length > 20)
-  );
-  if (validTokens.length === 0) return;
-
-  const messages = validTokens.map((to) => ({
-    to,
-    sound: 'default',
-    title: payload.title,
-    body: payload.body,
-    data: payload.data,
-  }));
-
-  try {
-    const response = await fetch('https://exp.host/--/api/v2/push/send', {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Accept-encoding': 'gzip, deflate',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(messages),
-    });
-
-    if (!response.ok) {
-      console.warn('Gagal mengirim push notifications:', await response.text());
-    }
-  } catch (error) {
-    console.warn('Error saat menghubungi Expo Push API:', error);
   }
 }

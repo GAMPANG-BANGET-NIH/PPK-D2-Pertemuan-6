@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import ts from 'typescript';
 
-function loadAttendanceVerification(callableImpl) {
+function loadAttendanceVerification({ profile = {}, session = null, laboratory = null, writes = [] } = {}) {
   const source = readFileSync(new URL('./attendance-verification.ts', import.meta.url), 'utf8');
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: {
@@ -27,17 +27,24 @@ function loadAttendanceVerification(callableImpl) {
   const fn = new Function('exports', 'require', 'module', outputText);
   fn(mod.exports, (id) => {
     if (id === '../lib/firebase') {
-      return { functions: {} };
+      return { db: {} };
     }
     if (id === '../utils/errors') {
       return errorsMod.exports;
     }
-    if (id === 'firebase/functions') {
+    if (id === 'firebase/firestore') {
       return {
-        httpsCallable: (_fns, name) => {
-          assert.equal(name, 'recordAttendance');
-          return callableImpl ?? (async () => ({ data: { success: true, distanceMeters: 12, message: 'OK' } }));
+        doc: (_db, ...segments) => segments.join('/'),
+        getDoc: async (path) => {
+          if (path.startsWith('users/')) return { data: () => profile };
+          if (path.startsWith('sessions/')) return { data: () => session ?? undefined };
+          if (path.startsWith('laboratories/')) return { data: () => laboratory ?? undefined };
+          return { data: () => undefined };
         },
+        setDoc: async (path, data) => {
+          writes.push({ path, data });
+        },
+        serverTimestamp: () => 'SERVER_TS',
       };
     }
     throw new Error(`Unexpected require: ${id}`);
@@ -106,19 +113,13 @@ test('validateGeolocation rejects when GPS accuracy is too low', () => {
   assert.match(result.message, /terlalu rendah/i);
 });
 
-test('verifyAndRecordAttendance calls backend recordAttendance callable and rejects invalid role/class', async () => {
-  const captured = [];
-  const { verifyAndRecordAttendance } = loadAttendanceVerification(async (payload) => {
-    captured.push(payload);
-    return {
-      data: {
-        success: true,
-        distanceMeters: 24,
-        message: 'Presensi berbasis lokasi berhasil dicatat.',
-        onTime: true,
-        lateMinutes: 0,
-      },
-    };
+test('verifyAndRecordAttendance writes the attendance document and rejects invalid role/class', async () => {
+  const writes = [];
+  const { verifyAndRecordAttendance } = loadAttendanceVerification({
+    profile: { name: 'Andi', classId: 'SI-5B' },
+    session: { labId: 'lab-a' },
+    laboratory: { latitude: -7.052, longitude: 110.4402, radiusMeters: 50 },
+    writes,
   });
 
   await assert.rejects(
@@ -131,15 +132,37 @@ test('verifyAndRecordAttendance calls backend recordAttendance callable and reje
     /Hanya praktikan/i,
   );
 
+  await assert.rejects(
+    () =>
+      verifyAndRecordAttendance(
+        { uid: 'u3', name: 'Budi', email: 'b@t.test', role: 'praktikan', classId: null },
+        's1',
+        { latitude: -7.05, longitude: 110.44, accuracy: 10 },
+      ),
+    /belum terdaftar di kelas/i,
+  );
+
   const res = await verifyAndRecordAttendance(
-    { uid: 'u2', name: 'Andi', email: 'a@t.test', role: 'praktikan', classId: 'SI-5B' },
+    { uid: 'u2', name: 'Nama Dari Form', email: 'a@t.test', role: 'praktikan', classId: 'SI-5B' },
     ' s2 ',
     { latitude: -7.052, longitude: 110.4402, accuracy: 12 },
   );
 
   assert.equal(res.success, true);
-  assert.equal(res.distanceMeters, 24);
-  assert.deepEqual(captured, [
-    { sessionId: 's2', latitude: -7.052, longitude: 110.4402, accuracy: 12 },
+  assert.equal(res.distanceMeters, 0);
+  assert.match(res.message, /Posisi valid/);
+  assert.deepEqual(writes, [
+    {
+      path: 'sessions/s2/attendance/u2',
+      data: {
+        uid: 'u2',
+        name: 'Andi',
+        classId: 'SI-5B',
+        attendedAt: 'SERVER_TS',
+        latitude: -7.052,
+        longitude: 110.4402,
+        accuracy: 12,
+      },
+    },
   ]);
 });

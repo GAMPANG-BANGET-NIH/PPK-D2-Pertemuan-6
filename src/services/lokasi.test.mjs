@@ -25,13 +25,14 @@ function loadAttendanceVerification() {
   fn(
     mod.exports,
     (id) => {
-      if (id === '../lib/firebase') return { functions: {} };
+      if (id === '../lib/firebase') return { db: {} };
       if (id === '../utils/errors') return errorsMod.exports;
-      if (id === 'firebase/functions') {
+      if (id === 'firebase/firestore') {
         return {
-          httpsCallable: () => async () => ({
-            data: { success: true, distanceMeters: 0, message: 'OK' },
-          }),
+          doc: (_db, ...segments) => segments.join('/'),
+          getDoc: async () => ({ data: () => undefined }),
+          setDoc: async () => {},
+          serverTimestamp: () => 'SERVER_TS',
         };
       }
       throw new Error(`Unexpected require in attendance-verification: ${id}`);

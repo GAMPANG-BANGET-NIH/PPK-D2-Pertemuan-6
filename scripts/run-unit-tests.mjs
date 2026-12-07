@@ -6,7 +6,6 @@ function collectTests(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.name === 'node_modules' || entry.name === '.git') continue;
     const full = join(dir, entry.name);
-    if (full === resolve('functions', 'lib')) continue;
     if (entry.isDirectory()) collectTests(full, out);
     else if (entry.isFile() && entry.name.endsWith('.test.mjs') && !full.endsWith('emulator-integration.test.mjs')) {
       out.push(full);
@@ -17,7 +16,7 @@ function collectTests(dir, out = []) {
 
 const files = [
   ...collectTests(resolve('scripts')),
-  ...collectTests(resolve('functions/src')),
+  ...collectTests(resolve('server')),
   ...collectTests(resolve('src')),
 ].sort();
 
