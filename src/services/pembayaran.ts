@@ -9,9 +9,8 @@ import {
   type DocumentData,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
 
-import { db, functions } from '../lib/firebase';
+import { db, postBackendJson } from '../lib/firebase';
 import type { Fine, FineStatus, Payment, PaymentStatus } from '../types';
 
 type PaymentFine = Fine & { labId: string | null; labName: string | null };
@@ -23,8 +22,8 @@ export type CreatePaymentResult = {
 };
 
 export async function checkPaymentStatus(fineId: string) {
-  const check = httpsCallable<{ fineId: string }, { status: FineStatus | 'no-session' }>(functions, 'checkPaymentStatus');
-  const status = (await check({ fineId })).data?.status;
+  const data = await postBackendJson<{ status?: FineStatus | 'no-session' }>('/payment/status', { fineId });
+  const status = data?.status;
   if (status === 'paid' || status === 'failed' || status === 'dibatalkan' || status === 'pending' || status === 'no-session') return status;
   throw new Error('Status pembayaran tidak valid.');
 }
@@ -175,10 +174,10 @@ export async function createPayment(fineId: string): Promise<CreatePaymentResult
   if (!fineId.trim()) {
     throw new Error('ID tagihan tidak valid.');
   }
-  const callable = httpsCallable<{ fineId: string }, CreatePaymentResult>(functions, 'createPayment');
-  const { data } = await callable({ fineId });
-  const match = typeof data?.redirectUrl === 'string' &&
-    /^https:\/\/app\.sandbox\.midtrans\.com\/snap\/v[1-9]\d*\/(?:vtweb|redirection)\/([A-Za-z0-9_-]{1,128})$/.exec(data.redirectUrl);
-  if (!match || match[1] !== data.token) throw new Error('Tautan checkout Midtrans Sandbox tidak valid.');
-  return { token: data.token, redirectUrl: data.redirectUrl };
+  const data = await postBackendJson<Partial<CreatePaymentResult>>('/payment/create', { fineId: fineId.trim() });
+  const redirectUrl = typeof data?.redirectUrl === 'string' ? data.redirectUrl : '';
+  const token = typeof data?.token === 'string' ? data.token : '';
+  const match = /^https:\/\/app\.sandbox\.midtrans\.com\/snap\/v[1-9]\d*\/(?:vtweb|redirection)\/([A-Za-z0-9_-]{1,128})$/.exec(redirectUrl);
+  if (!match || !token || match[1] !== token) throw new Error('Tautan checkout Midtrans Sandbox tidak valid.');
+  return { token, redirectUrl };
 }
