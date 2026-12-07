@@ -540,7 +540,7 @@ test('Generated Leaflet HTML script executes cleanly with injected update/focus 
   assert.ok(offlinePosted.some((m) => m.type === 'map_error'));
 });
 
-test('Web MapsCanvas renders Leaflet OSM iframe, legend, device coordinates, lab distance, and in/out radius status', () => {
+test('Web MapsCanvas renders Leaflet OSM iframe with valid referrer policy, legend, device coordinates, lab distance, and in/out radius status', () => {
   const html = renderToStaticMarkup(
     React.createElement(mapsCanvasWebMod.MapsCanvas, {
       labs: [labA, labB, unconfiguredLab],
@@ -554,6 +554,12 @@ test('Web MapsCanvas renders Leaflet OSM iframe, legend, device coordinates, lab
   assert.match(html, /<iframe/);
   assert.match(html, /Peta Laboratorium OpenStreetMap/);
   assert.match(html, /tile\.openstreetmap\.org/);
+  assert.doesNotMatch(
+    html,
+    /\bsandbox="allow-scripts"/,
+    'Opaque sandbox="allow-scripts" strips Referer and triggers OSM HTTP 403',
+  );
+  assert.match(html, /referrerpolicy="strict-origin-when-cross-origin"/i);
   assert.match(html, /Lokasi perangkat/);
   assert.match(html, /Lab terpilih/);
   assert.match(html, /Lab aktif lain/);
@@ -562,6 +568,17 @@ test('Web MapsCanvas renders Leaflet OSM iframe, legend, device coordinates, lab
   assert.match(html, /Di dalam radius/);
   assert.match(html, /Di luar radius/);
   assert.match(html, /Radius belum diatur/);
+
+  const iframeDoc = mapsCanvasWebMod.buildLeafletMapHtml({
+    labs: [
+      { id: labA.id, name: labA.name, latitude: labA.latitude, longitude: labA.longitude, radiusMeters: labA.radiusMeters, active: true },
+    ],
+    selectedLabId: labA.id,
+    userLocation: { latitude: insideReading.latitude, longitude: insideReading.longitude, accuracy: insideReading.accuracy },
+  });
+  assert.match(iframeDoc, /<meta name="referrer" content="strict-origin-when-cross-origin"/);
+  assert.match(iframeDoc, /referrerPolicy:\s*'strict-origin-when-cross-origin'/);
+  assert.match(iframeDoc, /escapeHtml\(lab\.name\)/);
 });
 
 function renderMapsScreen({
