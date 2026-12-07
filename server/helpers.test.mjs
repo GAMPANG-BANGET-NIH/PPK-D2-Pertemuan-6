@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   evaluateAttendanceLateness,
+  isAllowedCorsOrigin,
   isLocalSimulatorUrl,
   buildPushMessage,
 } from './helpers.js';
@@ -10,6 +11,15 @@ test('isLocalSimulatorUrl permits only loopback/emulator hosts for the push coll
   assert.equal(isLocalSimulatorUrl('http://127.0.0.1:5050/push'), true);
   assert.equal(isLocalSimulatorUrl('http://localhost:5050/push'), true);
   assert.equal(isLocalSimulatorUrl('https://example.com'), false);
+});
+
+test('isAllowedCorsOrigin permits local browser origins and rejects public origins', () => {
+  assert.equal(isAllowedCorsOrigin('http://localhost:8081'), true);
+  assert.equal(isAllowedCorsOrigin('http://127.0.0.1:8081'), true);
+  assert.equal(isAllowedCorsOrigin('http://192.168.1.10:8081'), true);
+  assert.equal(isAllowedCorsOrigin('https://example.com'), false);
+  assert.equal(isAllowedCorsOrigin('http://localhost.evil.com:8081'), false);
+  assert.equal(isAllowedCorsOrigin('http://localhost:8081/tagihan'), false);
 });
 
 test('evaluateAttendanceLateness handles on-time, exact grace boundary, and late 1 minute', () => {
